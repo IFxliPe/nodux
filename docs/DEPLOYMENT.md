@@ -1,0 +1,71 @@
+# Deployment
+
+NEXUS BI runs as two services:
+
+| Part | Host | Plan | Config |
+|---|---|---|---|
+| Frontend (Next.js) | Vercel | Hobby (free) | Project root `frontend/`, no `vercel.json` needed |
+| Backend (FastAPI) | Render | Free web service | [`render.yaml`](../render.yaml) |
+
+No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nexus-retail-sample-synthetic.csv`.
+
+**Every public deployment needs the owner's explicit approval.** Nothing in this repository deploys by itself: `render.yaml` has `autoDeploy: false`, and the Vercel project is created by hand.
+
+## Order
+
+The two services point at each other, so the order matters.
+
+1. **Backend on Render.** In the Render dashboard, create a Blueprint from this repository. Render reads `render.yaml`. For now, set `NEXUS_CORS_ORIGINS` to a placeholder such as `https://example.invalid`, because production refuses plain `http://` and empty values.
+2. Wait for the deploy. Check `https://<render-service>.onrender.com/api/v1/health`. It should answer `{"status":"ok",...}`.
+3. **Frontend on Vercel.** Import the repository and set **Root Directory** to `frontend`. Add the environment variable `NEXT_PUBLIC_API_BASE_URL=https://<render-service>.onrender.com` (no `/api/v1`, no trailing slash), then deploy.
+4. **Close the loop.** On Render, set `NEXUS_CORS_ORIGINS` to the Vercel production URL, for example `https://nexus-bi.vercel.app`. Use a comma-separated list for more than one origin. Redeploy the backend.
+5. Run the release checks below.
+
+`NEXT_PUBLIC_API_BASE_URL` is inlined into the browser bundle at build time. If the backend URL changes, redeploy the frontend.
+
+## Environment variables
+
+Backend (all prefixed `NEXUS_`; full list in [`backend/.env.example`](../backend/.env.example)):
+
+| Variable | Production value | Why |
+|---|---|---|
+| `NEXUS_ENVIRONMENT` | `production` | Hides `/docs` and `/openapi.json`, and requires `https://` CORS origins |
+| `NEXUS_CORS_ORIGINS` | Vercel URL(s) | Only the frontend may call the API from a browser |
+| `NEXUS_TRUSTED_PROXY_HOPS` | `1` | Rate limit per real client IP behind Render's proxy |
+| `NEXUS_RATE_LIMIT_PER_MINUTE` | `30` | Per IP, per process (one worker) |
+| `PYTHON_VERSION` | `3.15.2` | Same as CI. If Render does not offer it yet, use the newest 3.x it offers and run the tests on that version |
+
+Frontend: `NEXT_PUBLIC_API_BASE_URL` only. It holds no secrets.
+
+## Release checks
+
+Run them on the deployed URLs before sharing the link.
+
+- [ ] Health: `GET /api/v1/health` returns 200.
+- [ ] `/docs` returns 404 on the backend.
+- [ ] Landing loads at 390 and 1440 px in both themes, with no console errors (watch for CSP errors).
+- [ ] `/upload` with the synthetic sample: validation, dashboard, export CSV download.
+- [ ] CORS: a request from another origin gets no `Access-Control-Allow-Origin`.
+- [ ] Rate limit and proxy hops: send 31 quick requests to `/api/v1/datasets/validate`. The 31st should return 429. Then, from a second network (for example a phone on mobile data), confirm that you are **not** limited. If every client shares one limit, the hop count is wrong: Render's proxy chain is longer than 1. Increase `NEXUS_TRUSTED_PROXY_HOPS` only after you have checked the real `X-Forwarded-For` chain.
+- [ ] Response headers: `Strict-Transport-Security` (set by the hosts), `Content-Security-Policy`, `X-Frame-Options: DENY`.
+- [ ] Lighthouse mobile on the Vercel URL (`npx.cmd --yes lighthouse <url>`). Record the scores in the status.
+
+## Known trade-offs of the free plans
+
+- **Render free services sleep after about 15 minutes idle.** The first request after a sleep takes about 30 to 60 s. The frontend shows the backend as offline until the API answers, and the upload page lets the user retry. A paid instance removes the wait. That is a spending decision for the owner.
+- Render free instances have limited memory. The upload limits (5 MB, 50,000 rows) keep one analysis well inside it.
+- Vercel Hobby is for non-commercial use. That fits a portfolio demo.
+
+## Rollback
+
+- Vercel: promote the previous deployment (Deployments, then Promote).
+- Render: Manual Deploy, then pick an earlier commit.
+
+## Measured before deploy (local production build, 2026-12-09)
+
+Lighthouse mobile on `next start` (port 3100), after the third-party slabs video was replaced by our own SVG:
+
+- Run 1: performance 100, accessibility 100, best practices 100, SEO 100. LCP 0.9 s, TBT 40 ms, CLS 0.
+- Run 2: performance 100. LCP 0.9 s, TBT 38 ms.
+
+Before the change (2026-12-04), performance was 91 to 97 and LCP was 2.5 to 3.3 s. Re-measure on the deployed URL: network latency and the host's CDN change the numbers.

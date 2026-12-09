@@ -47,12 +47,13 @@ Frontend (`frontend/src/lib/securityHeaders.ts`, wired in `next.config.ts`):
 - CSP: `default-src 'self'`, `script-src 'self' 'unsafe-inline'` (plus `'unsafe-eval'` in development only), `connect-src 'self'` plus the API origin from `NEXT_PUBLIC_API_BASE_URL`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`.
 - `X-Content-Type-Options`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy` (camera, microphone, geolocation off). No `X-Powered-By`.
 
-## Known limits (to settle in M10, deployment)
+## Known limits
 
-- **Rate limit is per process and per connection IP.** Several workers each count separately. Behind a reverse proxy every client shares the proxy's IP unless uvicorn runs with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy only. Configure this when deploying.
+- **Rate limit is per process.** Several workers each count separately, so production runs one worker (`render.yaml`).
+- **Client IP behind a proxy** comes from `NEXUS_TRUSTED_PROXY_HOPS` (M10): with `1`, the last `X-Forwarded-For` entry, the one the host's proxy writes. Entries to its left are client-sent and ignored, so a forged header cannot dodge the limit. uvicorn's `--proxy-headers --forwarded-allow-ips='*'` is not used: it trusts the leftmost, forgeable entry. Check the hop count after the first deploy (docs/DEPLOYMENT.md).
 - **CSP allows inline scripts.** The theme boot script and Next.js inline payloads need it; nonces would make every page dynamic. Revisit if the app ever renders user HTML.
-- **HTTPS and HSTS** are the host's job; not set here because the app runs on `http://localhost` in development.
-- **DEV ONLY media host** `d2ol7oe51mr4n9.cloudfront.net` is allowed in `img-src`/`media-src` for the landing video; remove it with the video in M10.
+- **HTTPS and HSTS** are the host's job (Vercel and Render serve HTTPS with HSTS); not set here because the app runs on `http://localhost` in development.
+- **Third-party media removed (M10).** The landing slabs are our own SVG (`Slabs.tsx`); the CSP allows no external host for images or media.
 
 ## Review log
 

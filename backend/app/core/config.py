@@ -38,6 +38,11 @@ class Settings(BaseSettings):
 
     # Requests per client IP per minute on the dataset routes; 0 disables.
     rate_limit_per_minute: int = Field(default=30, ge=0)
+    # Reverse proxies in front of the app that append to X-Forwarded-For.
+    # 0: use the TCP peer address. 1 (e.g. Render): use the last entry, the
+    # one written by the proxy; entries to its left are client-sent and could
+    # be forged to dodge the rate limit.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

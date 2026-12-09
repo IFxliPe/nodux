@@ -72,9 +72,11 @@ class RateLimitMiddleware:
         path_prefix: str,
         window_seconds: int = 60,
         clock: Callable[[], float] = time.monotonic,
+        trusted_proxy_hops: int = 0,
     ) -> None:
         self.app = app
         self.limit = limit
+        self.trusted_proxy_hops = trusted_proxy_hops
         self.path_prefix = path_prefix
         self.window_seconds = window_seconds
         self.clock = clock
@@ -91,7 +93,7 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        retry_after = self._hit(_client_ip(scope))
+        retry_after = self._hit(_client_ip(scope, self.trusted_proxy_hops))
         if retry_after is None:
             await self.app(scope, receive, send)
             return
@@ -128,7 +130,22 @@ class RateLimitMiddleware:
                 del self._windows[ip]
 
 
-def _client_ip(scope: Scope) -> str:
+def _client_ip(scope: Scope, trusted_proxy_hops: int = 0) -> str:
+    """Client IP for rate limiting.
+
+    Behind `trusted_proxy_hops` proxies, the entry that many places from the
+    right of X-Forwarded-For was written by our outermost proxy. Entries
+    further left come from the client and are never trusted.
+    """
+    if trusted_proxy_hops > 0:
+        forwarded = [
+            value.decode("latin-1")
+            for name, value in scope.get("headers", [])
+            if name == b"x-forwarded-for"
+        ]
+        hops = [item.strip() for item in ",".join(forwarded).split(",") if item.strip()]
+        if len(hops) >= trusted_proxy_hops:
+            return hops[-trusted_proxy_hops]
     client = scope.get("client")
     return client[0] if client else "unknown"
 

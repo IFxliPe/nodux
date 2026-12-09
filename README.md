@@ -81,6 +81,7 @@ End-to-end tests (Playwright) need a build made for the test backend port: see [
 ## Documentation
 
 - [NEXUS_BI_MASTER.md](NEXUS_BI_MASTER.md): product and technical specification.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): production setup (Vercel + Render) and release checklist.
 - [docs/superpowers/specs/2026-12-04-landing-sky-layers-design.md](docs/superpowers/specs/2026-12-04-landing-sky-layers-design.md): landing design.
 - [docs/reviews/WEBGL2_PERFORMANCE_EVALUATION.md](docs/reviews/WEBGL2_PERFORMANCE_EVALUATION.md): history of the former Intelligence Sphere (removed with the landing redesign).
 

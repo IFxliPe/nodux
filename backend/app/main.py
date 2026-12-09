@@ -35,7 +35,11 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], float] =
         path_prefix=datasets_prefix,
     )
     app.add_middleware(
-        RateLimitMiddleware, limit=settings.rate_limit_per_minute, path_prefix=datasets_prefix, clock=clock,
+        RateLimitMiddleware,
+        limit=settings.rate_limit_per_minute,
+        path_prefix=datasets_prefix,
+        clock=clock,
+        trusted_proxy_hops=settings.trusted_proxy_hops,
     )
     app.add_middleware(
         CORSMiddleware,

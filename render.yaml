@@ -1,0 +1,28 @@
+# Render Blueprint for the NEXUS BI API (backend only).
+# The frontend is deployed on Vercel; see docs/DEPLOYMENT.md.
+# Applying this file creates a service: do it only with the owner's approval.
+services:
+  - type: web
+    name: nexus-bi-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    # One worker: the rate limit counts per process (docs/SECURITY.md).
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-server-header
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.15.2"
+      - key: NEXUS_ENVIRONMENT
+        value: production
+      # The Vercel production URL, https only, no trailing slash. Set in the
+      # Render dashboard once the frontend URL is known.
+      - key: NEXUS_CORS_ORIGINS
+        sync: false
+      # Render's proxy appends the real client IP to X-Forwarded-For.
+      - key: NEXUS_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: NEXUS_RATE_LIMIT_PER_MINUTE
+        value: "30"

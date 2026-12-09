@@ -69,16 +69,37 @@ class FakeClock:
         return self.now
 
 
-def limited_client(limit: int, clock: FakeClock | None = None) -> TestClient:
+def limited_client(limit: int, clock: FakeClock | None = None, *, proxy_hops: int = 0) -> TestClient:
     settings = Settings(
         _env_file=None, environment="test", cors_origins=[ALLOWED_ORIGIN], rate_limit_per_minute=limit,
+        trusted_proxy_hops=proxy_hops,
     )
     app = create_app(settings, clock=clock) if clock else create_app(settings)
     return TestClient(app)
 
 
-def post_csv(client: TestClient):
-    return client.post(VALIDATE, files={"file": ("data.csv", VALID_CSV, "text/csv")})
+def post_csv(client: TestClient, forwarded_for: str | None = None):
+    headers = {"X-Forwarded-For": forwarded_for} if forwarded_for else None
+    return client.post(VALIDATE, files={"file": ("data.csv", VALID_CSV, "text/csv")}, headers=headers)
+
+
+def test_rate_limit_behind_proxy_ignores_spoofed_left_entries() -> None:
+    # The proxy appends the real client IP; anything to its left is client-sent.
+    client = limited_client(1, proxy_hops=1)
+    assert post_csv(client, "1.1.1.1, 203.0.113.7").status_code == 200
+    assert post_csv(client, "2.2.2.2, 203.0.113.7").status_code == 429
+
+
+def test_rate_limit_behind_proxy_counts_each_client() -> None:
+    client = limited_client(1, proxy_hops=1)
+    assert post_csv(client, "203.0.113.7").status_code == 200
+    assert post_csv(client, "203.0.113.8").status_code == 200
+
+
+def test_rate_limit_without_proxy_ignores_forwarded_for() -> None:
+    client = limited_client(1)
+    assert post_csv(client, "203.0.113.7").status_code == 200
+    assert post_csv(client, "203.0.113.8").status_code == 429
 
 
 def test_rate_limit_blocks_after_limit() -> None:

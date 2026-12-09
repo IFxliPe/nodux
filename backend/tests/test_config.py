@@ -58,3 +58,13 @@ def test_production_accepts_https_origins() -> None:
 def test_development_accepts_local_http_origin() -> None:
     settings = Settings(_env_file=None, environment="development", cors_origins=["http://localhost:3000"])
     assert settings.cors_origins == ["http://localhost:3000"]
+
+
+def test_trusted_proxy_hops_defaults_to_zero() -> None:
+    assert Settings(_env_file=None).trusted_proxy_hops == 0
+
+
+@pytest.mark.parametrize("hops", [-1, 6])
+def test_invalid_trusted_proxy_hops_stops_startup(hops: int) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, trusted_proxy_hops=hops)
