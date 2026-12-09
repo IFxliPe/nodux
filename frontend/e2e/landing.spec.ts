@@ -17,7 +17,15 @@ test.describe("landing", () => {
     expect(errors).toEqual([]);
   });
 
-  test("act 3 shows the glass slabs (WebGL scene or its poster)", async ({ page }) => {
+  test("touch devices get the static landing (no scroll engine)", async ({ page, hasTouch }) => {
+    await page.goto("/");
+    const landing = page.locator(".landing");
+    if (hasTouch) await expect(landing).toHaveAttribute("data-static", "");
+    else await expect(landing).not.toHaveAttribute("data-static");
+  });
+
+  test("act 3 shows the glass slabs (WebGL scene or its poster)", async ({ page, hasTouch }) => {
+    test.skip(hasTouch, "touch devices use the static landing: the scroll engine never loads the slabs");
     const errors = collectErrors(page);
     await page.goto("/");
     // Nothing of the slabs is fetched on the first screen.
