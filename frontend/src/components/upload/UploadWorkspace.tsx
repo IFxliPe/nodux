@@ -77,6 +77,8 @@ export function UploadWorkspace() {
   }
 
   async function trySample(url: string) {
+    // Busy from the download on: no second pick can start while this one runs.
+    setStatus({ kind: "loading", name: url.split("/").pop() ?? url });
     try {
       const sample = await loadSample(url);
       await runProfile(sample, null, {}, false);

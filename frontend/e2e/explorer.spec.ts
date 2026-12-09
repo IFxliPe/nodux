@@ -74,4 +74,15 @@ test.describe("generic upload and explorer", () => {
     await expect(page.getByText("Association, not causation.")).toBeVisible();
     await expectNoSeriousA11yViolations(page);
   });
+
+  test("a slow sample download blocks other picks, so a late answer cannot win", async ({ page }) => {
+    await page.route("**/samples/nexus-survey-sample-synthetic.csv", async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Try Customer survey" }).click();
+    await expect(page.getByRole("button", { name: "Try Retail sales" })).toBeDisabled();
+    await expect(page.getByText("600 rows · 11 columns")).toBeVisible();
+  });
 });
