@@ -6,11 +6,6 @@
  * before hydration. Nonces would force dynamic rendering of every page.
  */
 
-// DEV ONLY: the landing slabs video and poster are hosted by a third party.
-// Remove with the remotePatterns entry in next.config.ts when our own video
-// replaces it (M10).
-const LANDING_MEDIA_HOST = "https://d2ol7oe51mr4n9.cloudfront.net";
-
 export type Header = { key: string; value: string };
 
 function apiOrigin(apiBaseUrl: string): string | null {
@@ -27,8 +22,8 @@ export function buildSecurityHeaders(apiBaseUrl: string, isDev: boolean): Header
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${LANDING_MEDIA_HOST}`,
-    `media-src 'self' ${LANDING_MEDIA_HOST}`,
+    "img-src 'self' data: blob:",
+    "media-src 'self'",
     "font-src 'self'",
     `connect-src 'self'${api ? ` ${api}` : ""}`,
     "object-src 'none'",

@@ -27,18 +27,17 @@ test("mask gone and header on photo after act 1", () => {
   expect(f.headerOnPhoto).toBe(true);
 });
 
-test("ask visible mid act 2, video loads but does not play", () => {
+test("ask visible mid act 2, slabs do not play yet", () => {
   const f = computeFrame(0.36, v, c, 120);
   expect(f.askVisible).toBe(true);
-  expect(f.videoShouldLoad).toBe(true);
-  expect(f.videoShouldPlay).toBe(false);
+  expect(f.slabsShouldPlay).toBe(false);
 });
 
 test("act 3 steps advance", () => {
   expect(computeFrame(0.67, v, c, 120).activeStep).toBe(0);
   expect(computeFrame(0.75, v, c, 120).activeStep).toBe(1);
   expect(computeFrame(0.81, v, c, 120).activeStep).toBe(2);
-  expect(computeFrame(0.75, v, c, 120).videoShouldPlay).toBe(true);
+  expect(computeFrame(0.75, v, c, 120).slabsShouldPlay).toBe(true);
 });
 
 test("end", () => {

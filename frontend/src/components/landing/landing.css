@@ -381,17 +381,87 @@
   mask: radial-gradient(closest-side, #000 60%, transparent 100%);
 }
 
-.ld-art video {
+.ld-slabs,
+.ld-slab {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
 }
 
-/* Light theme: invert the black backdrop to white and keep the hues (no dark box). */
-:root[data-theme="light"] .ld-art video {
-  filter: invert(1) hue-rotate(180deg) saturate(1.5) contrast(1.05);
+.ld-slab {
+  overflow: visible;
+}
+
+/* Our own SVG slabs (Slabs.tsx), coloured by the theme tokens. */
+.ld-slab-stop-a {
+  stop-color: var(--primary-2);
+  stop-opacity: 0.9;
+}
+
+.ld-slab-stop-b {
+  stop-color: var(--accent);
+  stop-opacity: 0.75;
+}
+
+.ld-slab-face {
+  fill: url(#ld-slab-face);
+  stroke: var(--accent);
+  stroke-opacity: 0.7;
+  stroke-width: 1;
+}
+
+.ld-slab-side {
+  fill: var(--primary);
+  opacity: 0.55;
+}
+
+.ld-slab-side--r {
+  opacity: 0.35;
+}
+
+.ld-slab-mark {
+  fill: var(--bg);
+  opacity: 0.8;
+}
+
+.ld-slab-line {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+}
+
+.ld-slab-trend {
+  opacity: 1;
+}
+
+.ld-slab-dot {
+  fill: var(--bg);
+}
+
+/* Float only while act 3 is on screen (the engine sets data-play). Only
+   transform moves, on the <svg> boxes, so the compositor runs it without a
+   repaint. Reduced motion: globals.css cuts every animation to one step. */
+.ld-slab {
+  animation: ld-slab-float 6s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.ld-art[data-play] .ld-slab {
+  animation-play-state: running;
+}
+
+@keyframes ld-slab-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.75%);
+  }
 }
 
 .ld-steps {
@@ -602,7 +672,7 @@
   }
 
   /* Centred below the header, on a page-coloured panel so the text stays
-     readable over the slabs (no blur: it would cost every video frame). */
+     readable over the slabs (no blur: it would cost every animation frame). */
   .ld-steps {
     left: 4vw;
     right: 4vw;

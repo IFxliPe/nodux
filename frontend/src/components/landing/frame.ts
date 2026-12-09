@@ -52,8 +52,8 @@ export type FrameState = {
   // Chrome and media
   headerOnPhoto: boolean;
   activeAct: 0 | 1 | 2 | 3;
-  videoShouldLoad: boolean;
-  videoShouldPlay: boolean;
+  // The act 3 slabs float only while act 3 is on screen.
+  slabsShouldPlay: boolean;
 };
 
 /** Middle of each act's p range: where a nav link or the focus lands. */
@@ -135,7 +135,6 @@ export function computeFrame(
 
     headerOnPhoto: cover < 0.5 && en < 0.5,
     activeAct: p < 0.16 ? 0 : p < 0.5 ? 1 : p < 0.86 ? 2 : 3,
-    videoShouldLoad: p > 0.3,
-    videoShouldPlay: en > 0,
+    slabsShouldPlay: en > 0,
   };
 }

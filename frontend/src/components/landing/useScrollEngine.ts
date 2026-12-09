@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { clamp } from "@/lib/motion";
-import { SLABS_VIDEO_URL } from "./assets";
 import { ACT_ANCHORS, computeFrame, type FrameState } from "./frame";
 import type { StageRefs } from "./LandingStage";
 import { findZoomOrigin, zoomScaleNeeded } from "./nexus-mask";
@@ -188,8 +187,7 @@ export function useScrollEngine(
     let rafId = 0;
     let fontReady = false;
     let askActive = false;
-    let videoLoaded = false;
-    let videoPlaying = false;
+    let slabsPlaying = false;
     let disposed = false;
 
     const render = () => {
@@ -210,19 +208,9 @@ export function useScrollEngine(
         onAskChange(false);
       }
 
-      if (f.videoShouldLoad && !videoLoaded) {
-        videoLoaded = true;
-        r.video.src = SLABS_VIDEO_URL;
-        r.video.load();
-      }
-      if (f.videoShouldPlay && !videoPlaying) {
-        videoPlaying = true;
-        r.video.play().catch(() => {
-          // Autoplay refused or source unavailable: the poster stays.
-        });
-      } else if (!f.videoShouldPlay && videoPlaying) {
-        videoPlaying = false;
-        r.video.pause();
+      if (f.slabsShouldPlay !== slabsPlaying) {
+        slabsPlaying = f.slabsShouldPlay;
+        r.art.toggleAttribute("data-play", slabsPlaying);
       }
     };
 
@@ -325,7 +313,7 @@ export function useScrollEngine(
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("click", onClick);
       document.removeEventListener("focusin", onFocus);
-      r.video.pause();
+      r.art.removeAttribute("data-play");
       // Leave no inline state behind (reduced motion can switch on mid-visit).
       for (const el of [r.cue, r.mask, r.photo, r.veil, r.top, r.ask, r.engine, r.art, r.steps, r.card1, r.card2, r.final]) {
         el.removeAttribute("style");

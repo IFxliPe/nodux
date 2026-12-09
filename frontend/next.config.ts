@@ -6,9 +6,6 @@ const nextConfig: NextConfig = {
     // AVIF first, WebP fallback. 1280 and 1920 are the landing photo widths.
     formats: ["image/avif", "image/webp"],
     deviceSizes: [640, 750, 828, 1080, 1280, 1920, 2048, 3840],
-    // DEV ONLY: the landing slabs poster is hosted by a third party
-    // (motionsites.ai). Remove this pattern when our own video replaces it (M10).
-    remotePatterns: [new URL("https://d2ol7oe51mr4n9.cloudfront.net/**")],
   },
   // Do not advertise the framework in every answer.
   poweredByHeader: false,

@@ -7,8 +7,9 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { useTheme } from "@/lib/useTheme";
 import { AskDemo } from "./AskDemo";
-import { CLOUDS_DARK, CLOUDS_LIGHT, SLABS_POSTER_URL } from "./assets";
+import { CLOUDS_DARK, CLOUDS_LIGHT } from "./assets";
 import { ProgressDots } from "./ProgressDots";
+import { Slabs } from "./Slabs";
 
 /** The elements the scroll engine moves. Collected once after mount. */
 export type StageRefs = {
@@ -27,7 +28,6 @@ export type StageRefs = {
   final: HTMLElement;
   header: HTMLElement;
   progress: HTMLElement;
-  video: HTMLVideoElement;
   stepItems: HTMLElement[];
   dots: HTMLElement[];
 };
@@ -54,7 +54,6 @@ function collectRefs(root: HTMLElement, header: HTMLElement | null): StageRefs |
     final: one("final"),
     header,
     progress: root.querySelector<HTMLElement>(".ld-progress"),
-    video: one<HTMLVideoElement>("video"),
     stepItems: all("step"),
     dots: all("dot"),
   };
@@ -134,7 +133,7 @@ export function LandingStage({ isStatic, stageRef, askActive }: Props) {
         <section id="act-layers" className="ld-act ld-engine" data-el="engine" aria-labelledby="act-layers-title">
           <div className="ld-art" data-el="art" aria-hidden="true">
             <div className="ld-art-frame">
-              <video data-el="video" muted loop playsInline preload="none" poster={SLABS_POSTER_URL} />
+              <Slabs />
             </div>
           </div>
 
