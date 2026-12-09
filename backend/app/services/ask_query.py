@@ -5,6 +5,8 @@ columns and the aggregation must suit the column kind. Nothing from the
 user is evaluated (no eval, no DataFrame.query, no SQL). Rules: docs/ASK.md.
 """
 
+from collections.abc import Mapping
+
 import pandas as pd
 
 from app.core.errors import AppError
@@ -42,7 +44,12 @@ def _short(name: str) -> str:
 
 
 def validate_query(typed: TypedTable, query: AskQuery) -> None:
-    columns = typed.frame.columns
+    check_query({name: typed.typing[name].kind for name in typed.frame.columns}, query)
+
+
+def check_query(kinds: Mapping[str, str], query: AskQuery) -> None:
+    """Raise invalid_query unless every column exists and suits its role."""
+    columns = kinds
     agg, column = query.measure.agg, query.measure.column
     named = ([column] if column is not None else []) + list(query.group_by)
     for name in named:
@@ -52,7 +59,7 @@ def validate_query(typed: TypedTable, query: AskQuery) -> None:
     if agg in NUMERIC_AGGS:
         if column is None:
             raise _invalid(f"'{agg}' needs a numeric column.")
-        kind = typed.typing[column].kind
+        kind = kinds[column]
         if kind not in MEASURE_KINDS:
             raise _invalid(f"'{agg}' needs a numeric column; {_short(column)} is {kind}.")
     if agg == "distinct" and column is None:
@@ -60,9 +67,9 @@ def validate_query(typed: TypedTable, query: AskQuery) -> None:
 
     if len(set(query.group_by)) != len(query.group_by):
         raise _invalid("Group by each column only once.")
-    dates = [name for name in query.group_by if typed.typing[name].kind in DATE_KINDS]
+    dates = [name for name in query.group_by if kinds[name] in DATE_KINDS]
     for name in query.group_by:
-        kind = typed.typing[name].kind
+        kind = kinds[name]
         if kind not in GROUP_KINDS and kind not in DATE_KINDS:
             raise _invalid(f"{_short(name)} is {kind}; group by a category, text or date column.")
     if dates and query.time_grain is None:
