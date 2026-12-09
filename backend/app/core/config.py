@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "NEXUS BI API"
-    app_version: str = "0.5.0"
+    app_version: str = "0.6.0"
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     # Comma-separated list in the environment, e.g.

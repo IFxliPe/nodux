@@ -30,6 +30,7 @@ from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_quest
 from app.services.ask_query import describe_query, execute_query
 from app.services.csv_validation import UploadLimits, validate_dataset
 from app.services.explore import explore_dataset
+from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explore_report_filename
 from app.services.filters import apply_filters, parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
@@ -58,7 +59,7 @@ FORM_OVERHEAD_BYTES = 64 * 1024
 MAX_FILENAME_LENGTH = 255
 MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query")
+FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale")
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
 
@@ -260,15 +261,7 @@ async def export_summary(
         analyze_dataset, upload.raw, _limits(settings), _mapping(upload), _filters(upload),
     )
     content = build_summary_csv(analysis, upload.filename, datetime.now(UTC))
-    return Response(
-        content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{report_filename(upload.filename)}"',
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return _csv_response(content, report_filename(upload.filename))
 
 
 def _profile(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides) -> ProfileResponse:
@@ -310,6 +303,45 @@ async def explore_upload(
         _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
         _overrides(upload), parse_filters(upload.fields.get("filters")),
     )
+
+
+def _locale(upload: _Upload) -> str:
+    locale = upload.fields.get("locale", "").strip() or "en"
+    if locale not in EXPORT_LOCALES:
+        raise AppError(422, "invalid_locale", f"locale must be one of: {', '.join(EXPORT_LOCALES)}.")
+    return locale
+
+
+def _csv_response(content: bytes, filename: str) -> Response:
+    return Response(
+        content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post(
+    "/datasets/explore/export",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}, **_ERRORS},
+    summary="Download the filtered explorer view as a CSV report (en/es/fr headers)",
+)
+async def export_explore(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    locale = _locale(upload)
+    result = await run_in_threadpool(
+        _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
+        _overrides(upload), parse_filters(upload.fields.get("filters")),
+    )
+    content = build_explore_csv(result, upload.filename, locale, datetime.now(UTC))
+    return _csv_response(content, explore_report_filename(upload.filename))
 
 
 def _ask_input(upload: _Upload) -> tuple[str | None, AskQuery | None]:

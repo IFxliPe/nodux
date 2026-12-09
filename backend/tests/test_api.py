@@ -12,7 +12,7 @@ def test_health_returns_contract(client: TestClient) -> None:
     assert response.json() == {
         "status": "ok",
         "service": "NEXUS BI API",
-        "version": "0.5.0",
+        "version": "0.6.0",
         "environment": "test",
     }
 

@@ -178,3 +178,13 @@ Limitations: `small_sample` (fewer than 30 rows), `ambiguous_dates` (per column)
 ### Number format
 
 Floats are rounded to 4 decimals; NaN and ±inf become `null`. Percentages are 0–100.
+
+### Explorer export
+
+`POST /api/v1/datasets/explore/export` takes the same form as `/explore` plus `locale` (`en` default, `es`, `fr`; anything else is 422 `invalid_locale`). It runs the same explore computation and writes what is on screen as CSV (`services/explore_report.py`); it does no arithmetic of its own.
+
+- File: UTF-8 with BOM, `Content-Disposition: attachment; filename="<stem>-explore.csv"`, `Cache-Control: no-store`.
+- Sections, one blank row between: metadata (title, generated at UTC, file, sheet, rows, columns, filters), columns (name, kind, role, missing %, distinct, warnings joined with `; `), numeric columns (min, mean, median, max), top values (top 5 per dimension column), insights and limitations (code, params as `k=v; k=v`). Empty sections are left out.
+- Only section titles and column headers follow the locale. Kinds, roles and codes stay as codes.
+- Numbers: dot decimal, no grouping, up to 4 decimals without trailing zeros; a missing value is an empty cell.
+- Every text cell from the file (column names, values, filter values, file and sheet names) goes through `escape_cell` (formula injection, see "Export").
