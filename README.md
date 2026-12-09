@@ -6,7 +6,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 
 **Live demo:** <https://nexus-bi-alpha.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
 
-> **Status: working demo for retail sales CSV files.** Upload, validation, metrics, dashboard, insights and CSV export work end to end. Generic datasets (surveys and others) are the next milestone. How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+> **Status: working demo for retail sales files and any CSV or XLSX table.** Upload, validation, metrics, dashboard, insights and CSV export work end to end. Any CSV or XLSX file can also be explored, and questions about it can be asked in English, Spanish or French (Ask, rule-based, no LLM). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
@@ -29,7 +29,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |
 | Generic engine for any CSV or XLSX (`POST /api/v1/datasets/profile`: column types, roles, quality warnings, sales detection; `POST /api/v1/datasets/explore`: overview, trend, Spearman / Cramér's V relationships, group comparisons, filters, rule-based insights; rules in `docs/METRICS.md`) | Implemented (backend) |
 | Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Overview / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
-| Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented (backend) |
+| Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
