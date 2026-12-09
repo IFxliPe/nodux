@@ -22,9 +22,13 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.schemas.datasets import DatasetValidationResponse
 from app.schemas.errors import ErrorResponse
+from app.schemas.explore import ProfileResponse
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.csv_validation import UploadLimits, validate_dataset
 from app.services.metrics import analyze_dataset
+from app.services.profiling import build_profile
+from app.services.tabular import TableLimits, load_table
+from app.services.typing_rules import KINDS, ColumnKind
 from app.services.report import build_summary_csv, report_filename
 
 router = APIRouter(tags=["datasets"])
@@ -40,12 +44,15 @@ ALLOWED_PART_TYPES = {
     "application/vnd.ms-excel",
     "application/octet-stream",
 }
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+ALLOWED_XLSX_PART_TYPES = {"", "application/octet-stream", XLSX_MIME}
+MAX_OVERRIDES = 200
 # Room for the multipart boundaries and the small "mapping" field.
 FORM_OVERHEAD_BYTES = 64 * 1024
 MAX_FILENAME_LENGTH = 255
 MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-FORM_FIELDS = ("mapping", "date_from", "date_to", "categories")
+FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters")
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
 
@@ -97,8 +104,11 @@ class _Upload:
     fields: dict[str, str]
 
 
-async def _read_upload(request: Request, settings: Settings) -> _Upload:
-    """Read the multipart form: one CSV file plus the small text fields."""
+async def _read_upload(request: Request, settings: Settings, extensions: tuple[str, ...] = (".csv",)) -> _Upload:
+    """Read the multipart form: one file plus the small text fields.
+
+    The sales endpoints accept .csv only; the generic explorer also .xlsx.
+    """
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise AppError(
             415, "unsupported_media_type",
@@ -120,14 +130,17 @@ async def _read_upload(request: Request, settings: Settings) -> _Upload:
         if not isinstance(upload, UploadFile):
             raise AppError(422, "missing_file", "No file was sent. Choose a CSV file to upload.")
         filename = PurePath(upload.filename or "").name[:MAX_FILENAME_LENGTH]
-        if not filename.lower().endswith(".csv"):
-            raise AppError(
-                415, "unsupported_file_type",
-                "Only .csv files are supported. In Excel, use 'Save as' and choose 'CSV UTF-8'.",
-            )
+        extension = PurePath(filename.lower()).suffix
+        if extension not in extensions:
+            if extensions == (".csv",):
+                message = "Only .csv files are supported. In Excel, use 'Save as' and choose 'CSV UTF-8'."
+            else:
+                message = f"Only {' and '.join(extensions)} files are supported."
+            raise AppError(415, "unsupported_file_type", message)
         part_type = (upload.content_type or "").split(";")[0].strip().lower()
-        if part_type not in ALLOWED_PART_TYPES:
-            raise AppError(415, "unsupported_file_type", "The file is not a CSV text file.")
+        allowed = ALLOWED_XLSX_PART_TYPES if extension == ".xlsx" else ALLOWED_PART_TYPES
+        if part_type not in allowed:
+            raise AppError(415, "unsupported_file_type", f"The file type does not match its {extension} name.")
 
         raw = await upload.read(settings.upload_max_bytes + 1)
         if len(raw) > settings.upload_max_bytes:
@@ -143,6 +156,40 @@ def _limits(settings: Settings) -> UploadLimits:
         max_rows=settings.upload_max_rows,
         max_columns=settings.upload_max_columns,
     )
+
+
+def _table_limits(settings: Settings) -> TableLimits:
+    return TableLimits(
+        max_bytes=settings.upload_max_bytes,
+        max_rows=settings.upload_max_rows,
+        max_columns=settings.explore_max_columns,
+        max_cells=settings.explore_max_cells,
+    )
+
+
+def _overrides(upload: _Upload) -> dict[str, ColumnKind] | None:
+    value = upload.fields.get("overrides")
+    if not value:
+        return None
+    try:
+        data = json.loads(value)
+    except json.JSONDecodeError:
+        raise AppError(422, "invalid_overrides", "The type overrides are not valid JSON.") from None
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise AppError(422, "invalid_overrides", "Type overrides must be an object of column name to type.")
+    if len(data) > MAX_OVERRIDES:
+        raise AppError(422, "invalid_overrides", f"Send at most {MAX_OVERRIDES} type overrides.")
+    unknown = sorted({kind for kind in data.values() if kind not in KINDS})
+    if unknown:
+        raise AppError(
+            422, "invalid_overrides",
+            f"Unknown column types: {', '.join(unknown[:5])}. Use one of: {', '.join(sorted(KINDS))}.",
+        )
+    return data
+
+
+def _sheet(upload: _Upload) -> str | None:
+    return upload.fields.get("sheet") or None
 
 
 def _mapping(upload: _Upload) -> dict[str, str | None] | None:
@@ -214,4 +261,24 @@ async def export_summary(
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+def _profile(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides) -> ProfileResponse:
+    return build_profile(load_table(raw, filename, limits, sheet), filename, overrides)
+
+
+@router.post(
+    "/datasets/profile",
+    response_model=ProfileResponse,
+    responses=_ERRORS,
+    summary="Profile every column of any CSV or XLSX file",
+)
+async def profile_upload(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ProfileResponse:
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    return await run_in_threadpool(
+        _profile, upload.raw, upload.filename, _table_limits(settings), _sheet(upload), _overrides(upload),
     )
