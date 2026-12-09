@@ -218,6 +218,16 @@ def _open_workbook(raw: bytes, data_only: bool):
         raise AppError(422, "invalid_xlsx", "The file is not a valid .xlsx workbook.") from None
 
 
+def _sheet_rows(workbook, sheet: str):
+    """Yield the sheet's rows; a broken sheet part becomes a clean 422."""
+    try:
+        yield from workbook[sheet].iter_rows(values_only=True)
+    except AppError:
+        raise
+    except Exception:  # openpyxl raises many types for broken sheet XML
+        raise AppError(422, "invalid_xlsx", f"The sheet '{sheet}' could not be read.") from None
+
+
 def _count_uncached_formulas(raw: bytes, sheet: str) -> int:
     """Count formula cells whose saved result is missing (read as blank).
 
@@ -248,16 +258,22 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
     workbook = _open_workbook(raw, data_only=True)
     try:
         sheets = list(workbook.sheetnames)
+        # Chart sheets have no cells; by default read the first sheet with cells.
+        data_sheets = [name for name in sheets if hasattr(workbook[name], "iter_rows")]
         if sheet is None:
-            sheet = sheets[0]
+            if not data_sheets:
+                raise AppError(422, "not_a_data_sheet", "The workbook has no sheet with cells, only charts.")
+            sheet = data_sheets[0]
         elif sheet not in sheets:
             raise AppError(
                 422, "unknown_sheet",
                 f"The workbook has no sheet named '{sheet}'. Sheets: {', '.join(sheets)}.",
             )
+        elif sheet not in data_sheets:
+            raise AppError(422, "not_a_data_sheet", f"The sheet '{sheet}' holds a chart, not cells.")
         header: list[str | None] | None = None
         rows: list[list[str | None]] = []
-        for raw_row in workbook[sheet].iter_rows(values_only=True):
+        for raw_row in _sheet_rows(workbook, sheet):
             cells = _trim(raw_row)
             if not cells:
                 continue  # blank row (also leading rows before the header)

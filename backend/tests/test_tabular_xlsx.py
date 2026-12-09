@@ -161,3 +161,23 @@ def test_xlsx_cell_cap_stops_reading_early():
 
 def test_xlsx_cell_cap_default_is_lower_than_csv():
     assert LIMITS.max_xlsx_cells < LIMITS.max_cells
+
+
+def test_xlsx_chart_sheet_is_skipped_or_rejected():
+    from openpyxl.chart import BarChart, Reference
+
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["a", "b"])
+    ws.append([1, 2])
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=2, min_row=1, max_row=2))
+    wb.create_chartsheet("Chart", 0).add_chart(chart)
+    raw = _save(wb)
+    table = load_table(raw, "t.xlsx", LIMITS)
+    assert table.sheets == ["Chart", "Sheet"]
+    assert table.sheet == "Sheet"
+    with pytest.raises(AppError) as err:
+        load_table(raw, "t.xlsx", LIMITS, sheet="Chart")
+    assert err.value.status == 422
+    assert err.value.code == "not_a_data_sheet"
