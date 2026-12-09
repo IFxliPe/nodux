@@ -1,0 +1,83 @@
+"""Models for Ask: a structured query that Python executes on one file.
+
+The query is data, never code. Column names are checked against the file's
+own columns before anything runs (services/ask_query.py). Format: docs/ASK.md.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.explore import FilterClause
+
+Agg = Literal["count", "sum", "mean", "median", "min", "max", "distinct"]
+TimeGrain = Literal["day", "month", "year"]
+SortOrder = Literal["asc", "desc"]
+ChartHint = Literal["number", "bar", "line", "table"]
+
+MAX_GROUP_BY = 2
+MAX_QUERY_FILTERS = 20
+MAX_LIMIT = 50
+
+
+class Measure(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agg: Agg
+    column: str | None = None
+
+
+class AskQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    measure: Measure
+    group_by: list[str] = Field(default_factory=list, max_length=MAX_GROUP_BY)
+    time_grain: TimeGrain | None = None
+    filters: list[FilterClause] = Field(default_factory=list, max_length=MAX_QUERY_FILTERS)
+    sort: SortOrder | None = None
+    limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
+
+
+class QueryDraft(BaseModel):
+    """What was understood so far; the guided builder starts from it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    agg: Agg | None = None
+    column: str | None = None
+    group_by: list[str] = Field(default_factory=list)
+    time_grain: TimeGrain | None = None
+    filters: list[FilterClause] = Field(default_factory=list)
+    sort: SortOrder | None = None
+    limit: int | None = None
+
+    def to_query(self) -> AskQuery:
+        """Raise pydantic.ValidationError when the draft is incomplete."""
+        return AskQuery.model_validate(
+            {
+                "measure": {"agg": self.agg, "column": self.column},
+                "group_by": self.group_by,
+                "time_grain": self.time_grain,
+                "filters": [f.model_dump() for f in self.filters],
+                "sort": self.sort,
+                "limit": self.limit,
+            }
+        )
+
+    @classmethod
+    def from_query(cls, query: AskQuery) -> "QueryDraft":
+        return cls(
+            agg=query.measure.agg,
+            column=query.measure.column,
+            group_by=list(query.group_by),
+            time_grain=query.time_grain,
+            filters=list(query.filters),
+            sort=query.sort,
+            limit=query.limit,
+        )
+
+
+class QueryResult(BaseModel):
+    columns: list[str]
+    rows: list[list[str | int | float | None]]
+    rows_used: int

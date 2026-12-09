@@ -1,0 +1,198 @@
+"""Validate and run an Ask query on one typed file.
+
+The query is a whitelist: every column must be one of the file's own
+columns and the aggregation must suit the column kind. Nothing from the
+user is evaluated (no eval, no DataFrame.query, no SQL). Rules: docs/ASK.md.
+"""
+
+import pandas as pd
+
+from app.core.errors import AppError
+from app.schemas.ask import AskQuery, ChartHint, QueryResult
+from app.schemas.explore import FilterClause
+from app.services.filters import apply_filters
+from app.services.profiling import clean_float, value_label
+from app.services.typing_rules import TypedTable
+
+DEFAULT_GROUP_LIMIT = 10
+NUMERIC_AGGS = frozenset({"sum", "mean", "median", "min", "max"})
+MEASURE_KINDS = frozenset({"number", "integer"})
+GROUP_KINDS = frozenset({"category", "boolean", "text", "id"})
+DATE_KINDS = frozenset({"date", "datetime"})
+PERIOD_FREQ = {"day": "D", "month": "M", "year": "Y"}
+
+AGG_LABEL = {"sum": "sum", "mean": "mean", "median": "median", "min": "min", "max": "max", "distinct": "distinct"}
+AGG_WORDS = {
+    "sum": "Sum of",
+    "mean": "Average of",
+    "median": "Median of",
+    "min": "Minimum of",
+    "max": "Maximum of",
+    "distinct": "Distinct values of",
+}
+OP_WORDS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
+
+
+def _invalid(message: str) -> AppError:
+    return AppError(422, "invalid_query", message)
+
+
+def _short(name: str) -> str:
+    return repr(name[:80])
+
+
+def validate_query(typed: TypedTable, query: AskQuery) -> None:
+    columns = typed.frame.columns
+    agg, column = query.measure.agg, query.measure.column
+    named = ([column] if column is not None else []) + list(query.group_by)
+    for name in named:
+        if name not in columns:
+            raise _invalid(f"There is no column named {_short(name)} in this file.")
+
+    if agg in NUMERIC_AGGS:
+        if column is None:
+            raise _invalid(f"'{agg}' needs a numeric column.")
+        kind = typed.typing[column].kind
+        if kind not in MEASURE_KINDS:
+            raise _invalid(f"'{agg}' needs a numeric column; {_short(column)} is {kind}.")
+    if agg == "distinct" and column is None:
+        raise _invalid("'distinct' needs a column.")
+
+    if len(set(query.group_by)) != len(query.group_by):
+        raise _invalid("Group by each column only once.")
+    dates = [name for name in query.group_by if typed.typing[name].kind in DATE_KINDS]
+    for name in query.group_by:
+        kind = typed.typing[name].kind
+        if kind not in GROUP_KINDS and kind not in DATE_KINDS:
+            raise _invalid(f"{_short(name)} is {kind}; group by a category, text or date column.")
+    if dates and query.time_grain is None:
+        raise _invalid(f"Grouping by the date column {_short(dates[0])} needs a time grain (day, month or year).")
+    if query.time_grain is not None and (len(query.group_by) != 1 or not dates):
+        raise _invalid("A time grain needs exactly one group: a date column.")
+
+
+def _value_name(query: AskQuery) -> str:
+    agg = query.measure.agg
+    return "count" if agg == "count" else f"{AGG_LABEL[agg]} of {query.measure.column}"
+
+
+def _aggregate(values, agg: str):
+    """values: a Series or a SeriesGroupBy."""
+    if agg == "count":
+        return values.size()
+    if agg == "distinct":
+        return values.nunique()
+    if agg == "sum":
+        return values.sum(min_count=1)
+    return getattr(values, agg)()
+
+
+def _cell(value: object, agg: str) -> int | float | None:
+    if agg in ("count", "distinct"):
+        return int(value)
+    return clean_float(value)
+
+
+def _group_keys(typed: TypedTable, frame: pd.DataFrame, query: AskQuery) -> list[pd.Series]:
+    keys = []
+    for name in query.group_by:
+        kind = typed.typing[name].kind
+        series = frame[name]
+        if kind in DATE_KINDS:
+            keys.append(series.dt.to_period(PERIOD_FREQ[query.time_grain]).rename(name))
+        else:
+            labels = series.map(lambda v: None if v is None else value_label(v, kind)).astype(object)
+            keys.append(labels.rename(name))
+    return keys
+
+
+def _no_group(frame: pd.DataFrame, query: AskQuery) -> list[list]:
+    agg, column = query.measure.agg, query.measure.column
+    if agg == "count":
+        return [[len(frame)]]
+    values = frame[column]
+    if agg == "distinct":
+        return [[int(values.nunique())]]
+    if agg == "sum":
+        return [[clean_float(values.sum(min_count=1))]]
+    return [[clean_float(getattr(values, agg)())]]
+
+
+def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, ChartHint]:
+    validate_query(typed, query)
+    frame = apply_filters(typed, query.filters).frame
+    agg, column = query.measure.agg, query.measure.column
+    header = [*query.group_by, _value_name(query)]
+
+    if not query.group_by:
+        return QueryResult(columns=header, rows=_no_group(frame, query), rows_used=len(frame)), "number"
+
+    keys = _group_keys(typed, frame, query)
+    target = frame[column] if column is not None and agg != "count" else pd.Series(0, index=frame.index)
+    grouped = target.groupby(keys, dropna=True, sort=False)
+    values = _aggregate(grouped, agg) if len(frame) else pd.Series(dtype="float64")
+
+    if query.time_grain is not None:
+        rows: list[list] = []
+        if len(values):
+            periods = pd.period_range(values.index.min(), values.index.max(), freq=PERIOD_FREQ[query.time_grain])
+            values = values.reindex(periods)
+            if agg in ("count", "distinct"):
+                values = values.fillna(0)
+            rows = [[str(period), None if pd.isna(v) else _cell(v, agg)] for period, v in values.items()]
+        return QueryResult(columns=header, rows=rows, rows_used=len(frame)), "line"
+
+    values = values.sort_index().sort_values(
+        ascending=query.sort == "asc", na_position="last", kind="stable"
+    )
+    values = values.head(effective_limit(query))
+    rows = []
+    for key, value in values.items():
+        labels = list(key) if isinstance(key, tuple) else [key]
+        rows.append([*labels, None if pd.isna(value) else _cell(value, agg)])
+    hint: ChartHint = "bar" if len(query.group_by) == 1 else "table"
+    return QueryResult(columns=header, rows=rows, rows_used=len(frame)), hint
+
+
+def _text(value: str | float) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _describe_filter(clause: FilterClause) -> str:
+    value = clause.value
+    if clause.op == "eq":
+        return f"{clause.column} is {_text(value)}"
+    if clause.op == "ne":
+        return f"{clause.column} is not {_text(value)}"
+    if clause.op == "in":
+        items = value if isinstance(value, list) else [value]
+        return f"{clause.column} is one of {', '.join(_text(v) for v in items)}"
+    if clause.op == "between":
+        low, high = value if isinstance(value, list) else (value, value)
+        return f"{clause.column} between {_text(low)} and {_text(high)}"
+    return f"{clause.column} {OP_WORDS[clause.op]} {_text(value)}"
+
+
+def describe_query(query: AskQuery) -> str:
+    """One English sentence saying what was computed."""
+    agg = query.measure.agg
+    text = "Number of rows" if agg == "count" else f"{AGG_WORDS[agg]} {query.measure.column}"
+    if query.time_grain is not None and query.group_by:
+        text += f" per {query.time_grain} of {query.group_by[0]}"
+    elif query.group_by:
+        text += " by " + " and ".join(query.group_by)
+    if query.filters:
+        text += " where " + " and ".join(_describe_filter(f) for f in query.filters)
+    limit = effective_limit(query)
+    if limit is not None:
+        text += f", {'bottom' if query.sort == 'asc' else 'top'} {limit}"
+    return text
+
+
+def effective_limit(query: AskQuery) -> int | None:
+    """Rows kept for a grouped query; time series and single values are never cut."""
+    if not query.group_by or query.time_grain is not None:
+        return None
+    return query.limit or DEFAULT_GROUP_LIMIT
