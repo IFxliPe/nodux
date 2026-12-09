@@ -9,6 +9,14 @@ import {
   type DatasetValidationResponse,
   type HealthResponse,
 } from "./types";
+import {
+  isExploreResponse,
+  isProfileResponse,
+  type ExploreResponse,
+  type FilterClause,
+  type KindOverrides,
+  type ProfileResponse,
+} from "./exploreTypes";
 
 /**
  * Base URL of the NEXUS BI backend.
@@ -175,4 +183,56 @@ export async function exportSummary(
   }
   const blob = await response.blob();
   return { blob, filename: reportFilename(response.headers.get("content-disposition")) };
+}
+
+export interface TableOptions {
+  sheet?: string | null;
+  overrides?: KindOverrides;
+  filters?: FilterClause[];
+}
+
+/** Multipart form for /profile and /explore. Empty options are left out. */
+export function tableForm(file: File, { sheet, overrides, filters }: TableOptions): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  if (sheet) form.append("sheet", sheet);
+  if (overrides && Object.keys(overrides).length > 0) {
+    form.append("overrides", JSON.stringify(overrides));
+  }
+  if (filters && filters.length > 0) form.append("filters", JSON.stringify(filters));
+  return form;
+}
+
+/** Column profile of any CSV or XLSX table. Nothing is stored on the server. */
+export async function profileDataset(
+  file: File,
+  options: TableOptions = {},
+  signal?: AbortSignal,
+): Promise<ProfileResponse> {
+  const body = await requestJson(
+    "/datasets/profile",
+    { method: "POST", body: tableForm(file, options), timeoutMs: UPLOAD_TIMEOUT_MS },
+    signal,
+  );
+  if (!isProfileResponse(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
+}
+
+/** Profile plus overview, relationships, groups, time series and insights. */
+export async function exploreDataset(
+  file: File,
+  options: TableOptions = {},
+  signal?: AbortSignal,
+): Promise<ExploreResponse> {
+  const body = await requestJson(
+    "/datasets/explore",
+    { method: "POST", body: tableForm(file, options), timeoutMs: UPLOAD_TIMEOUT_MS },
+    signal,
+  );
+  if (!isExploreResponse(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
 }
