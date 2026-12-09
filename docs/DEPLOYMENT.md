@@ -7,6 +7,11 @@ NEXUS BI runs as two services:
 | Frontend (Next.js) | Vercel | Hobby (free) | Project root `frontend/`, no `vercel.json` needed |
 | Backend (FastAPI) | Render | Free web service | [`render.yaml`](../render.yaml) |
 
+Live since 2026-12-09:
+
+- Frontend: https://nexus-bi-alpha.vercel.app (Vercel project `nexus-bi`, Git-connected: every push to `main` deploys to production).
+- Backend: https://nexus-bi-api.onrender.com (Render service `nexus-bi-api`, `autoDeploy: false`: deploy by hand after backend changes).
+
 No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nexus-retail-sample-synthetic.csv`.
 
 **Every public deployment needs the owner's explicit approval.** Nothing in this repository deploys by itself: `render.yaml` has `autoDeploy: false`, and the Vercel project is created by hand.
@@ -80,3 +85,22 @@ Before the change (2026-12-04), performance was 91 to 97 and LCP was 2.5 to 3.3 
 Frame rate of the WebGL scene, measured on headless Chromium with this machine's integrated GPU (Intel UHD Graphics, Direct3D 11): 60 fps, with the 95th-percentile frame at 17 ms. It held at 1440 px (DPR 1 and 2) and at 390 px (DPR 3). With software GL (no GPU), the scene does not start and the still poster shows. A GPU that averages more than 34 ms per frame first drops to 60 % resolution, then falls back to the poster.
 
 Re-measure on the deployed URL: network latency and the host's CDN change the numbers.
+
+## Measured on the live URL (2026-12-09)
+
+Lighthouse mobile emulates a touch device, so it measures the touch landing (static flow with CSS scroll-driven motion).
+
+The first live run scored performance 64: CLS 1 and LCP 3.9 s. Two causes, both fixed in `9ac4bd0`:
+
+- The touch/static mode came from React hooks, which only run after hydration, so phones first painted the desktop stage and then rebuilt the page. `LANDING_MODE_SCRIPT` (`frontend/src/lib/landingMode.ts`) now sets `data-ld-static` and `data-ld-touch` on `<html>` before the first paint, and the CSS keys on them.
+- The NEXUS text fill used the 450 KB original photo. It now uses the optimized 828 px `/_next/image` URL that the full-page sky already downloads.
+
+After the fix, three runs on https://nexus-bi-alpha.vercel.app:
+
+| Run | Performance | Accessibility | Best practices | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| 1 | 100 | 100 | 100 | 100 | 1.68 s | 63 ms | 0 |
+| 2 | 100 | 100 | 100 | 100 | 1.30 s | 66 ms | 0 |
+| 3 | 96 | 100 | 100 | 100 | 1.31 s | 228 ms | 0 |
+
+Release checks passed the same day: health 200, `/docs` 404, CORS refuses a foreign origin, the 31st quick request gets 429, CSP / `X-Frame-Options` / HSTS present on the frontend, landing at 390 and 1440 px in both themes with no console errors, `/upload` with the synthetic sample through to the CSV export. Not yet checked: the rate limit from a second network (phone on mobile data).
