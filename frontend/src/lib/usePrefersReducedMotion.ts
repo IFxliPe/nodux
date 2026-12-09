@@ -1,10 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-/** Phones and tablets: no hover, finger as pointer. */
-const TOUCH = "(hover: none) and (pointer: coarse)";
+import { REDUCED_MOTION_QUERY as REDUCED_MOTION, TOUCH_QUERY as TOUCH } from "./landingMode";
 
 /** Live result of a CSS media query. The server assumes false. */
 export function useMediaQuery(query: string): boolean {

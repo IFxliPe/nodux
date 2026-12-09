@@ -206,6 +206,11 @@
     inset: 0 0 auto 0;
   }
 
+  /* Static landing (touch or reduced motion): in flow from the first paint. */
+  :root[data-ld-static] .site-header[data-variant="stage"] {
+    position: relative;
+  }
+
   .site-header[data-onphoto] {
     color: #ffffff;
   }

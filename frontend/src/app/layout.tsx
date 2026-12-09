@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Big_Shoulders, Inter_Tight } from "next/font/google";
+import { LANDING_MODE_SCRIPT } from "@/lib/landingMode";
 import { BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Sets data-theme and lang before the first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LANDING_MODE_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
         <a href="#main" className="skip-link">

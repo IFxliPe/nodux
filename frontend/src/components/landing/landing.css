@@ -2,7 +2,7 @@
    Landing "Sky + Layers". Values are ported from the approved mockup,
    docs/design/landing-sky-layers-mockup.html. The scroll engine writes
    only transform, opacity, visibility and pointer-events inline; this
-   file holds every resting state. `[data-static]` (reduced motion) turns
+   file holds every resting state. `:root[data-ld-static]` (reduced motion or touch, set before paint by LANDING_MODE_SCRIPT) turns
    the pinned stage into four normal sections.
    ------------------------------------------------------------------ */
 
@@ -83,7 +83,7 @@
 }
 
 /* Hidden until the engine has drawn the NEXUS cover (needs the real font). */
-.landing:not([data-static]) .ld-photo {
+:root:not([data-ld-static]) .landing .ld-photo {
   visibility: hidden;
 }
 
@@ -395,7 +395,7 @@
 
 /* Pinned stage: every layer sits in the viewport, so a lazy image would load
    at once. Hide the poster until the engine asks for the slabs. */
-.landing:not([data-static]) .ld-art:not([data-load]) .ld-slabs-poster {
+:root:not([data-ld-static]) .landing .ld-art:not([data-load]) .ld-slabs-poster {
   display: none;
 }
 
@@ -663,11 +663,11 @@
    Static mode (reduced motion): no pinning, no zoom, no parallax.
    Each act is a full-height section in the normal page flow.
    ------------------------------------------------------------------ */
-.landing[data-static] {
+:root[data-ld-static] .landing {
   height: auto;
 }
 
-.landing[data-static] .ld-stage {
+:root[data-ld-static] .landing .ld-stage {
   position: relative;
   inset: auto;
   display: flex;
@@ -676,11 +676,11 @@
   contain: none;
 }
 
-.landing[data-static] :is(.ld-photo, .ld-veil, .ld-cue, .ld-progress) {
+:root[data-ld-static] .landing :is(.ld-photo, .ld-veil, .ld-cue, .ld-progress) {
   display: none;
 }
 
-.landing[data-static] .ld-act {
+:root[data-ld-static] .landing .ld-act {
   position: relative;
   inset: auto;
   display: flex;
@@ -693,7 +693,7 @@
   pointer-events: auto;
 }
 
-.landing[data-static] :is(.ld-top, .ld-ask, .ld-steps, .ld-card, .ld-final, .ld-art) {
+:root[data-ld-static] .landing :is(.ld-top, .ld-ask, .ld-steps, .ld-card, .ld-final, .ld-art) {
   position: relative;
   inset: auto;
   opacity: 1;
@@ -701,17 +701,17 @@
   pointer-events: auto;
 }
 
-.landing[data-static] .ld-engine {
+:root[data-ld-static] .landing .ld-engine {
   opacity: 1;
   visibility: visible;
 }
 
 /* Act 1: the word in clipped text over the clouds. */
-.landing[data-static] .ld-act--nexus {
+:root[data-ld-static] .landing .ld-act--nexus {
   min-height: calc(100svh - 80px);
 }
 
-.landing[data-static] .ld-word {
+:root[data-ld-static] .landing .ld-word {
   position: static;
   width: auto;
   height: auto;
@@ -727,66 +727,66 @@
   background-clip: text;
 }
 
-:root[data-theme="light"] .landing[data-static] .ld-word {
+:root[data-theme="light"][data-ld-static] .landing .ld-word {
   background-image: var(--ld-clouds-light);
 }
 
 /* Act 2: the prompt over the clouds. */
-.landing[data-static] .ld-act--ask {
+:root[data-ld-static] .landing .ld-act--ask {
   background:
     linear-gradient(180deg, rgb(30 16 90 / 0.55), rgb(30 16 90 / 0.25)),
     var(--ld-clouds-dark) center / cover;
 }
 
-:root[data-theme="light"] .landing[data-static] .ld-act--ask {
+:root[data-theme="light"][data-ld-static] .landing .ld-act--ask {
   background:
     linear-gradient(180deg, rgb(243 242 248 / 0.35), rgb(243 242 248 / 0.1)),
     var(--ld-clouds-light) center / cover;
 }
 
-.landing[data-static] .ld-top {
+:root[data-ld-static] .landing .ld-top {
   padding: 0;
 }
 
-.landing[data-static] .ld-ask {
+:root[data-ld-static] .landing .ld-ask {
   left: auto;
   top: auto;
 }
 
 /* Act 3: slabs, steps and cards stacked. */
-.landing[data-static] .ld-art {
+:root[data-ld-static] .landing .ld-art {
   left: auto;
   top: auto;
   width: min(80vw, 440px);
 }
 
-.landing[data-static] .ld-steps {
+:root[data-ld-static] .landing .ld-steps {
   left: auto;
   top: auto;
   width: min(100%, 640px);
 }
 
-.landing[data-static] .ld-cards {
+:root[data-ld-static] .landing .ld-cards {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 20px;
 }
 
-.landing[data-static] .ld-card {
+:root[data-ld-static] .landing .ld-card {
   left: auto;
   right: auto;
   top: auto;
   width: min(100%, 340px);
 }
 
-.landing[data-static] .ld-final {
+:root[data-ld-static] .landing .ld-final {
   bottom: auto;
   padding: 0;
 }
 
 @media (max-width: 820px) {
-  .landing[data-static] .ld-card {
+  :root[data-ld-static] .landing .ld-card {
     display: none;
   }
 }
@@ -800,16 +800,16 @@
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) and (timeline-scope: none) {
     /* Clip sideways only (the NEXUS zoom must not widen the page). */
-    .landing[data-touch] .ld-act {
+    :root[data-ld-touch] .landing .ld-act {
       overflow-x: clip;
     }
 
     /* Act 1: NEXUS zooms and fades as the page leaves it (echo of the desktop zoom). */
-    .landing[data-touch] .ld-act--nexus {
+    :root[data-ld-touch] .landing .ld-act--nexus {
       view-timeline-name: --ld-nexus;
     }
 
-    .landing[data-touch] .ld-word {
+    :root[data-ld-touch] .landing .ld-word {
       animation: ld-t-zoom linear both;
       animation-timeline: --ld-nexus;
       animation-range: exit 0% exit 90%;
@@ -819,20 +819,20 @@
        sky layers change, by opacity, so there is never an edge to see:
        the clouds fade in as NEXUS zooms away, then a veil of the page colour
        (with the engine grid) fades over them as act 3 arrives. */
-    .landing[data-touch] {
+    :root[data-ld-touch] .landing {
       timeline-scope: --ld-nexus, --ld-engine;
     }
 
     /* Specific enough to beat the light-theme act 2 background of static mode. */
-    :root .landing[data-touch][data-static] :is(.ld-act--ask, .ld-engine) {
+    :root[data-ld-touch][data-ld-static] .landing :is(.ld-act--ask, .ld-engine) {
       background: none;
     }
 
-    .landing[data-touch] .ld-engine {
+    :root[data-ld-touch] .landing .ld-engine {
       view-timeline-name: --ld-engine;
     }
 
-    .landing[data-touch] :is(.ld-photo, .ld-veil) {
+    :root[data-ld-touch] .landing :is(.ld-photo, .ld-veil) {
       display: block;
       position: fixed;
       inset: auto;
@@ -843,7 +843,7 @@
       pointer-events: none;
     }
 
-    .landing[data-touch] .ld-photo {
+    :root[data-ld-touch] .landing .ld-photo {
       visibility: visible;
       transform: scale(1.12);
       animation:
@@ -853,7 +853,7 @@
       animation-range: exit 0% exit 85%, normal;
     }
 
-    .landing[data-touch] .ld-veil {
+    :root[data-ld-touch] .landing .ld-veil {
       background:
         linear-gradient(var(--grid) 1px, transparent 1px) center -1px / 72px 72px,
         linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / 72px 72px,
@@ -864,38 +864,38 @@
     }
 
     /* Each block rises in as it enters, on its own timeline (a natural stagger). */
-    .landing[data-touch] :is(.ld-top, .ld-ask, .ld-steps h2, .ld-step, .ld-card, .ld-final > *) {
+    :root[data-ld-touch] .landing :is(.ld-top, .ld-ask, .ld-steps h2, .ld-step, .ld-card, .ld-final > *) {
       animation: ld-t-rise linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 28%;
     }
 
     /* Act 4: the preview's bars grow one after another, then the line draws. */
-    .landing[data-touch] .ld-preview {
+    :root[data-ld-touch] .landing .ld-preview {
       view-timeline-name: --ld-preview;
     }
 
-    .landing[data-touch] .ld-preview-bars i {
+    :root[data-ld-touch] .landing .ld-preview-bars i {
       transform-origin: bottom;
       animation: ld-t-grow linear both;
       animation-timeline: --ld-preview;
     }
 
-    .landing[data-touch] .ld-preview-bars i:nth-child(1) { animation-range: entry 20% cover 30%; }
-    .landing[data-touch] .ld-preview-bars i:nth-child(2) { animation-range: entry 30% cover 34%; }
-    .landing[data-touch] .ld-preview-bars i:nth-child(3) { animation-range: entry 40% cover 38%; }
-    .landing[data-touch] .ld-preview-bars i:nth-child(4) { animation-range: entry 50% cover 42%; }
-    .landing[data-touch] .ld-preview-bars i:nth-child(5) { animation-range: entry 60% cover 46%; }
-    .landing[data-touch] .ld-preview-bars i:nth-child(6) { animation-range: entry 70% cover 50%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(1) { animation-range: entry 20% cover 30%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(2) { animation-range: entry 30% cover 34%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(3) { animation-range: entry 40% cover 38%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(4) { animation-range: entry 50% cover 42%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(5) { animation-range: entry 60% cover 46%; }
+    :root[data-ld-touch] .landing .ld-preview-bars i:nth-child(6) { animation-range: entry 70% cover 50%; }
 
-    .landing[data-touch] .ld-preview-line polyline {
+    :root[data-ld-touch] .landing .ld-preview-line polyline {
       animation: ld-t-draw linear both;
       animation-timeline: --ld-preview;
       animation-range: cover 30% cover 55%;
     }
 
     /* Act 3: the slabs unfold into place. */
-    .landing[data-touch] .ld-art {
+    :root[data-ld-touch] .landing .ld-art {
       animation: ld-t-unfold linear both;
       animation-timeline: view();
       animation-range: entry 0% cover 45%;

@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps, type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -37,6 +37,24 @@ export type StageRefs = {
 
 /** The light photo is not needed for a dark first paint: fetch it a little later. */
 const LIGHT_PHOTO_DELAY_MS = 1500;
+
+/** Width of the optimized photo used as a CSS background in static mode. */
+const FILL_WIDTH = 828;
+
+/**
+ * Optimized (/_next/image) URL of a cloud photo for CSS backgrounds. 828 px is
+ * the candidate the full-page <Image sizes="108vw"> picks on a typical phone,
+ * so the NEXUS text fill reuses that download instead of the 450 KB original
+ * (it was the LCP element on phones: 4.3 s).
+ */
+function fillUrl(img: StaticImageData): string {
+  const { props } = getImageProps({ src: img, alt: "", fill: true, sizes: "108vw" });
+  const hit = props.srcSet?.split(", ").find((c) => c.endsWith(` ${FILL_WIDTH}w`));
+  return hit ? hit.slice(0, hit.lastIndexOf(" ")) : props.src;
+}
+
+const CLOUDS_DARK_FILL = fillUrl(CLOUDS_DARK);
+const CLOUDS_LIGHT_FILL = fillUrl(CLOUDS_LIGHT);
 
 function collectRefs(root: HTMLElement, header: HTMLElement | null): StageRefs | null {
   const one = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-el="${name}"]`);
@@ -99,8 +117,8 @@ export function LandingStage({ isStatic, stageRef, askActive, touchMotion = fals
   const showLight = lightDue || theme === "light";
   // Static mode paints the photos as CSS backgrounds (NEXUS in clipped text, act 2 behind the prompt).
   const photoVars = {
-    "--ld-clouds-dark": `url(${CLOUDS_DARK.src})`,
-    "--ld-clouds-light": `url(${CLOUDS_LIGHT.src})`,
+    "--ld-clouds-dark": `url(${CLOUDS_DARK_FILL})`,
+    "--ld-clouds-light": `url(${CLOUDS_LIGHT_FILL})`,
   } as CSSProperties;
 
   return (
