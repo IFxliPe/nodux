@@ -22,9 +22,11 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.schemas.datasets import DatasetValidationResponse
 from app.schemas.errors import ErrorResponse
-from app.schemas.explore import ProfileResponse
+from app.schemas.explore import ExploreResponse, ProfileResponse
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.csv_validation import UploadLimits, validate_dataset
+from app.services.explore import explore_dataset
+from app.services.filters import parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
 from app.services.tabular import TableLimits, load_table
@@ -281,4 +283,25 @@ async def profile_upload(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"))
     return await run_in_threadpool(
         _profile, upload.raw, upload.filename, _table_limits(settings), _sheet(upload), _overrides(upload),
+    )
+
+
+def _explore(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides, clauses) -> ExploreResponse:
+    return explore_dataset(load_table(raw, filename, limits, sheet), filename, overrides, clauses)
+
+
+@router.post(
+    "/datasets/explore",
+    response_model=ExploreResponse,
+    responses=_ERRORS,
+    summary="Automatic analysis of any CSV or XLSX file, with optional filters",
+)
+async def explore_upload(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ExploreResponse:
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    return await run_in_threadpool(
+        _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
+        _overrides(upload), parse_filters(upload.fields.get("filters")),
     )

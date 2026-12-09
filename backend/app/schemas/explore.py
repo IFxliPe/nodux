@@ -6,7 +6,7 @@ these models (see services/profiling.clean_float). Percentages are 0-100.
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.services.typing_rules import ColumnKind, Role
 
@@ -129,3 +129,30 @@ class GroupComparison(BaseModel):
     dimension: str
     measure: str
     groups: list[GroupStat]
+
+
+FilterOp = Literal["eq", "ne", "in", "gt", "gte", "lt", "lte", "between"]
+
+
+class FilterClause(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    column: str
+    op: FilterOp
+    value: str | float | list[str | float]
+
+
+class GenericInsight(BaseModel):
+    code: str
+    params: dict[str, str | float | int | None]
+
+
+class ExploreResponse(BaseModel):
+    profile: ProfileResponse
+    overview: Overview
+    time: TimeSeries | None
+    relationships: Relationships
+    groups: list[GroupComparison]
+    insights: list[GenericInsight]
+    limitations: list[GenericInsight]
+    filters: list[FilterClause]

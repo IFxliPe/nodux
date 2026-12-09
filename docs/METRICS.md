@@ -102,3 +102,74 @@ Order: severity first (alert, watch, info), then rule (`loss_making`, `month_cha
 - Layout: a block of `label,value` lines (generation time in UTC, source file name, filters, period, row counts, currency and rounding notes); a blank line; a table `section,key,revenue,cost,gross_profit,gross_margin,orders,lines,units` with one `summary` row and the `month`, `category` and `region` rows in the dashboard order; then, when present, an insights table (`rule,severity,dimension,subject,values,baseline,threshold,limitations`, evidence as `key=value; ...`) and a `notice` list. An empty `gross_margin` means not available (zero revenue).
 - Formula injection (OWASP "CSV Injection"): every text cell that can come from the upload (source file name, filter categories, category and region keys, insight subjects and evidence) is prefixed with `'` when its first non-space character is `=`, `+`, `-`, `@`, tab, CR, LF or a full-width `＝ ＋ － ＠`. Figures computed by the backend are not escaped, so a negative profit (`-5.00`) stays a number. The source file name keeps any "synthetic" label, so a report from the sample file says it is synthetic data.
 - Errors: the same as `analyze` (`{"error": {...}}` JSON with 4xx).
+
+## Generic explorer
+
+`POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv` or `.xlsx` file (code in `app/services/{tabular,typing_rules,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
+
+### Form fields
+
+| Field | Endpoints | Meaning |
+|---|---|---|
+| `file` | both | `.csv` (same decoding and delimiter detection as the sales path) or `.xlsx` |
+| `sheet` | both | XLSX sheet name; default the first sheet. Unknown name → 422 `unknown_sheet` |
+| `overrides` | both | JSON object `{column: kind}`, at most 200 keys; invalid → 422 `invalid_overrides` |
+| `filters` | explore | JSON array of `{column, op, value}`, at most 20; invalid → 422 `invalid_filter` |
+
+### Loading
+
+- Limits: `NEXUS_UPLOAD_MAX_BYTES`, `NEXUS_UPLOAD_MAX_ROWS` (as the sales path), `NEXUS_EXPLORE_MAX_COLUMNS` (200), `NEXUS_EXPLORE_MAX_CELLS` (1 000 000 rows × columns, 413 `too_many_cells`).
+- Header names are stripped; an empty name becomes `column_<position>` and a repeated name gets `_2`, `_3`, ... Each rename is reported in `notices`.
+- Cells are stripped text; empty cells are missing. A cell longer than 1000 characters is cut (one notice). CSV rows shorter than the header are padded with missing cells; longer rows → 422 `ragged_row`.
+- XLSX: the zip is checked before opening (at most 2000 entries, declared uncompressed size at most 10 × the upload limit, else 413 `xlsx_too_large`). Opened read-only with saved values (`data_only`); `defusedxml` guards the XML. The header is the first non-empty row; blank rows and trailing empty columns are dropped. Numbers keep their digits (`4.0` → `4`), dates become ISO (`2026-01-05`, or `2026-01-05T08:30:00` with a time), booleans `true`/`false`. Formula cells with no saved result are read as missing and counted in a notice.
+
+### Column kinds and roles
+
+Rules run on present values. Null markers count as missing: empty, `NA`, `N/A`, `null`, `None`, `-`, `—`, `nan`, `#N/A` (any case). Checks in order:
+
+| Kind | Rule | Role |
+|---|---|---|
+| `empty` | no present value | ignored |
+| `constant` | one distinct value | ignored |
+| `boolean` | every value in yes/y/true/sí/oui/vrai/1 or no/n/false/non/faux/0 (accents and case ignored) | dimension |
+| `date` / `datetime` | ≥ 95 % parse with one format: `%Y-%m-%d`, `%Y/%m/%d`, `%d/%m/%Y`, `%m/%d/%Y`, `%d-%m-%Y`, `%d.%m.%Y`, `%Y-%m-%dT%H:%M:%S`, `%Y-%m-%d %H:%M:%S`, `%d/%m/%Y %H:%M`. A tie between day/month and month/day → day/month and an `ambiguous_dates` warning | time |
+| `id` | ≥ 20 present, unique ratio ≥ 0.98, and either integers with a name like `*_id`, `code`, `key`, `no`, `num`, `number`, or non-numbers with mean length ≤ 40 | identifier |
+| `integer` / `number` | ≥ 95 % parse as numbers; `integer` when every value is whole and none has a currency sign or `%` | measure |
+| `category` | ≤ 50 distinct values, or distinct / present ≤ 0.05 | dimension |
+| `text` | anything else | free_text |
+
+Numbers accept currency signs `$ € £ ¥`, spaces, a trailing `%`, and thousands separators. The decimal separator is chosen per column by a vote of unambiguous values: with both `.` and `,` the last one is decimal; a lone `,` not shaped like thousands (`1,234`) means decimal comma; default `.`. So a Spanish Excel export (`1.234,56`) reads as 1234.56. Values that do not parse are counted as `unparsed` (warning `mixed_types`) and treated as missing. A user override forces the kind; values that do not convert become missing and are counted the same way.
+
+### Profiles and warnings
+
+- Per column: present, missing, `missing_pct` (0–100), distinct, top 10 values (count desc, then value asc). Measures: min, max, mean, median, sample std, p25, p75 (linear interpolation), outliers (outside `[p25 − 1.5·IQR, p75 + 1.5·IQR]`), histogram of `min(20, distinct)` equal bins. Time: min, max, span in days. Text-like: average length.
+- Warnings: `high_missing` (> 20 % missing), `constant`, `empty`, `mixed_types`, `ambiguous_dates`, and the dataset warning `duplicate_rows` (exact copies).
+- Sales template: when a CSV maps every required sales field with the alias rules above, `sales_template.mapping` is returned so the client can offer the exact sales dashboard. XLSX files never get it (the sales endpoints read CSV only).
+
+### Explore
+
+Types are inferred on the whole file; filters then select rows; every section is computed on the rows left.
+
+- Overview: rows, columns, completeness (present cells / all cells × 100), duplicate rows, kinds count.
+- Time: the first time column. Grain by span: ≤ 90 days → day (`2026-03-05`), ≤ 3 × 365 days → month (`2026-03`), else year (`2026`). Every period between the first and last is listed; an empty period has `count 0` and null sums. Sums per measure are null when no value is present.
+- Relationships (association, not causation): Spearman between measures; Cramér's V `sqrt(chi² / (n · (min(r, c) − 1)))` between dimensions with 2–50 categories. At most 15 measures and 15 dimensions, chosen by fewest missing. A pair with fewer than 10 complete rows is null. `top_pairs`: the 5 largest `|value|` off the diagonal.
+- Groups: the 2 dimensions with 2–20 categories and the 2 measures with fewest missing (at most 4 comparisons). Per group: n (rows with the measure present), mean, median; sorted by n desc, at most 20 groups, `small` when n < 5. Text columns never take part.
+- Filters: dimensions and text-like columns take `eq`, `ne`, `in` (compared with the shown labels, booleans as `true`/`false`); measures take every operator, compared as numbers; time columns take every operator with ISO dates `YYYY-MM-DD`, compared by day (so `lte 2026-02-01` includes that whole day). `between` takes 2 values, `in` 1–200. Missing cells never match. Filters that leave no row give a 200 answer with `rows: 0` and the limitation `no_rows_after_filters`.
+
+### Generic insights
+
+Codes with their evidence in `params`; the client writes the sentence. Priority order, at most 8:
+
+| Code | Fires when | Params |
+|---|---|---|
+| `strong_association` | a top pair with `|spearman| ≥ 0.5` or `cramers_v ≥ 0.3` | `a, b, method, value` |
+| `dominant_category` | a dimension with ≥ 3 categories whose top value has ≥ 50 % of present values | `column, value, share_pct` |
+| `outliers` | outliers are ≥ 5 % of a measure's present values | `column, outliers, share_pct` |
+| `high_missing` | a column has > 20 % missing | `column, missing_pct` |
+| `period_change` | ≥ 3 periods with rows, and the last period's row count differs from the previous period's by ≥ 20 % (previous > 0) | `column, from, to, change_pct` |
+
+Limitations: `small_sample` (fewer than 30 rows), `ambiguous_dates` (per column), `no_rows_after_filters` (alone).
+
+### Number format
+
+Floats are rounded to 4 decimals; NaN and ±inf become `null`. Percentages are 0–100.

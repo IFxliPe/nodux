@@ -10,6 +10,8 @@ import math
 import pandas as pd
 
 from app.schemas.explore import (
+    ExploreResponse,
+    FilterClause,
     GroupComparison,
     GroupStat,
     Overview,
@@ -18,8 +20,11 @@ from app.schemas.explore import (
     Relationships,
     TimeSeries,
 )
-from app.services.profiling import clean_float, duplicate_rows, value_label
-from app.services.typing_rules import ROLE_OF, TypedTable
+from app.services.explore_insights import build_insights
+from app.services.filters import apply_filters
+from app.services.profiling import clean_float, duplicate_rows, profile_typed, value_label
+from app.services.tabular import LoadedTable
+from app.services.typing_rules import ROLE_OF, ColumnKind, TypedTable, type_table
 
 MIN_PAIR_ROWS = 10
 MAX_MATRIX_COLUMNS = 15
@@ -197,3 +202,34 @@ def group_comparisons(typed: TypedTable) -> list[GroupComparison]:
             groups.sort(key=lambda group: (-group.n, group.value))
             result.append(GroupComparison(dimension=dimension, measure=measure, groups=groups[:MAX_GROUPS]))
     return result
+
+
+# ---------------------------------------------------------------- entry point
+
+
+def explore_dataset(
+    loaded: LoadedTable,
+    filename: str,
+    overrides: dict[str, ColumnKind] | None,
+    clauses: list[FilterClause],
+) -> ExploreResponse:
+    """Type the whole file, then filter, then analyse what is left.
+
+    Types are inferred before filtering so a column keeps its kind whatever
+    the filters keep.
+    """
+    typed = apply_filters(type_table(loaded.frame, overrides), clauses)
+    profile = profile_typed(loaded, typed, filename)
+    rel = relationships(typed)
+    time = time_series(typed)
+    insights, limitations = build_insights(typed, profile.columns, rel, time)
+    return ExploreResponse(
+        profile=profile,
+        overview=overview(typed),
+        time=time,
+        relationships=rel,
+        groups=group_comparisons(typed),
+        insights=insights,
+        limitations=limitations,
+        filters=clauses,
+    )
