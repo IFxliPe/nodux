@@ -6,15 +6,22 @@ Typing happens later (typing_rules.py), on this frame. Nothing is written
 to disk and no cell is ever evaluated.
 """
 
+import io
+import zipfile
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from typing import Literal
 
+import openpyxl
 import pandas as pd
 
 from app.core.errors import AppError
 from app.services.csv_validation import UploadLimits, decode_csv_bytes, detect_delimiter, parse_csv
 
 MAX_CELL_CHARS = 1000
+MAX_XLSX_ENTRIES = 2000
+# A workbook may expand to at most this many times the upload size limit.
+XLSX_EXPANSION = 10
 
 
 @dataclass(frozen=True)
@@ -155,5 +162,129 @@ def _load_csv(raw: bytes, limits: TableLimits) -> LoadedTable:
 # ---------------------------------------------------------------- xlsx
 
 
+def check_xlsx_archive(raw: bytes, max_uncompressed: int, max_entries: int = MAX_XLSX_ENTRIES) -> None:
+    """Reject a workbook before opening it if its zip would expand too much.
+
+    An .xlsx file is a zip archive. A small archive can declare gigabytes of
+    content (a "zip bomb"), so the declared sizes are checked first.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            entries = archive.infolist()
+    except zipfile.BadZipFile:
+        raise AppError(422, "invalid_xlsx", "The file is not a valid .xlsx workbook.") from None
+    if len(entries) > max_entries:
+        raise AppError(413, "xlsx_too_large", f"The workbook has more than {max_entries:,} internal parts.")
+    if sum(entry.file_size for entry in entries) > max_uncompressed:
+        raise AppError(
+            413, "xlsx_too_large",
+            "The workbook expands to too much data. Save the sheet you need as CSV and upload it.",
+        )
+
+
+def _xlsx_cell(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
+    if isinstance(value, datetime):
+        if value.time() == time(0, 0):
+            return value.date().isoformat()
+        return value.isoformat()
+    if isinstance(value, (date, time)):
+        return value.isoformat()
+    return str(value)
+
+
+def _trim(row: tuple[object, ...]) -> list[str | None]:
+    """Convert a row and drop its trailing empty cells."""
+    cells = [_xlsx_cell(value) for value in row]
+    while cells and (cells[-1] is None or not cells[-1].strip()):
+        cells.pop()
+    return cells
+
+
+def _open_workbook(raw: bytes, data_only: bool):
+    try:
+        return openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=data_only)
+    except Exception:  # openpyxl raises many types for a broken archive
+        raise AppError(422, "invalid_xlsx", "The file is not a valid .xlsx workbook.") from None
+
+
+def _count_uncached_formulas(raw: bytes, sheet: str) -> int:
+    """Count formula cells whose saved result is missing (read as blank).
+
+    Files written by scripts (not by Excel) often store a formula without
+    its result. Both views of the sheet are walked side by side.
+    """
+    formulas = _open_workbook(raw, data_only=False)
+    values = _open_workbook(raw, data_only=True)
+    try:
+        count = 0
+        pairs = zip(
+            formulas[sheet].iter_rows(values_only=True),
+            values[sheet].iter_rows(values_only=True),
+        )
+        for formula_row, value_row in pairs:
+            for position, formula in enumerate(formula_row):
+                if isinstance(formula, str) and formula.startswith("="):
+                    if position >= len(value_row) or value_row[position] is None:
+                        count += 1
+        return count
+    finally:
+        formulas.close()
+        values.close()
+
+
 def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTable:
-    raise AppError(415, "unsupported_file_type", "XLSX files are not supported yet.")
+    check_xlsx_archive(raw, max_uncompressed=XLSX_EXPANSION * limits.max_bytes)
+    workbook = _open_workbook(raw, data_only=True)
+    try:
+        sheets = list(workbook.sheetnames)
+        if sheet is None:
+            sheet = sheets[0]
+        elif sheet not in sheets:
+            raise AppError(
+                422, "unknown_sheet",
+                f"The workbook has no sheet named '{sheet}'. Sheets: {', '.join(sheets)}.",
+            )
+        header: list[str | None] | None = None
+        rows: list[list[str | None]] = []
+        for raw_row in workbook[sheet].iter_rows(values_only=True):
+            cells = _trim(raw_row)
+            if not cells:
+                continue  # blank row (also leading rows before the header)
+            if header is None:
+                header = cells
+                continue
+            if len(rows) >= limits.max_rows:
+                raise AppError(
+                    413, "too_many_rows",
+                    f"The sheet has more than {limits.max_rows:,} data rows. Split it into smaller files.",
+                )
+            rows.append(cells)
+    finally:
+        workbook.close()
+
+    if header is None:
+        raise AppError(422, "empty_file", "The sheet is empty.")
+    width = max([len(header), *(len(row) for row in rows)])
+    header = header + [None] * (width - len(header))
+    if width > limits.max_columns:
+        _check_shape(width, len(rows), limits)
+
+    notices: list[str] = []
+    has_blank = any(cell is None for row in rows for cell in row) or any(len(row) < width for row in rows)
+    if has_blank:
+        formulas = _count_uncached_formulas(raw, sheet)
+        if formulas:
+            notices.append(
+                f"{formulas:,} formula cell(s) have no saved result and were read as blank. "
+                "Open the file in Excel, save it, and upload it again."
+            )
+    frame = _build_frame([cell or "" for cell in header], rows, limits, notices)
+    return LoadedTable(frame=frame, file_type="xlsx", sheets=sheets, sheet=sheet, notices=notices)

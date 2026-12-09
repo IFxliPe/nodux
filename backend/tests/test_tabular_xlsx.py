@@ -1,0 +1,145 @@
+import io
+import zipfile
+from datetime import date, datetime
+
+import pytest
+from openpyxl import Workbook
+from openpyxl.styles import PatternFill
+
+from app.core.errors import AppError
+from app.services.tabular import TableLimits, check_xlsx_archive, load_table
+
+LIMITS = TableLimits(max_bytes=5_000_000, max_rows=1000, max_columns=200, max_cells=1_000_000)
+
+
+def _save(wb: Workbook) -> bytes:
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _two_sheets() -> bytes:
+    wb = Workbook()
+    first = wb.active
+    first.title = "Responses"
+    first.append(["name", "score"])
+    first.append(["Ana", 3])
+    notes = wb.create_sheet("Notes")
+    notes.append(["topic", "text"])
+    notes.append(["a", "b"])
+    notes.append(["c", "d"])
+    return _save(wb)
+
+
+def test_xlsx_lists_sheets_and_reads_first():
+    table = load_table(_two_sheets(), "book.xlsx", LIMITS)
+    assert table.file_type == "xlsx"
+    assert table.sheets == ["Responses", "Notes"]
+    assert table.sheet == "Responses"
+    assert list(table.frame.columns) == ["name", "score"]
+
+
+def test_xlsx_reads_requested_sheet():
+    table = load_table(_two_sheets(), "book.xlsx", LIMITS, sheet="Notes")
+    assert table.sheet == "Notes"
+    assert list(table.frame.columns) == ["topic", "text"]
+    assert len(table.frame) == 2
+
+
+def test_xlsx_unknown_sheet():
+    with pytest.raises(AppError) as err:
+        load_table(_two_sheets(), "book.xlsx", LIMITS, sheet="Missing")
+    assert err.value.status == 422
+    assert err.value.code == "unknown_sheet"
+    assert "Responses" in err.value.message and "Notes" in err.value.message
+
+
+def test_xlsx_cell_conversion():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["int", "float", "day", "moment", "flag", "blank", "whole", "only_date"])
+    ws.append([3, 2.5, datetime(2026, 1, 5), datetime(2026, 1, 5, 8, 30), True, None, 4.0, date(2026, 2, 1)])
+    ws.append([1, 1, 1, 1, 1, 1, 1, 1])
+    row = load_table(_save(wb), "t.xlsx", LIMITS).frame.iloc[0].tolist()
+    assert row == ["3", "2.5", "2026-01-05", "2026-01-05T08:30:00", "true", None, "4", "2026-02-01"]
+
+
+def test_xlsx_trims_leading_rows_and_trailing_empty_columns():
+    wb = Workbook()
+    ws = wb.active
+    ws.cell(row=3, column=1, value="a")
+    ws.cell(row=3, column=2, value="b")
+    ws.cell(row=4, column=1, value=1)
+    ws.cell(row=4, column=2, value=2)
+    # A formatted but empty cell far to the right widens the sheet.
+    ws.cell(row=4, column=6).fill = PatternFill("solid", fgColor="FFFF00")
+    ws.cell(row=9, column=1).fill = PatternFill("solid", fgColor="FFFF00")
+    table = load_table(_save(wb), "t.xlsx", LIMITS)
+    assert list(table.frame.columns) == ["a", "b"]
+    assert table.frame.values.tolist() == [["1", "2"]]
+
+
+def test_xlsx_formula_without_cached_value_is_reported():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["x", "double"])
+    ws.append([2, "=A2*2"])
+    table = load_table(_save(wb), "t.xlsx", LIMITS)
+    assert table.frame.iloc[0, 1] is None
+    assert any("formula" in notice.lower() for notice in table.notices)
+
+
+def test_xlsx_too_many_rows():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["a", "b"])
+    for i in range(6):
+        ws.append([i, i])
+    limits = TableLimits(max_bytes=5_000_000, max_rows=5, max_columns=200, max_cells=1_000_000)
+    with pytest.raises(AppError) as err:
+        load_table(_save(wb), "t.xlsx", limits)
+    assert err.value.code == "too_many_rows"
+
+
+def test_xlsx_zip_bomb_rejected():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/worksheets/sheet1.xml", b"\0" * 2_000_000)
+    limits = TableLimits(max_bytes=100_000, max_rows=1000, max_columns=200, max_cells=1_000_000)
+    with pytest.raises(AppError) as err:
+        load_table(buffer.getvalue(), "bomb.xlsx", limits)
+    assert err.value.status == 413
+    assert err.value.code == "xlsx_too_large"
+
+
+def test_xlsx_too_many_entries_rejected():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for i in range(5):
+            archive.writestr(f"f{i}.xml", b"x")
+    with pytest.raises(AppError) as err:
+        check_xlsx_archive(buffer.getvalue(), max_uncompressed=1_000_000, max_entries=4)
+    assert err.value.code == "xlsx_too_large"
+
+
+def test_not_a_zip():
+    with pytest.raises(AppError) as err:
+        load_table(b"hello", "t.xlsx", LIMITS)
+    assert err.value.status == 422
+    assert err.value.code == "invalid_xlsx"
+
+
+def test_zip_that_is_not_a_workbook():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("hello.txt", b"hi")
+    with pytest.raises(AppError) as err:
+        load_table(buffer.getvalue(), "t.xlsx", LIMITS)
+    assert err.value.code == "invalid_xlsx"
+
+
+def test_xlsx_empty_sheet():
+    with pytest.raises(AppError) as err:
+        load_table(_save(Workbook()), "t.xlsx", LIMITS)
+    assert err.value.status == 422
+    assert err.value.code == "empty_file"
