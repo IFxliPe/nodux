@@ -15,22 +15,26 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.schemas.ask import AskQuery, QueryDraft, QueryResponse
 from app.schemas.datasets import DatasetValidationResponse
 from app.schemas.errors import ErrorResponse
 from app.schemas.explore import ExploreResponse, ProfileResponse
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
+from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_question
+from app.services.ask_query import describe_query, execute_query
 from app.services.csv_validation import UploadLimits, validate_dataset
 from app.services.explore import explore_dataset
-from app.services.filters import parse_filters
+from app.services.filters import apply_filters, parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
 from app.services.tabular import TableLimits, load_table
-from app.services.typing_rules import KINDS, ColumnKind
+from app.services.typing_rules import KINDS, ColumnKind, type_table
 from app.services.report import build_summary_csv, report_filename
 
 router = APIRouter(tags=["datasets"])
@@ -54,7 +58,7 @@ FORM_OVERHEAD_BYTES = 64 * 1024
 MAX_FILENAME_LENGTH = 255
 MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters")
+FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query")
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
 
@@ -305,4 +309,72 @@ async def explore_upload(
     return await run_in_threadpool(
         _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
         _overrides(upload), parse_filters(upload.fields.get("filters")),
+    )
+
+
+def _ask_input(upload: _Upload) -> tuple[str | None, AskQuery | None]:
+    """Exactly one of `text` (a question) or `query` (builder JSON)."""
+    text, raw_query = upload.fields.get("text"), upload.fields.get("query")
+    if (text is None) == (raw_query is None):
+        raise AppError(422, "invalid_query", "Send either a question (text) or a query, not both.")
+    if text is not None:
+        if not text.strip():
+            raise AppError(422, "invalid_query", "Type a question.")
+        if len(text) > MAX_QUESTION_CHARS:
+            raise AppError(422, "invalid_query", f"Questions are limited to {MAX_QUESTION_CHARS} characters.")
+        return text, None
+    try:
+        return None, AskQuery.model_validate_json(raw_query)
+    except ValidationError as error:
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"]) or "query"
+        raise AppError(422, "invalid_query", f"The query is not valid ({where}: {first['msg']}).") from None
+
+
+def _answer(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides, clauses,
+            text: str | None, query: AskQuery | None) -> QueryResponse:
+    typed = type_table(load_table(raw, filename, limits, sheet).frame, overrides)
+    filtered = apply_filters(typed, clauses)
+    parsed = None
+    if text is not None:
+        # Columns and labels come from the whole file, so an explorer
+        # filter never hides a value the question names.
+        parsed = parse_question(text, ask_columns(typed))
+        query = parsed.query
+    if query is None:
+        return QueryResponse(
+            status="needs_builder", query=None, draft=parsed.draft, interpretation=None,
+            confidence=parsed.confidence, language=parsed.language, recognised=parsed.recognised,
+            unknown=parsed.unknown, result=None, chart_hint=None,
+        )
+    result, hint = execute_query(filtered, query)
+    return QueryResponse(
+        status="answered",
+        query=query,
+        draft=parsed.draft if parsed else QueryDraft.from_query(query),
+        interpretation=describe_query(query),
+        confidence=parsed.confidence if parsed else 1.0,
+        language=parsed.language if parsed else None,
+        recognised=parsed.recognised if parsed else [],
+        unknown=parsed.unknown if parsed else [],
+        result=result,
+        chart_hint=hint,
+    )
+
+
+@router.post(
+    "/datasets/query",
+    response_model=QueryResponse,
+    responses=_ERRORS,
+    summary="Answer a question about any CSV or XLSX file",
+)
+async def query_upload(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> QueryResponse:
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    text, query = _ask_input(upload)
+    return await run_in_threadpool(
+        _answer, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
+        _overrides(upload), parse_filters(upload.fields.get("filters")), text, query,
     )

@@ -81,3 +81,18 @@ class QueryResult(BaseModel):
     columns: list[str]
     rows: list[list[str | int | float | None]]
     rows_used: int
+
+
+class QueryResponse(BaseModel):
+    """Answer to one Ask request. Numbers only when status is "answered"."""
+
+    status: Literal["answered", "needs_builder"]
+    query: AskQuery | None
+    draft: QueryDraft
+    interpretation: str | None
+    confidence: float
+    language: Literal["en", "es", "fr"] | None
+    recognised: list[str]
+    unknown: list[str]
+    result: QueryResult | None
+    chart_hint: ChartHint | None
