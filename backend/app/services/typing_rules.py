@@ -1,0 +1,272 @@
+"""Infer one kind per column of a string-only frame, and build a typed frame.
+
+Rules run on present values only (null markers such as "N/A" or "-" are
+missing, not text). A column is numeric or a date when at least 95 % of its
+present values parse; the rest are counted as `unparsed`. Thresholds are
+documented in docs/METRICS.md, section "Generic explorer".
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from typing import Literal, get_args
+
+import numpy as np
+import pandas as pd
+
+from app.core.errors import AppError
+
+ColumnKind = Literal["number", "integer", "date", "datetime", "boolean", "category", "text", "id", "empty", "constant"]
+Role = Literal["measure", "dimension", "time", "identifier", "free_text", "ignored"]
+KINDS: frozenset[str] = frozenset(get_args(ColumnKind))
+
+ROLE_OF: dict[str, Role] = {
+    "number": "measure",
+    "integer": "measure",
+    "category": "dimension",
+    "boolean": "dimension",
+    "date": "time",
+    "datetime": "time",
+    "id": "identifier",
+    "text": "free_text",
+    "empty": "ignored",
+    "constant": "ignored",
+}
+
+NULL_MARKERS: frozenset[str] = frozenset({"", "na", "n/a", "null", "none", "-", "—", "nan", "#n/a"})
+
+PARSE_RATE = 0.95
+ID_UNIQUE_RATIO = 0.98
+ID_MIN_PRESENT = 20
+ID_MAX_MEAN_LENGTH = 40
+CATEGORY_MAX_DISTINCT = 50
+CATEGORY_MAX_RATIO = 0.05
+
+TRUE_WORDS = frozenset({"yes", "y", "true", "si", "oui", "vrai", "1"})
+FALSE_WORDS = frozenset({"no", "n", "false", "non", "faux", "0"})
+
+DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d/%m/%Y",
+    "%m/%d/%Y",
+    "%d-%m-%Y",
+    "%d.%m.%Y",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d %H:%M:%S",
+    "%d/%m/%Y %H:%M",
+)
+_DATE_SHAPE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
+_ID_NAME = re.compile(r"(^|_)(id|code|key|no|num|number)($|_)")
+_CURRENCY = re.compile(r"[$€£¥\s  ]")
+_PLAIN = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
+_GROUPED = {
+    ",": re.compile(r"^[+-]?\d{1,3}(,\d{3})+$"),
+    ".": re.compile(r"^[+-]?\d{1,3}(\.\d{3})+$"),
+}
+
+
+@dataclass(frozen=True)
+class ColumnTyping:
+    kind: ColumnKind
+    unparsed: int  # present values that did not parse as kind
+    decimal_separator: str | None = None  # "." or "," for number/integer
+    date_format: str | None = None  # strptime format for date/datetime
+    ambiguous_dates: bool = False
+
+
+@dataclass(frozen=True)
+class TypedTable:
+    frame: pd.DataFrame  # number/integer→float64, date/datetime→datetime64, boolean→object, others→object str/None
+    typing: dict[str, ColumnTyping]
+    overridden: list[str]
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def _fold(text: str) -> str:
+    """Lower-case and remove accents ("Sí" -> "si")."""
+    decomposed = unicodedata.normalize("NFKD", text.strip().lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _is_missing(value: object) -> bool:
+    return value is None or (isinstance(value, float) and np.isnan(value)) or str(value).strip().lower() in NULL_MARKERS
+
+
+def _present(values: pd.Series) -> pd.Series:
+    return values[~values.map(_is_missing)].astype(object)
+
+
+def _vote_separator(present: pd.Series) -> str:
+    votes = {".": 0, ",": 0}
+    for raw in present:
+        text = _CURRENCY.sub("", raw).rstrip("%")
+        if "." in text and "," in text:
+            votes["." if text.rfind(".") > text.rfind(",") else ","] += 1
+        elif "," in text:
+            if not _GROUPED[","].match(text):
+                votes[","] += 1
+        elif "." in text:
+            if not _GROUPED["."].match(text):
+                votes["."] += 1
+    return "," if votes[","] > votes["."] else "."
+
+
+def _parse_number(raw: str, separator: str) -> tuple[float | None, bool]:
+    """Return (value or None, had_marker). Marker = currency symbol or %."""
+    stripped = _CURRENCY.sub("", raw)
+    marker = any(symbol in raw for symbol in "$€£¥")
+    if stripped.endswith("%"):
+        stripped = stripped[:-1]
+        marker = True
+    thousands = "," if separator == "." else "."
+    if thousands in stripped:
+        whole, _, fraction = stripped.partition(separator)
+        if not _GROUPED[thousands].match(whole):
+            return None, marker
+        stripped = whole.replace(thousands, "") + (separator + fraction if separator in stripped else "")
+    if separator == ",":
+        stripped = stripped.replace(",", ".")
+    if not _PLAIN.match(stripped):
+        return None, marker
+    value = float(stripped)
+    if not np.isfinite(value):
+        return None, marker
+    return value, marker
+
+
+def _numbers(present: pd.Series, separator: str) -> tuple[pd.Series, bool]:
+    """Parse every present value; returns (float series with NaN, any_marker)."""
+    parsed: list[float] = []
+    any_marker = False
+    for raw in present:
+        value, marker = _parse_number(raw, separator)
+        any_marker = any_marker or marker
+        parsed.append(np.nan if value is None else value)
+    return pd.Series(parsed, index=present.index, dtype="float64"), any_marker
+
+
+def _best_date_format(present: pd.Series) -> tuple[str | None, float, bool]:
+    """Return (format, parse rate, ambiguous day/month)."""
+    rates: dict[str, float] = {}
+    for fmt in DATE_FORMATS:
+        parsed = pd.to_datetime(present, format=fmt, errors="coerce")
+        rates[fmt] = float(parsed.notna().mean())
+    best = max(DATE_FORMATS, key=lambda fmt: rates[fmt])  # first wins a tie
+    ambiguous = best in ("%d/%m/%Y", "%m/%d/%Y") and rates["%d/%m/%Y"] == rates["%m/%d/%Y"]
+    if ambiguous:
+        best = "%d/%m/%Y"
+    return (best if rates[best] > 0 else None), rates[best], ambiguous
+
+
+def _looks_like_dates(present: pd.Series) -> bool:
+    sample = present.head(200)
+    return bool(sample.map(lambda v: bool(_DATE_SHAPE.match(v))).mean() >= 0.5)
+
+
+def _booleans(present: pd.Series) -> pd.Series:
+    folded = present.map(_fold)
+    return folded.map(lambda v: True if v in TRUE_WORDS else (False if v in FALSE_WORDS else None))
+
+
+# ---------------------------------------------------------------- inference
+
+
+def infer_column(name: str, values: pd.Series) -> ColumnTyping:
+    present = _present(values)
+    count = len(present)
+    if count == 0:
+        return ColumnTyping("empty", 0)
+    distinct = present.nunique()
+    if distinct == 1:
+        return ColumnTyping("constant", 0)
+
+    if _booleans(present).notna().all():
+        return ColumnTyping("boolean", 0)
+
+    if _looks_like_dates(present):
+        fmt, rate, ambiguous = _best_date_format(present)
+        if fmt is not None and rate >= PARSE_RATE:
+            kind: ColumnKind = "datetime" if "%H" in fmt else "date"
+            unparsed = count - round(rate * count)
+            return ColumnTyping(kind, unparsed, date_format=fmt, ambiguous_dates=ambiguous)
+
+    separator = _vote_separator(present)
+    numbers, marker = _numbers(present, separator)
+    parsed = numbers.dropna()
+    numeric = len(parsed) / count >= PARSE_RATE
+    integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
+
+    normalised_name = re.sub(r"[^a-z0-9]+", "_", _fold(name)).strip("_")
+    unique_ratio = distinct / count
+    if unique_ratio >= ID_UNIQUE_RATIO and count >= ID_MIN_PRESENT:
+        if integral and _ID_NAME.search(normalised_name):
+            return ColumnTyping("id", 0)
+        if not numeric and present.str.len().mean() <= ID_MAX_MEAN_LENGTH:
+            return ColumnTyping("id", 0)
+
+    if numeric:
+        kind = "integer" if integral else "number"
+        return ColumnTyping(kind, count - len(parsed), decimal_separator=separator)
+
+    if distinct <= CATEGORY_MAX_DISTINCT or unique_ratio <= CATEGORY_MAX_RATIO:
+        return ColumnTyping("category", 0)
+    return ColumnTyping("text", 0)
+
+
+def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:
+    """Typing for a user override: conversion is forced, failures counted."""
+    present = _present(values)
+    count = len(present)
+    if kind in ("number", "integer"):
+        separator = _vote_separator(present) if count else "."
+        numbers, _ = _numbers(present, separator)
+        return ColumnTyping(kind, int(numbers.isna().sum()), decimal_separator=separator)
+    if kind in ("date", "datetime"):
+        fmt, rate, ambiguous = _best_date_format(present) if count else (None, 0.0, False)
+        fmt = fmt or ("%Y-%m-%dT%H:%M:%S" if kind == "datetime" else "%Y-%m-%d")
+        return ColumnTyping(kind, count - round(rate * count), date_format=fmt, ambiguous_dates=ambiguous)
+    if kind == "boolean":
+        return ColumnTyping(kind, int(_booleans(present).isna().sum()))
+    return ColumnTyping(kind, 0)
+
+
+def _convert(values: pd.Series, typing: ColumnTyping) -> pd.Series:
+    # Series.map would infer pandas' `str` dtype and turn None into NaN, so
+    # missing cells are set on an object copy instead.
+    clean = values.astype(object).copy()
+    clean[values.map(_is_missing).astype(bool)] = None
+    present = clean.dropna()
+    if typing.kind in ("number", "integer"):
+        numbers, _ = _numbers(present, typing.decimal_separator or ".")
+        return numbers.reindex(values.index)
+    if typing.kind in ("date", "datetime"):
+        dates = pd.to_datetime(present, format=typing.date_format, errors="coerce")
+        return dates.reindex(values.index)
+    if typing.kind == "boolean":
+        return _booleans(present).reindex(values.index).astype(object).where(lambda s: s.notna(), None)
+    return clean
+
+
+def type_table(frame: pd.DataFrame, overrides: dict[str, ColumnKind] | None = None) -> TypedTable:
+    overrides = overrides or {}
+    unknown = [column for column in overrides if column not in frame.columns]
+    if unknown:
+        raise AppError(422, "invalid_overrides", f"Type overrides name unknown columns: {', '.join(unknown[:5])}.")
+    bad_kinds = sorted({str(kind) for kind in overrides.values() if kind not in KINDS})
+    if bad_kinds:
+        raise AppError(422, "invalid_overrides", f"Unknown column types: {', '.join(bad_kinds[:5])}.")
+
+    typing: dict[str, ColumnTyping] = {}
+    columns: dict[str, pd.Series] = {}
+    for column in frame.columns:
+        values = frame[column]
+        if column in overrides:
+            typing[column] = _forced(overrides[column], values)
+        else:
+            typing[column] = infer_column(column, values)
+        columns[column] = _convert(values, typing[column])
+    typed = pd.DataFrame(columns, index=frame.index)
+    return TypedTable(frame=typed, typing=typing, overridden=[c for c in frame.columns if c in overrides])
