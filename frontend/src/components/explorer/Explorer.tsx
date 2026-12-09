@@ -7,19 +7,21 @@ import type { ExploreResponse, FilterClause, KindOverrides } from "@/lib/api/exp
 import { describeFilter, removeFilter, toggleEq } from "@/lib/explore/filters";
 import { formatCount } from "@/lib/format";
 
+import { AskPage } from "./pages/AskPage";
 import { ColumnsPage } from "./pages/ColumnsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
 import { TrendsPage } from "./pages/TrendsPage";
 import "./explorer.css";
 
-type Page = "overview" | "columns" | "relationships" | "trends";
+type Page = "overview" | "columns" | "relationships" | "trends" | "ask";
 
 const PAGE_LABEL: Record<Page, string> = {
   overview: "Overview",
   columns: "Columns",
   relationships: "Relationships",
   trends: "Trends",
+  ask: "Ask",
 };
 
 /** One explore request: a new object for each filter change or retry. */
@@ -74,8 +76,8 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
   const onClear = () => setFilters([]);
 
   const pages: Page[] = data?.time
-    ? ["overview", "columns", "relationships", "trends"]
-    : ["overview", "columns", "relationships"];
+    ? ["overview", "columns", "relationships", "trends", "ask"]
+    : ["overview", "columns", "relationships", "ask"];
   // A filter can remove the time series: fall back to the overview.
   const current: Page = pages.includes(page) ? page : "overview";
 
@@ -172,6 +174,15 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
                 <RelationshipsPage data={data} filters={filters} onPick={onPick} />
               )}
               {current === "trends" && <TrendsPage data={data} filters={filters} onPick={onPick} />}
+              {current === "ask" && (
+                <AskPage
+                  file={file}
+                  sheet={sheet}
+                  overrides={overrides}
+                  filters={filters}
+                  columns={data.profile.columns}
+                />
+              )}
             </div>
           )}
         </div>
