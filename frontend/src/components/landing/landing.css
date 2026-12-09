@@ -798,8 +798,8 @@
    and opacity move. Browsers without view timelines keep the static page.
    ------------------------------------------------------------------ */
 @media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    /* Clip sideways only: layers may bleed up/down into the next act. */
+  @supports (animation-timeline: view()) and (timeline-scope: none) {
+    /* Clip sideways only (the NEXUS zoom must not widen the page). */
     .landing[data-touch] .ld-act {
       overflow-x: clip;
     }
@@ -815,71 +815,52 @@
       animation-range: exit 0% exit 90%;
     }
 
-    /* Act 2: the clouds drift slower than the page (parallax). */
-    .landing[data-touch] .ld-act--ask {
-      isolation: isolate;
+    /* One fixed sky behind the whole page; the acts are transparent. Only the
+       sky layers change, by opacity, so there is never an edge to see:
+       the clouds fade in as NEXUS zooms away, then a veil of the page colour
+       (with the engine grid) fades over them as act 3 arrives. */
+    .landing[data-touch] {
+      timeline-scope: --ld-nexus, --ld-engine;
+    }
+
+    /* Specific enough to beat the light-theme act 2 background of static mode. */
+    :root .landing[data-touch][data-static] :is(.ld-act--ask, .ld-engine) {
       background: none;
-      view-timeline-name: --ld-ask;
     }
 
-    /* The clouds bleed up into act 1 and down into act 3 with long, eased
-       fades: NEXUS zooms away and the page flies into the sky, no seam. */
-    .landing[data-touch] .ld-act--ask::before {
-      content: "";
-      position: absolute;
-      inset: -55% 0 -30%;
-      z-index: -1;
-      background:
-        linear-gradient(180deg, rgb(30 16 90 / 0.55), rgb(30 16 90 / 0.25)),
-        var(--ld-clouds-dark) center / cover;
-      -webkit-mask: linear-gradient(
-        transparent 0%,
-        rgb(0 0 0 / 0.15) 14%,
-        rgb(0 0 0 / 0.55) 26%,
-        #000 38%,
-        #000 70%,
-        rgb(0 0 0 / 0.55) 82%,
-        rgb(0 0 0 / 0.15) 92%,
-        transparent 100%
-      );
-      mask: linear-gradient(
-        transparent 0%,
-        rgb(0 0 0 / 0.15) 14%,
-        rgb(0 0 0 / 0.55) 26%,
-        #000 38%,
-        #000 70%,
-        rgb(0 0 0 / 0.55) 82%,
-        rgb(0 0 0 / 0.15) 92%,
-        transparent 100%
-      );
-      animation: ld-t-drift linear both;
-      animation-timeline: --ld-ask;
-    }
-
-    /* Act 3: the grid moves to a layer that fades in and out at its edges. */
     .landing[data-touch] .ld-engine {
-      isolation: isolate;
-      background: none;
+      view-timeline-name: --ld-engine;
     }
 
-    .landing[data-touch] .ld-engine::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      background-image:
-        linear-gradient(var(--grid) 1px, transparent 1px),
-        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-      background-size: 72px 72px;
-      background-position: center -1px;
-      -webkit-mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
-      mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+    .landing[data-touch] :is(.ld-photo, .ld-veil) {
+      display: block;
+      position: fixed;
+      inset: auto;
+      top: -4lvh;
+      left: 0;
+      width: 100%;
+      height: 108lvh;
+      pointer-events: none;
     }
 
-    :root[data-theme="light"] .landing[data-touch] .ld-act--ask::before {
+    .landing[data-touch] .ld-photo {
+      visibility: visible;
+      transform: scale(1.12);
+      animation:
+        ld-t-fade-in linear both,
+        ld-t-sky-drift linear both;
+      animation-timeline: --ld-nexus, scroll(root);
+      animation-range: exit 0% exit 85%, normal;
+    }
+
+    .landing[data-touch] .ld-veil {
       background:
-        linear-gradient(180deg, rgb(243 242 248 / 0.35), rgb(243 242 248 / 0.1)),
-        var(--ld-clouds-light) center / cover;
+        linear-gradient(var(--grid) 1px, transparent 1px) center -1px / 72px 72px,
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / 72px 72px,
+        var(--bg);
+      animation: ld-t-fade-in linear both;
+      animation-timeline: --ld-engine;
+      animation-range: entry 0% cover 45%;
     }
 
     /* Each block rises in as it enters, on its own timeline (a natural stagger). */
@@ -905,13 +886,23 @@
   }
 }
 
-@keyframes ld-t-drift {
+@keyframes ld-t-fade-in {
   from {
-    transform: translate3d(0, -6%, 0);
+    opacity: 0;
   }
 
   to {
-    transform: translate3d(0, 6%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes ld-t-sky-drift {
+  from {
+    transform: translate3d(0, -3%, 0) scale(1.12);
+  }
+
+  to {
+    transform: translate3d(0, 3%, 0) scale(1.12);
   }
 }
 
