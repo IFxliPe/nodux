@@ -17,6 +17,22 @@ test.describe("landing", () => {
     expect(errors).toEqual([]);
   });
 
+  test("act 3 shows the glass slabs (WebGL scene or its poster)", async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/");
+    // Nothing of the slabs is fetched on the first screen.
+    await expect(page.locator(".ld-slabs-poster")).toBeHidden();
+    // Scroll to the middle of act 3.
+    await page.evaluate(() => window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * 0.75));
+    const canvas = page.locator(".ld-slabs-canvas");
+    const poster = page.locator(".ld-slabs-poster");
+    await expect(poster).toBeAttached();
+    await expect
+      .poll(async () => (await canvas.getAttribute("data-ready")) !== null || (await poster.isVisible()), { timeout: 10_000 })
+      .toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("theme toggle switches and persists the theme", async ({ page }) => {
     await page.goto("/");
     const html = page.locator("html");
@@ -43,6 +59,10 @@ test.describe("landing", () => {
     await page.goto("/");
     await expect(page.locator(".landing")).toHaveAttribute("data-static", "");
     await expect(page.getByRole("heading", { name: "NEXUS", level: 1 })).toBeVisible();
+    // No WebGL in static mode: the slabs poster stands in.
+    await page.locator(".ld-slabs-poster").scrollIntoViewIfNeeded();
+    await expect(page.locator(".ld-slabs-poster")).toBeVisible();
+    await expect(page.locator(".ld-slabs-canvas")).not.toHaveAttribute("data-ready", "");
     await expectNoHorizontalScroll(page);
   });
 

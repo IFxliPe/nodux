@@ -27,9 +27,10 @@ test("mask gone and header on photo after act 1", () => {
   expect(f.headerOnPhoto).toBe(true);
 });
 
-test("ask visible mid act 2, slabs do not play yet", () => {
+test("ask visible mid act 2, slabs load but do not play yet", () => {
   const f = computeFrame(0.36, v, c, 120);
   expect(f.askVisible).toBe(true);
+  expect(f.slabsShouldLoad).toBe(true);
   expect(f.slabsShouldPlay).toBe(false);
 });
 

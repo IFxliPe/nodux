@@ -28,6 +28,7 @@ export type StageRefs = {
   final: HTMLElement;
   header: HTMLElement;
   progress: HTMLElement;
+  slabs: HTMLCanvasElement;
   stepItems: HTMLElement[];
   dots: HTMLElement[];
 };
@@ -54,6 +55,7 @@ function collectRefs(root: HTMLElement, header: HTMLElement | null): StageRefs |
     final: one("final"),
     header,
     progress: root.querySelector<HTMLElement>(".ld-progress"),
+    slabs: one<HTMLCanvasElement>("slabs"),
     stepItems: all("step"),
     dots: all("dot"),
   };

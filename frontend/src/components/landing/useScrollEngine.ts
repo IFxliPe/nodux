@@ -5,6 +5,7 @@ import { clamp } from "@/lib/motion";
 import { ACT_ANCHORS, computeFrame, type FrameState } from "./frame";
 import type { StageRefs } from "./LandingStage";
 import { findZoomOrigin, zoomScaleNeeded } from "./nexus-mask";
+import type { SlabsRenderer } from "./slabs-gl/renderer";
 
 /** Pointer smoothing per frame (mockup: 0.08). */
 const SMOOTHING = 0.08;
@@ -187,6 +188,8 @@ export function useScrollEngine(
     let rafId = 0;
     let fontReady = false;
     let askActive = false;
+    let slabs: SlabsRenderer | null = null;
+    let slabsRequested = false;
     let slabsPlaying = false;
     let disposed = false;
 
@@ -208,9 +211,25 @@ export function useScrollEngine(
         onAskChange(false);
       }
 
+      if (f.slabsShouldLoad && !slabsRequested) {
+        slabsRequested = true;
+        // Lets the poster load (it stays display:none until now).
+        r.art.setAttribute("data-load", "");
+        import("./slabs-gl/renderer")
+          .then(({ createSlabsRenderer }) => {
+            if (disposed) return;
+            slabs = createSlabsRenderer(r.slabs);
+            slabs?.setPointer(pointer.sx, pointer.sy);
+            if (slabsPlaying) slabs?.play();
+          })
+          .catch(() => {
+            // Chunk failed to load: the poster stays.
+          });
+      }
       if (f.slabsShouldPlay !== slabsPlaying) {
         slabsPlaying = f.slabsShouldPlay;
-        r.art.toggleAttribute("data-play", slabsPlaying);
+        if (slabsPlaying) slabs?.play();
+        else slabs?.pause();
       }
     };
 
@@ -222,6 +241,7 @@ export function useScrollEngine(
       if (moving) {
         pointer.sx += dx * SMOOTHING;
         pointer.sy += dy * SMOOTHING;
+        slabs?.setPointer(pointer.sx, pointer.sy);
       }
       render();
       if (moving) schedule();
@@ -313,7 +333,8 @@ export function useScrollEngine(
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("click", onClick);
       document.removeEventListener("focusin", onFocus);
-      r.art.removeAttribute("data-play");
+      slabs?.dispose();
+      r.art.removeAttribute("data-load");
       // Leave no inline state behind (reduced motion can switch on mid-visit).
       for (const el of [r.cue, r.mask, r.photo, r.veil, r.top, r.ask, r.engine, r.art, r.steps, r.card1, r.card2, r.final]) {
         el.removeAttribute("style");

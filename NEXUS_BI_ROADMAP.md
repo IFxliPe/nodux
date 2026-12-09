@@ -23,7 +23,7 @@ Status words used below:
 
 Known technical debt:
 
-- The landing's third-party slabs video was replaced by our own SVG slabs in Milestone 10 (2026-12-09).
+- The landing's third-party slabs video was replaced by our own WebGL2 slabs scene in Milestone 10 (2026-12-09).
 - No `.env.example`, no backend settings module.
 
 ## Milestones

@@ -52,7 +52,9 @@ export type FrameState = {
   // Chrome and media
   headerOnPhoto: boolean;
   activeAct: 0 | 1 | 2 | 3;
-  // The act 3 slabs float only while act 3 is on screen.
+  // The act 3 WebGL slabs: fetched when act 2 is under way, animated only
+  // while act 3 is on screen.
+  slabsShouldLoad: boolean;
   slabsShouldPlay: boolean;
 };
 
@@ -135,6 +137,7 @@ export function computeFrame(
 
     headerOnPhoto: cover < 0.5 && en < 0.5,
     activeAct: p < 0.16 ? 0 : p < 0.5 ? 1 : p < 0.86 ? 2 : 3,
+    slabsShouldLoad: p > 0.3,
     slabsShouldPlay: en > 0,
   };
 }

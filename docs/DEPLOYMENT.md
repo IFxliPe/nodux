@@ -63,9 +63,18 @@ Run them on the deployed URLs before sharing the link.
 
 ## Measured before deploy (local production build, 2026-12-09)
 
-Lighthouse mobile on `next start` (port 3100), after the third-party slabs video was replaced by our own SVG:
+The landing's act 3 artwork is our own WebGL2 scene (`frontend/src/components/landing/slabs-gl/`). It replaced the third-party slabs video. The scene code and its poster load only once the visitor scrolls into act 2, so the first screen does not pay for them.
 
-- Run 1: performance 100, accessibility 100, best practices 100, SEO 100. LCP 0.9 s, TBT 40 ms, CLS 0.
-- Run 2: performance 100. LCP 0.9 s, TBT 38 ms.
+Lighthouse mobile on `next start` (port 3100), three runs:
 
-Before the change (2026-12-04), performance was 91 to 97 and LCP was 2.5 to 3.3 s. Re-measure on the deployed URL: network latency and the host's CDN change the numbers.
+| Run | Performance | Accessibility | Best practices | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| 1 | 99 | 100 | 100 | 100 | 0.95 s | 111 ms | 0 |
+| 2 | 100 | 100 | 100 | 100 | 0.92 s | 81 ms | 0 |
+| 3 | 99 | 100 | 100 | 100 | 0.92 s | 99 ms | 0 |
+
+Before the change (2026-12-04), performance was 91 to 97 and LCP was 2.5 to 3.3 s.
+
+Frame rate of the WebGL scene, measured on headless Chromium with this machine's integrated GPU (Intel UHD Graphics, Direct3D 11): 60 fps, with the 95th-percentile frame at 17 ms. It held at 1440 px (DPR 1 and 2) and at 390 px (DPR 3). With software GL (no GPU), the scene does not start and the still poster shows. A GPU that averages more than 34 ms per frame first drops to 60 % resolution, then falls back to the poster.
+
+Re-measure on the deployed URL: network latency and the host's CDN change the numbers.
