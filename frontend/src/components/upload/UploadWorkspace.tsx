@@ -6,6 +6,8 @@ import { ApiError, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import { SAMPLES, loadSample } from "@/lib/explore/samples";
 
+import { Explorer } from "@/components/explorer/Explorer";
+
 import { ProfileView } from "./ProfileView";
 import { SalesWorkspace } from "./SalesWorkspace";
 
@@ -98,14 +100,13 @@ export function UploadWorkspace() {
 
   if (file && profile && view === "explore") {
     return (
-      <div>
-        <BackButton onBack={() => setView("profile")} />
-        <h2 className="mt-6 text-xl font-semibold">Explore</h2>
-        <p className="mt-2 text-fg-soft">
-          {profile.filename}
-          {sheet ? ` · ${sheet}` : ""} · {Object.keys(overrides).length} type changes
-        </p>
-      </div>
+      <Explorer
+        file={file}
+        sheet={sheet}
+        overrides={overrides}
+        totalRows={profile.rows}
+        onBack={() => setView("profile")}
+      />
     );
   }
 

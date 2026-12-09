@@ -1,8 +1,17 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
 const SURVEY = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.csv");
 const SURVEY_XLSX = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.xlsx");
+
+/** Rows per country in the survey CSV, counted here, independently of the backend. */
+function countryCount(country: string): number {
+  const [header, ...rows] = readFileSync(SURVEY, "utf8").trim().split(/\r?\n/);
+  const index = header.split(",").indexOf("country");
+  return rows.filter((r) => r.split(",")[index] === country).length;
+}
 
 test.describe("generic upload and explorer", () => {
   test("profiles the survey sample and applies a type override", async ({ page }) => {
@@ -28,5 +37,41 @@ test.describe("generic upload and explorer", () => {
     await page.getByRole("button", { name: "Try Retail sales" }).click();
     await expect(page.getByRole("button", { name: "Open sales dashboard" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Explore" })).toBeVisible();
+  });
+
+  test("explores the survey: pages, cross-filter, accessibility", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-theme", "light"));
+    const errors = collectErrors(page);
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Try Customer survey" }).click();
+    await page.getByRole("button", { name: "Explore" }).click();
+    const nav = page.getByRole("navigation", { name: "Explorer pages" });
+    await expect(page.locator("dt", { hasText: /^Rows$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("600");
+
+    await nav.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("button", { name: "Filter country = Germany" }).click();
+    await expect(page.getByText(`${countryCount("Germany")} of 600 rows`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove filter country = Germany" })).toBeVisible();
+
+    for (const name of ["Relationships", "Trends", "Overview"]) {
+      await nav.getByRole("button", { name }).click();
+      await expect(nav.getByRole("button", { name })).toHaveAttribute("aria-current", "page");
+    }
+    await expectNoHorizontalScroll(page);
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByText("of 600 rows")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("explorer has no serious accessibility violations in the dark theme", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-theme", "dark"));
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Try Customer survey" }).click();
+    await page.getByRole("button", { name: "Explore" }).click();
+    await page.getByRole("navigation", { name: "Explorer pages" }).getByRole("button", { name: "Relationships" }).click();
+    // Wait for the answer: scanning while the page animates in measures blended colours.
+    await expect(page.getByText("Association, not causation.")).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
   });
 });

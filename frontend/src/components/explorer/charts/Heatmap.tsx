@@ -30,7 +30,7 @@ export function Heatmap({ labels, matrix, diverging, caption }: Props) {
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${caption}, scrollable`}>
         <table className="border-collapse text-small tabular-nums">
           <caption className="sr-only">{caption}</caption>
           <thead>

@@ -64,7 +64,11 @@ export function toPlotNumber(value: string | null): number {
  */
 export function formatNumber(value: number | null, maxFractionDigits = 2): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: maxFractionDigits }).format(value);
+  // signDisplay "negative": -0.001 rounds to "0", not "-0".
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: maxFractionDigits,
+    signDisplay: "negative",
+  }).format(value);
 }
 
 /** Percentage already on a 0-100 scale -> "12.3%". */

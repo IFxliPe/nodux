@@ -8,6 +8,12 @@ describe("formatNumber", () => {
     expect(formatNumber(0.12345, 4)).toBe("0.1235");
   });
 
+  it("never prints a negative zero", () => {
+    expect(formatNumber(-0.001)).toBe("0");
+    expect(formatNumber(-0)).toBe("0");
+    expect(formatNumber(-0.5)).toBe("-0.5");
+  });
+
   it("shows a dash for null and non-finite values", () => {
     expect(formatNumber(null)).toBe("—");
     expect(formatNumber(Number.NaN)).toBe("—");

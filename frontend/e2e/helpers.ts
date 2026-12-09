@@ -3,6 +3,24 @@ import { expect, type Page } from "@playwright/test";
 
 /** Fails on axe violations of WCAG 2.x A/AA rules with serious or critical impact. */
 export async function expectNoSeriousA11yViolations(page: Page) {
+  // Let finite animations (page enter, fades) end: mid-fade colours are not the real contrast.
+  // Polled, because an animation can start a frame after the click that caused it.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a.playState === "running" &&
+                  Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity),
+              ).length;
+        }),
+      { timeout: 3000 },
+    )
+    .toBe(0);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

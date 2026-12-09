@@ -13,7 +13,7 @@ export function TableView({
   return (
     <details className="mt-3">
       <summary className="link-quiet inline-block cursor-pointer text-small">Show as table</summary>
-      <div className="mt-2 max-h-80 overflow-auto">
+      <div className="mt-2 max-h-80 overflow-auto" tabIndex={0} role="region" aria-label={`${caption}, table`}>
         <table className="w-full text-left text-small tabular-nums">
           <caption className="sr-only">{caption}</caption>
           <thead className="text-fg-mute">
