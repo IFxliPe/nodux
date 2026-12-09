@@ -103,7 +103,7 @@ After the fix, three runs on https://nexus-bi-alpha.vercel.app:
 | 2 | 100 | 100 | 100 | 100 | 1.30 s | 66 ms | 0 |
 | 3 | 96 | 100 | 100 | 100 | 1.31 s | 228 ms | 0 |
 
-Release checks passed the same day: health 200, `/docs` 404, CORS refuses a foreign origin, the 31st quick request gets 429, CSP / `X-Frame-Options` / HSTS present on the frontend, landing at 390 and 1440 px in both themes with no console errors, `/upload` with the synthetic sample through to the CSV export. Not yet checked: the rate limit from a second network (phone on mobile data).
+Release checks passed the same day: health 200, `/docs` 404, CORS refuses a foreign origin, the 31st quick request gets 429, CSP / `X-Frame-Options` / HSTS present on the frontend, landing at 390 and 1440 px in both themes with no console errors, `/upload` with the synthetic sample through to the CSV export. Second network (2026-12-09): a phone on mobile data ran `/upload` with the sample through to the dashboard, with no 429. Not tested at the same moment as a limited client, so this confirms a normal visitor is not blocked, not strict per-client isolation.
 
 ## Monitoring
 
