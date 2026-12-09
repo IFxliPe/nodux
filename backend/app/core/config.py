@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "NEXUS BI API"
-    app_version: str = "0.3.0"
+    app_version: str = "0.4.0"
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     # Comma-separated list in the environment, e.g.
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     upload_max_bytes: int = Field(default=5 * 1024 * 1024, gt=0, le=50 * 1024 * 1024)
     upload_max_rows: int = Field(default=50_000, gt=0)
     upload_max_columns: int = Field(default=50, gt=1)
+    # Generic explorer (any CSV/XLSX): wider tables are allowed, but the
+    # total number of cells (rows x columns) is capped to bound memory.
+    explore_max_columns: int = Field(default=200, gt=1, le=500)
+    explore_max_cells: int = Field(default=1_000_000, gt=0)
 
     # Requests per client IP per minute on the dataset routes; 0 disables.
     rate_limit_per_minute: int = Field(default=30, ge=0)

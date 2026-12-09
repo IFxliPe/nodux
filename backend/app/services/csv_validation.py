@@ -102,7 +102,7 @@ class ParsedCsv:
     blank_lines: int
 
 
-def parse_csv(text: str, delimiter: str, limits: UploadLimits) -> ParsedCsv:
+def parse_csv(text: str, delimiter: str, limits: UploadLimits, check_header: bool = True) -> ParsedCsv:
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     header: list[str] | None = None
     rows: list[list[str]] = []
@@ -136,7 +136,8 @@ def parse_csv(text: str, delimiter: str, limits: UploadLimits) -> ParsedCsv:
 
     if header is None:
         raise AppError(422, "empty_file", "The file is empty.")
-    _check_header(header, limits)
+    if check_header:
+        _check_header(header, limits)
     if not rows:
         raise AppError(422, "no_data_rows", "The file has a header row but no data rows.")
     return ParsedCsv(header=header, rows=rows, lines=lines, blank_lines=blank_lines)
