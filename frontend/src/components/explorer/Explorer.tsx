@@ -9,7 +9,7 @@ import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
-import { AskPage } from "./pages/AskPage";
+import { AskPage, type AskAnswer } from "./pages/AskPage";
 import { ColumnsPage } from "./pages/ColumnsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
@@ -47,7 +47,23 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
   const [request, setRequest] = useState<Request>({ filters: [] });
   const [state, setState] = useState<State>({ request: null, data: null, error: null });
   const [page, setPage] = useState<Page>("overview");
+  // The last Ask answer and what it was computed on. It is shown again after a
+  // page switch, and dropped as soon as the file, sheet, types or filters change.
+  const [askState, setAskState] = useState<{
+    answer: AskAnswer;
+    file: File;
+    sheet: string | null;
+    overrides: KindOverrides;
+  } | null>(null);
   const filters = request.filters;
+  const askAnswer =
+    askState &&
+    askState.file === file &&
+    askState.sheet === sheet &&
+    askState.overrides === overrides &&
+    askState.answer.filters === filters
+      ? askState.answer
+      : null;
 
   useEffect(() => {
     // Aborting on cleanup means a late answer never overwrites a newer one.
@@ -184,6 +200,8 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
                   overrides={overrides}
                   filters={filters}
                   columns={data.profile.columns}
+                  answer={askAnswer}
+                  onAnswer={(answer) => setAskState({ answer, file, sheet, overrides })}
                 />
               )}
             </div>

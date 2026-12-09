@@ -7,6 +7,8 @@ import { ApiError, askDataset, type AskInput } from "@/lib/api/client";
 import type { ColumnProfile, FilterClause, KindOverrides } from "@/lib/api/exploreTypes";
 import { emptyBuilder, fromDraft, type BuilderState } from "@/lib/ask/builder";
 import { exampleQuestions } from "@/lib/ask/examples";
+import { errorText, fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { AnswerCard } from "../ask/AnswerCard";
 import { AskBox } from "../ask/AskBox";
@@ -18,7 +20,13 @@ export type AskPageProps = {
   overrides: KindOverrides;
   filters: FilterClause[];
   columns: ColumnProfile[];
+  /** The last answer, kept by the Explorer so it survives page switches. */
+  answer: AskAnswer | null;
+  onAnswer(answer: AskAnswer): void;
 };
+
+/** An answer and the explorer filters it was computed with (shown on the card). */
+export type AskAnswer = { response: QueryResponse; filters: FilterClause[] };
 
 type Answered = QueryResponse & { status: "answered"; result: QueryResult; interpretation: string };
 
@@ -33,16 +41,15 @@ type Builder = { key: number; state: BuilderState } | null;
  * and computes; a number is shown only for a fully understood question.
  * Each request aborts the previous one, so the latest question wins.
  */
-export function AskPage({ file, sheet, overrides, filters, columns }: AskPageProps) {
-  // The explorer filters each answer was computed with, shown on the card.
-  const [answer, setAnswer] = useState<{ response: QueryResponse; filters: FilterClause[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function AskPage({ file, sheet, overrides, filters, columns, answer, onAnswer }: AskPageProps) {
+  const { t, locale } = useAppText();
+  const [error, setError] = useState<{ code: string | null; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [builder, setBuilder] = useState<Builder>(null);
   const controller = useRef<AbortController | null>(null);
   const lastAsk = useRef<AskInput | null>(null);
   const builderKey = useRef(0);
-  const examples = useMemo(() => exampleQuestions(columns), [columns]);
+  const examples = useMemo(() => exampleQuestions(columns, locale), [columns, locale]);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -60,15 +67,15 @@ export function AskPage({ file, sheet, overrides, filters, columns }: AskPagePro
     setLoading(true);
     setError(null);
     askDataset(file, { sheet, overrides, filters: used }, ask, current.signal)
-      .then((answer) => {
+      .then((reply) => {
         if (current.signal.aborted) return;
-        setAnswer({ response: answer, filters: used });
-        if (answer.status === "needs_builder") openBuilder(fromDraft(answer.draft));
+        onAnswer({ response: reply, filters: used });
+        if (reply.status === "needs_builder") openBuilder(fromDraft(reply.draft));
         else if ("text" in ask) setBuilder(null);
       })
       .catch((cause: unknown) => {
         if (current.signal.aborted) return;
-        setError(cause instanceof ApiError ? cause.message : "The question could not be answered.");
+        setError(cause instanceof ApiError ? { code: cause.code, message: cause.message } : { code: null, message: "" });
       })
       .finally(() => {
         if (!current.signal.aborted) setLoading(false);
@@ -83,19 +90,21 @@ export function AskPage({ file, sheet, overrides, filters, columns }: AskPagePro
       <AskBox examples={examples} onAsk={(text) => run({ text })} />
 
       <div aria-live="polite" className="min-h-5 text-small text-fg-soft">
-        {loading && <p>Working on it…</p>}
+        {loading && <p>{t.ask.working}</p>}
       </div>
 
       {error && (
         <div role="alert" className="border border-warn/60 px-4 py-3">
-          <p className="font-medium text-warn">The question could not be answered</p>
-          <p className="mt-1 text-fg-soft">{error}</p>
+          <p className="font-medium text-warn">{t.ask.failedTitle}</p>
+          <p className="mt-1 text-fg-soft">
+            {error.code === null ? t.ask.failed : errorText(t, error.code, error.message)}
+          </p>
           <button
             type="button"
             className="btn-secondary mt-3"
             onClick={() => lastAsk.current && run(lastAsk.current)}
           >
-            Try again
+            {t.common.retry}
           </button>
         </div>
       )}
@@ -111,13 +120,17 @@ export function AskPage({ file, sheet, overrides, filters, columns }: AskPagePro
           ) : (
             <section aria-labelledby="ask-partial-title" className="border border-line px-4 py-4 sm:px-5">
               <h3 id="ask-partial-title" className="font-semibold">
-                I understood part of this question. Complete it below.
+                {t.ask.partialTitle}
               </h3>
               {response.recognised.length > 0 && (
-                <p className="mt-2 text-small text-fg-soft">Understood: {response.recognised.join(", ")}</p>
+                <p className="mt-2 text-small text-fg-soft">
+                  {fill(t.ask.understood, { words: response.recognised.join(", ") })}
+                </p>
               )}
               {response.unknown.length > 0 && (
-                <p className="mt-1 text-small text-fg-soft">Not understood: {response.unknown.join(", ")}</p>
+                <p className="mt-1 text-small text-fg-soft">
+                  {fill(t.ask.notUnderstood, { words: response.unknown.join(", ") })}
+                </p>
               )}
             </section>
           )}
@@ -128,7 +141,7 @@ export function AskPage({ file, sheet, overrides, filters, columns }: AskPagePro
         <QueryBuilder key={builder.key} columns={columns} initial={builder.state} onRun={onRunQuery} />
       ) : (
         <button type="button" className="link-quiet text-small" onClick={() => openBuilder(emptyBuilder())}>
-          Or build the question step by step
+          {t.ask.openBuilder}
         </button>
       )}
     </div>

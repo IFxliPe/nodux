@@ -106,3 +106,44 @@ test.describe("Ask", () => {
     });
   }
 });
+
+test.describe("Ask answer across pages and languages", () => {
+  test("the answer is still shown after Overview and back to Ask", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "how many respondents in Colombia");
+    await expect(page.getByTestId("ask-number")).toHaveText(String(countryCount("Colombia")));
+    const nav = page.getByRole("navigation", { name: "Explorer pages" });
+    await nav.getByRole("button", { name: "Overview" }).click();
+    await nav.getByRole("button", { name: "Ask" }).click();
+    await expect(answerHeading(page)).toHaveText("Number of rows where country is Colombia");
+    await expect(page.getByTestId("ask-number")).toHaveText(String(countryCount("Colombia")));
+  });
+
+  test("changing the explorer filters clears the answer", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "how many respondents in Colombia");
+    await expect(page.getByTestId("ask-number")).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Explorer pages" });
+    await nav.getByRole("button", { name: "Columns" }).click();
+    await page.getByRole("button", { name: "Filter country = Germany" }).click();
+    await expect(page.getByText(`${countryCount("Germany")} of 600 rows`, { exact: true })).toBeVisible();
+    await nav.getByRole("button", { name: "Ask" }).click();
+    await expect(page.getByLabel("Ask a question about this file")).toBeVisible();
+    await expect(answerHeading(page)).toHaveCount(0);
+  });
+
+  test("Spanish: Ask page, examples and answer title speak Spanish", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
+    await page.getByRole("button", { name: "Explorar" }).click();
+    const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
+    await nav.getByRole("button", { name: "Preguntar" }).click();
+    await expect(page.getByRole("button", { name: /^promedio de / })).toBeVisible();
+    await page.getByLabel("Haz una pregunta sobre este archivo").fill("cuántas respuestas en Colombia");
+    await page.getByRole("search").getByRole("button", { name: "Preguntar" }).click();
+    await expect(answerHeading(page)).toHaveText("Número de filas donde country es Colombia");
+    await expect(page.getByTestId("ask-number")).toHaveText(String(countryCount("Colombia")));
+    await expect(page.getByText(/Calculado por Python sobre \d+ filas/)).toBeVisible();
+  });
+});

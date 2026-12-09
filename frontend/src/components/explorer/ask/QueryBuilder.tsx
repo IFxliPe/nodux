@@ -5,26 +5,20 @@ import { useId, useState, type FormEvent } from "react";
 import { TIME_GRAINS, type Agg, type AskQuery } from "@/lib/api/askTypes";
 import type { ColumnProfile, FilterClause, FilterOp } from "@/lib/api/exploreTypes";
 import { aggsFor, groupableColumns, toQuery, type BuilderState } from "@/lib/ask/builder";
+import { missingLabel } from "@/lib/ask/describe";
+import { fill, type AppMessages } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
-const AGG_TEXT: Record<Agg, string> = {
-  count: "count rows",
-  sum: "sum",
-  mean: "mean (average)",
-  median: "median",
-  min: "minimum",
-  max: "maximum",
-  distinct: "distinct values",
-};
+/** Word operators come from the dictionary; comparison signs are the same in every language. */
+function opText(t: AppMessages, op: FilterOp): string {
+  return Object.hasOwn(t.ask.ops, op) ? t.ask.ops[op as keyof AppMessages["ask"]["ops"]] : OP_SIGN[op] ?? op;
+}
 
-const OP_TEXT: Record<FilterOp, string> = {
-  eq: "is",
-  ne: "is not",
-  in: "is one of",
+const OP_SIGN: Partial<Record<FilterOp, string>> = {
   gt: ">",
   gte: "≥",
   lt: "<",
   lte: "≤",
-  between: "between",
 };
 
 const NUMERIC = new Set(["number", "integer"]);
@@ -49,6 +43,8 @@ type Props = {
 
 /** Step-by-step query builder. "Run" stays disabled until the query is complete. */
 export function QueryBuilder({ columns, initial, onRun }: Props) {
+  const { t } = useAppText();
+  const a = t.ask;
   const [state, setState] = useState<BuilderState>(initial);
   const id = useId();
   const usable = columns.filter((c) => c.role !== "ignored");
@@ -91,12 +87,12 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
   }
 
   return (
-    <form onSubmit={submit} aria-label="Query builder" className="border border-line px-4 py-4 sm:px-5">
-      <h3 className="font-semibold">Build the question</h3>
+    <form onSubmit={submit} aria-label={a.builderAria} className="border border-line px-4 py-4 sm:px-5">
+      <h3 className="font-semibold">{a.builderTitle}</h3>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-agg`} className="block text-small text-fg-soft">
-            Aggregation
+            {a.aggregation}
           </label>
           <select
             id={`${id}-agg`}
@@ -104,10 +100,10 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
             onChange={(e) => update({ agg: (e.target.value || null) as Agg | null })}
             className={selectClass}
           >
-            <option value="">Choose…</option>
+            <option value="">{a.choose}</option>
             {aggs.map((agg) => (
               <option key={agg} value={agg}>
-                {AGG_TEXT[agg]}
+                {a.aggs[agg]}
               </option>
             ))}
           </select>
@@ -116,7 +112,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
         {needsColumn && (
           <div>
             <label htmlFor={`${id}-column`} className="block text-small text-fg-soft">
-              Column
+              {a.column}
             </label>
             <select
               id={`${id}-column`}
@@ -124,7 +120,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
               onChange={(e) => setColumn(e.target.value)}
               className={selectClass}
             >
-              <option value="">Choose…</option>
+              <option value="">{a.choose}</option>
               {columnChoices.map((c) => (
                 <option key={c.name} value={c.name}>
                   {c.name}
@@ -136,7 +132,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
 
         <div>
           <label htmlFor={`${id}-group`} className="block text-small text-fg-soft">
-            Group by
+            {a.groupBy}
           </label>
           <select
             id={`${id}-group`}
@@ -144,7 +140,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
             onChange={(e) => setGroup(0, e.target.value)}
             className={selectClass}
           >
-            <option value="">No grouping</option>
+            <option value="">{a.noGrouping}</option>
             {groupable.map((c) => (
               <option key={c.name} value={c.name}>
                 {c.name}
@@ -156,7 +152,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
         {state.group_by.length > 0 && !hasDateGroup && (
           <div>
             <label htmlFor={`${id}-group2`} className="block text-small text-fg-soft">
-              Then by
+              {a.thenBy}
             </label>
             <select
               id={`${id}-group2`}
@@ -164,7 +160,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
               onChange={(e) => setGroup(1, e.target.value)}
               className={selectClass}
             >
-              <option value="">Nothing else</option>
+              <option value="">{a.nothingElse}</option>
               {groupable
                 .filter((c) => c.name !== state.group_by[0] && !DATES.has(c.kind))
                 .map((c) => (
@@ -179,7 +175,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
         {hasDateGroup && (
           <div>
             <label htmlFor={`${id}-grain`} className="block text-small text-fg-soft">
-              Time grain
+              {a.timeGrain}
             </label>
             <select
               id={`${id}-grain`}
@@ -187,10 +183,10 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
               onChange={(e) => update({ time_grain: (e.target.value || null) as BuilderState["time_grain"] })}
               className={selectClass}
             >
-              <option value="">Choose…</option>
+              <option value="">{a.choose}</option>
               {TIME_GRAINS.map((grain) => (
                 <option key={grain} value={grain}>
-                  per {grain}
+                  {a.perGrain[grain]}
                 </option>
               ))}
             </select>
@@ -201,7 +197,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
           <>
             <div>
               <label htmlFor={`${id}-sort`} className="block text-small text-fg-soft">
-                Sort
+                {a.sort}
               </label>
               <select
                 id={`${id}-sort`}
@@ -209,13 +205,13 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                 onChange={(e) => update({ sort: e.target.value as BuilderState["sort"] })}
                 className={selectClass}
               >
-                <option value="desc">Largest first</option>
-                <option value="asc">Smallest first</option>
+                <option value="desc">{a.largestFirst}</option>
+                <option value="asc">{a.smallestFirst}</option>
               </select>
             </div>
             <div>
               <label htmlFor={`${id}-limit`} className="block text-small text-fg-soft">
-                Limit
+                {a.limit}
               </label>
               <input
                 id={`${id}-limit`}
@@ -237,7 +233,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
       </div>
 
       <fieldset className="mt-5">
-        <legend className="text-small text-fg-soft">Filters</legend>
+        <legend className="text-small text-fg-soft">{a.filters}</legend>
         <ul className="mt-2 space-y-3">
           {state.filters.map((clause, index) => {
             const column = byName.get(clause.column);
@@ -248,7 +244,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
             return (
               <li key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto]">
                 <select
-                  aria-label={`Filter ${n} column`}
+                  aria-label={fill(a.filterColumn, { n })}
                   value={clause.column}
                   onChange={(e) =>
                     setFilter(index, {
@@ -258,7 +254,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                   }
                   className={selectClass.replace("mt-1 ", "")}
                 >
-                  <option value="">Column…</option>
+                  <option value="">{a.columnPlaceholder}</option>
                   {usable.map((c) => (
                     <option key={c.name} value={c.name}>
                       {c.name}
@@ -266,7 +262,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                   ))}
                 </select>
                 <select
-                  aria-label={`Filter ${n} operator`}
+                  aria-label={fill(a.filterOperator, { n })}
                   value={ops.includes(clause.op) ? clause.op : "eq"}
                   onChange={(e) => {
                     const op = e.target.value as FilterOp;
@@ -284,7 +280,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                 >
                   {ops.map((op) => (
                     <option key={op} value={op}>
-                      {OP_TEXT[op]}
+                      {opText(t, op)}
                     </option>
                   ))}
                 </select>
@@ -293,7 +289,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                     {[0, 1].map((k) => (
                       <input
                         key={k}
-                        aria-label={`Filter ${n} ${k === 0 ? "from" : "to"}`}
+                        aria-label={fill(k === 0 ? a.filterFrom : a.filterTo, { n })}
                         value={String(values[k] ?? "")}
                         placeholder={column && DATES.has(column.kind) ? "YYYY-MM-DD" : ""}
                         onChange={(e) => {
@@ -308,7 +304,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                 ) : (
                   <>
                     <input
-                      aria-label={`Filter ${n} value`}
+                      aria-label={fill(a.filterValue, { n })}
                       list={column?.top_values.length ? listId : undefined}
                       value={Array.isArray(clause.value) ? clause.value.join(", ") : String(clause.value ?? "")}
                       placeholder={
@@ -329,10 +325,10 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                 <button
                   type="button"
                   className="link-quiet min-h-11 text-small"
-                  aria-label={`Remove filter ${n}`}
+                  aria-label={fill(a.removeFilter, { n })}
                   onClick={() => update({ filters: state.filters.filter((_, i) => i !== index) })}
                 >
-                  Remove
+                  {a.remove}
                 </button>
               </li>
             );
@@ -344,17 +340,19 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
             className="link-quiet mt-2 min-h-11 text-small"
             onClick={() => update({ filters: [...state.filters, { column: "", op: "eq", value: "" }] })}
           >
-            + Add a filter
+            {a.addFilter}
           </button>
         )}
       </fieldset>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button type="submit" className="btn-primary" disabled={!("query" in outcome)}>
-          Run
+          {a.run}
         </button>
         {"missing" in outcome && (
-          <p className="text-small text-fg-mute">Missing: {outcome.missing.join(", ")}</p>
+          <p className="text-small text-fg-mute">
+            {fill(a.missing, { items: outcome.missing.map((item) => missingLabel(t, item)).join(", ") })}
+          </p>
         )}
       </div>
     </form>

@@ -29,7 +29,7 @@ The response:
 | `status` | `answered` or `needs_builder`. |
 | `query` | The query that ran (`null` for `needs_builder`). |
 | `draft` | What was understood. Every field is optional. The builder starts from it. |
-| `interpretation` | One English sentence, for example "Average of satisfaction by country, top 10". |
+| `interpretation` | One English sentence, for example "Average of satisfaction by country, top 10". The web app shows it as is in English; in Spanish and French it builds the same sentence from `query` (`frontend/src/lib/ask/describe.ts`). |
 | `confidence` | 0 to 1 (see below). 1.0 when a `query` was sent. |
 | `language` | `en`, `es` or `fr` for a question; `null` for a `query`. |
 | `recognised`, `unknown` | Words that were understood or not. |
