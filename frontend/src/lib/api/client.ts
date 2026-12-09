@@ -17,6 +17,7 @@ import {
   type KindOverrides,
   type ProfileResponse,
 } from "./exploreTypes";
+import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 
 /**
  * Base URL of the NEXUS BI backend.
@@ -232,6 +233,30 @@ export async function exploreDataset(
     signal,
   );
   if (!isExploreResponse(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
+}
+
+/** A typed question, or a query from the guided builder. */
+export type AskInput = { text: string } | { query: AskQuery };
+
+/** Ask a question about any CSV or XLSX table (docs/ASK.md). */
+export async function askDataset(
+  file: File,
+  options: TableOptions,
+  ask: AskInput,
+  signal?: AbortSignal,
+): Promise<QueryResponse> {
+  const form = tableForm(file, options);
+  if ("text" in ask) form.append("text", ask.text);
+  else form.append("query", JSON.stringify(ask.query));
+  const body = await requestJson(
+    "/datasets/query",
+    { method: "POST", body: form, timeoutMs: UPLOAD_TIMEOUT_MS },
+    signal,
+  );
+  if (!isQueryResponse(body)) {
     throw new ApiError("invalid_response", "The backend answer does not match the contract.");
   }
   return body;
