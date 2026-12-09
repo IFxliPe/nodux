@@ -10,6 +10,8 @@ import type {
   GroupMetrics,
 } from "@/lib/api/types";
 import { formatCount, formatDate, formatMonth, toPlotNumber } from "@/lib/format";
+import { errorText, fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { BarList } from "./BarList";
 import { ExportButton } from "./ExportButton";
@@ -28,7 +30,8 @@ const NO_FILTERS: AnalysisFilters = { date_from: null, date_to: null, categories
 interface State {
   request: AnalysisFilters | null;
   data: DatasetAnalysisResponse | null;
-  error: string | null;
+  /** The failed request: the API error, or null code for any other failure. */
+  error: { code: string | null; message: string } | null;
 }
 
 /** Highest margin first; groups without a margin go last. Display order only. */
@@ -57,6 +60,8 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
  * analyze endpoint; filters are sent to the backend, which recomputes.
  */
 export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMapping }) {
+  const { t, locale } = useAppText();
+  const s = t.sales;
   const [state, setState] = useState<State>({ request: null, data: null, error: null });
   const [applied, setApplied] = useState<AnalysisFilters>(NO_FILTERS);
   const [draft, setDraft] = useState<AnalysisFilters>(NO_FILTERS);
@@ -73,16 +78,21 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          error instanceof ApiError ? error.message : "The analysis could not be completed.";
-        setState((previous) => ({ request: applied, data: previous.data, error: message }));
+        const failure =
+          error instanceof ApiError ? { code: error.code, message: error.message } : { code: null, message: "" };
+        setState((previous) => ({ request: applied, data: previous.data, error: failure }));
       });
     return () => controller.abort();
   }, [file, mapping, applied]);
 
   const data = state.data;
   const loading = state.request !== applied;
-  const error = loading ? null : state.error;
+  const failure = loading ? null : state.error;
+  const error = failure
+    ? failure.code === null
+      ? s.analysisFailed
+      : errorText(t, failure.code, failure.message)
+    : null;
   const rangeInvalid =
     draft.date_from !== null && draft.date_to !== null && draft.date_from > draft.date_to;
   const changed = JSON.stringify(draft) !== JSON.stringify(applied);
@@ -101,15 +111,15 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
       <div aria-live="polite" className="mt-6">
         {error ? (
           <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">The dashboard could not be built</p>
+            <p className="font-medium text-warn">{s.failedTitle}</p>
             <p className="mt-1 text-fg-soft">{error}</p>
             <button type="button" className="btn-primary mt-4" onClick={() => setApplied({ ...applied })}>
-              Try again
+              {t.common.retry}
             </button>
           </div>
         ) : (
           <div className="space-y-3" aria-busy="true">
-            <p className="text-fg-soft">Calculating figures for {file.name}…</p>
+            <p className="text-fg-soft">{fill(s.calculating, { name: file.name })}</p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {Array.from({ length: 4 }, (_, i) => (
                 <div key={i} className="h-24 animate-pulse border border-line bg-surface motion-reduce:animate-none" />
@@ -136,11 +146,11 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
         }}
       >
         <h3 id={`${formId}-title`} className="font-semibold">
-          Filters
+          {s.filters}
         </h3>
         <div className="mt-4 flex flex-wrap items-end gap-4">
           <label className="block text-small text-fg-soft">
-            From
+            {s.from}
             <input
               type="date"
               value={draft.date_from ?? ""}
@@ -151,7 +161,7 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
             />
           </label>
           <label className="block text-small text-fg-soft">
-            To
+            {s.to}
             <input
               type="date"
               value={draft.date_to ?? ""}
@@ -166,14 +176,14 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
           </label>
         </div>
         {rangeInvalid && (
-          <p className="mt-2 text-small text-warn">The start date is after the end date.</p>
+          <p className="mt-2 text-small text-warn">{s.rangeInvalid}</p>
         )}
         {base && base.categories.length > 0 && (
           <fieldset className="mt-5">
             <legend className="text-small text-fg-soft">
-              Categories{" "}
+              {s.categories}{" "}
               <span className="text-fg-mute">
-                ({draft.categories.length === 0 ? "all" : `${draft.categories.length} selected`})
+                ({draft.categories.length === 0 ? s.allSelected : fill(s.selected, { n: draft.categories.length })})
               </span>
             </legend>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -205,7 +215,7 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
             className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
             disabled={(!changed && !error) || rangeInvalid || loading}
           >
-            {error && !changed ? "Try again" : "Apply filters"}
+            {error && !changed ? t.common.retry : s.apply}
           </button>
           <button
             type="button"
@@ -216,18 +226,18 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
               setApplied(NO_FILTERS);
             }}
           >
-            Clear filters
+            {s.clear}
           </button>
         </div>
       </form>
 
       <div aria-live="polite">
-        {loading && <p className="text-small text-fg-soft">Recalculating…</p>}
+        {loading && <p className="text-small text-fg-soft">{s.recalculating}</p>}
         {error && (
           <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">These filters could not be applied</p>
+            <p className="font-medium text-warn">{s.filtersFailed}</p>
             <p className="mt-1 text-fg-soft">
-              {error} The figures below are from the previous selection.
+              {fill(s.previousFigures, { error })}
             </p>
           </div>
         )}
@@ -236,16 +246,18 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
       <div className={`space-y-8 transition-opacity ${loading ? "opacity-50" : ""}`}>
         <div className="text-small text-fg-mute">
           <p>
-            Using {formatCount(data.rows.used)} of {formatCount(data.rows.valid)} valid rows
-            {data.rows.excluded > 0 &&
-              ` · ${formatCount(data.rows.excluded)} rows with errors excluded`}
+            {fill(s.usingRows, {
+              used: formatCount(data.rows.used, locale),
+              valid: formatCount(data.rows.valid, locale),
+            })}
+            {data.rows.excluded > 0 && fill(s.excludedRows, { n: formatCount(data.rows.excluded, locale) })}
             {data.period &&
-              ` · ${formatDate(data.period.first_date)} to ${formatDate(data.period.last_date)}`}
+              fill(s.periodRange, {
+                from: formatDate(data.period.first_date, locale),
+                to: formatDate(data.period.last_date, locale),
+              })}
           </p>
-          <p className="mt-1">
-            Amounts are in the file&rsquo;s own currency. Every figure is calculated by the
-            backend.
-          </p>
+          <p className="mt-1">{s.currencyNote}</p>
         </div>
 
         <ExportButton file={file} mapping={mapping} filters={data.filters} disabled={loading} />
@@ -260,33 +272,33 @@ export function Dashboard({ file, mapping }: { file: File; mapping: ColumnMappin
 
         {empty ? (
           <div className="border border-line px-4 py-8 text-center">
-            <p className="font-medium">No rows match these filters</p>
+            <p className="font-medium">{s.noMatch}</p>
             <p className="mt-1 text-small text-fg-mute">
-              Widen the date range or select other categories. No chart is drawn without data.
+              {s.noMatchHint}
             </p>
           </div>
         ) : (
           <>
             <KpiGrid summary={data.summary} />
             <InsightList insights={data.insights} filters={data.filters} />
-            <Panel title="Revenue by month">
+            <Panel title={s.revenueByMonth}>
               <TrendChart months={data.by_month} />
-              <GroupTable caption="Figures by month" keyLabel="Month" groups={data.by_month} formatKey={formatMonth} />
+              <GroupTable caption={s.figuresByMonth} keyLabel={s.month} groups={data.by_month} formatKey={(key) => formatMonth(key, locale)} />
             </Panel>
             <div className="grid gap-8 lg:grid-cols-2">
-              <Panel title="Revenue by category">
+              <Panel title={s.revenueByCategory}>
                 <BarList groups={data.by_category} metric="revenue" />
-                <GroupTable caption="Figures by category" keyLabel="Category" groups={data.by_category} />
+                <GroupTable caption={s.figuresByCategory} keyLabel={s.category} groups={data.by_category} />
               </Panel>
-              <Panel title="Gross margin by category">
+              <Panel title={s.marginByCategory}>
                 <BarList groups={byMargin(data.by_category)} metric="gross_margin" />
-                <GroupTable caption="Figures by category, by margin" keyLabel="Category" groups={byMargin(data.by_category)} />
+                <GroupTable caption={s.figuresByMargin} keyLabel={s.category} groups={byMargin(data.by_category)} />
               </Panel>
             </div>
             {data.by_region.length > 0 && (
-              <Panel title="Revenue by region">
+              <Panel title={s.revenueByRegion}>
                 <BarList groups={data.by_region} metric="revenue" />
-                <GroupTable caption="Figures by region" keyLabel="Region" groups={data.by_region} />
+                <GroupTable caption={s.figuresByRegion} keyLabel={s.region} groups={data.by_region} />
               </Panel>
             )}
           </>

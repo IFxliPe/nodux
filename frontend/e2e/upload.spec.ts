@@ -92,6 +92,19 @@ test.describe("upload in other languages", () => {
     await expect(page.getByRole("button", { name: "Crear el panel" })).toBeVisible();
   });
 
+  test("Spanish: the sales dashboard and insights speak Spanish", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.goto("/upload");
+    await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await page.getByRole("button", { name: "Abrir panel de ventas" }).click();
+    await page.getByRole("button", { name: "Crear el panel" }).click();
+    await expect(page.getByRole("heading", { name: "Lo que destaca" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ingresos por mes" })).toBeVisible();
+    // Money uses the Spanish separators: "1.234,56".
+    await expect(page.locator('xpath=//dt[normalize-space()="Ingresos"]/following-sibling::dd[1]')).toHaveText(/^-?\d{1,3}(\.\d{3})*,\d{2}$/);
+    await expect(page.getByRole("button", { name: "Descargar resumen (CSV)" })).toBeVisible();
+  });
+
   test("French: an unsupported file shows the French error", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("nexus-locale", "fr"));
     await page.goto("/upload");

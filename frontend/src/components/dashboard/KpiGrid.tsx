@@ -1,5 +1,6 @@
 import type { MetricValues } from "@/lib/api/types";
 import { formatCount, formatMoney, formatPercent } from "@/lib/format";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -13,19 +14,21 @@ function Kpi({ label, value, note }: { label: string; value: string; note?: stri
 
 /** Headline figures. Every value is a backend string, formatted for display only. */
 export function KpiGrid({ summary }: { summary: MetricValues }) {
+  const { t, locale } = useAppText();
+  const s = t.sales;
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Kpi label="Revenue" value={formatMoney(summary.revenue)} />
-      <Kpi label="Gross profit" value={formatMoney(summary.gross_profit)} />
+      <Kpi label={s.revenue} value={formatMoney(summary.revenue, locale)} />
+      <Kpi label={s.grossProfit} value={formatMoney(summary.gross_profit, locale)} />
       <Kpi
-        label="Gross margin"
-        value={formatPercent(summary.gross_margin)}
-        note={summary.gross_margin === null ? "Not defined: revenue is zero" : undefined}
+        label={s.grossMargin}
+        value={formatPercent(summary.gross_margin, locale)}
+        note={summary.gross_margin === null ? s.marginUndefined : undefined}
       />
-      <Kpi label="Cost" value={formatMoney(summary.cost)} />
-      <Kpi label="Orders" value={formatCount(summary.orders)} />
-      <Kpi label="Order lines" value={formatCount(summary.lines)} />
-      <Kpi label="Units sold" value={formatCount(summary.units)} />
+      <Kpi label={s.cost} value={formatMoney(summary.cost, locale)} />
+      <Kpi label={s.orders} value={formatCount(summary.orders, locale)} />
+      <Kpi label={s.lines} value={formatCount(summary.lines, locale)} />
+      <Kpi label={s.units} value={formatCount(summary.units, locale)} />
     </dl>
   );
 }

@@ -4,11 +4,16 @@ import { useState } from "react";
 
 import type { GroupMetrics } from "@/lib/api/types";
 import { formatCount, formatMoney, formatPercent, toPlotNumber } from "@/lib/format";
+import { fill } from "@/lib/i18n/app";
+import type { Locale } from "@/lib/i18n/locale";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 type Metric = "revenue" | "gross_profit" | "gross_margin";
 
-function display(group: GroupMetrics, metric: Metric): string {
-  return metric === "gross_margin" ? formatPercent(group.gross_margin) : formatMoney(group[metric]);
+function display(group: GroupMetrics, metric: Metric, locale: Locale): string {
+  return metric === "gross_margin"
+    ? formatPercent(group.gross_margin, locale)
+    : formatMoney(group[metric], locale);
 }
 
 /**
@@ -26,6 +31,7 @@ export function BarList({
   metric: Metric;
   limit?: number;
 }) {
+  const { t, locale } = useAppText();
   const [active, setActive] = useState<string | null>(null);
   const shown = groups.slice(0, limit);
   const values = shown.map((g) => (g[metric] === null ? null : toPlotNumber(g[metric])));
@@ -70,7 +76,7 @@ export function BarList({
                 )}
               </span>
               <span className="text-right text-small tabular-nums text-fg">
-                {value === null ? <span className="text-fg-mute">No revenue</span> : display(group, metric)}
+                {value === null ? <span className="text-fg-mute">{t.sales.noRevenue}</span> : display(group, metric, locale)}
               </span>
             </li>
           );
@@ -78,14 +84,18 @@ export function BarList({
       </ul>
       <p className="mt-3 min-h-5 text-small text-fg-mute tabular-nums">
         {detail
-          ? `${detail.key}: revenue ${formatMoney(detail.revenue)} · gross profit ${formatMoney(
-              detail.gross_profit,
-            )} · margin ${formatPercent(detail.gross_margin)} · ${formatCount(detail.orders)} orders`
-          : "Hover or focus a bar for details."}
+          ? fill(t.sales.barDetail, {
+              key: detail.key,
+              revenue: formatMoney(detail.revenue, locale),
+              profit: formatMoney(detail.gross_profit, locale),
+              margin: formatPercent(detail.gross_margin, locale),
+              orders: formatCount(detail.orders, locale),
+            })
+          : t.sales.barHint}
       </p>
       {groups.length > shown.length && (
         <p className="text-small text-fg-mute">
-          Showing the top {shown.length} of {groups.length}. The table lists all of them.
+          {fill(t.sales.showingTop, { shown: shown.length, total: groups.length })}
         </p>
       )}
     </div>

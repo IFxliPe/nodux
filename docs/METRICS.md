@@ -102,6 +102,7 @@ Order: severity first (alert, watch, info), then rule (`loss_making`, `month_cha
 - Layout: a block of `label,value` lines (generation time in UTC, source file name, filters, period, row counts, currency and rounding notes); a blank line; a table `section,key,revenue,cost,gross_profit,gross_margin,orders,lines,units` with one `summary` row and the `month`, `category` and `region` rows in the dashboard order; then, when present, an insights table (`rule,severity,dimension,subject,values,baseline,threshold,limitations`, evidence as `key=value; ...`) and a `notice` list. An empty `gross_margin` means not available (zero revenue).
 - Formula injection (OWASP "CSV Injection"): every text cell that can come from the upload (source file name, filter categories, category and region keys, insight subjects and evidence) is prefixed with `'` when its first non-space character is `=`, `+`, `-`, `@`, tab, CR, LF or a full-width `＝ ＋ － ＠`. Figures computed by the backend are not escaped, so a negative profit (`-5.00`) stays a number. The source file name keeps any "synthetic" label, so a report from the sample file says it is synthetic data.
 - Errors: the same as `analyze` (`{"error": {...}}` JSON with 4xx).
+- Language: the sales report is always in English (labels, notes, machine-readable codes), whatever the app language. The sales dashboard on screen is translated (en/es/fr); its export is not, by design for M12.
 
 ## Generic explorer
 

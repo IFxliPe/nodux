@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GroupMetrics } from "@/lib/api/types";
 import { formatMoney, formatMonth, formatPercent, toPlotNumber } from "@/lib/format";
+import { fill } from "@/lib/i18n/app";
+import type { Locale } from "@/lib/i18n/locale";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 const HEIGHT = 240;
 const PAD = { top: 16, right: 40, bottom: 28, left: 64 };
@@ -32,8 +35,9 @@ function niceStep(max: number): number {
   return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
 }
 
-function compact(value: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+function compact(value: number, locale: Locale): string {
+  const tag = locale === "en" ? "en-US" : locale;
+  return new Intl.NumberFormat(tag, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 /**
@@ -41,6 +45,9 @@ function compact(value: number): string {
  * the line breaks there, and a note says how many months have no data.
  */
 export function TrendChart({ months }: { months: GroupMetrics[] }) {
+  const { t, locale } = useAppText();
+  const s = t.sales;
+  const month = (key: string) => formatMonth(key, locale);
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState<number | null>(null);
@@ -56,8 +63,9 @@ export function TrendChart({ months }: { months: GroupMetrics[] }) {
   if (months.length < 2) {
     return (
       <p className="text-small text-fg-mute">
-        A trend needs at least two months of data. This selection covers{" "}
-        {months.length === 1 ? `only ${formatMonth(months[0].key)}` : "no month"}.
+        {fill(s.trendNeedsTwo, {
+          what: months.length === 1 ? fill(s.trendOnlyMonth, { month: month(months[0].key) }) : s.trendNoMonth,
+        })}
       </p>
     );
   }
@@ -102,7 +110,7 @@ export function TrendChart({ months }: { months: GroupMetrics[] }) {
             width={width}
             height={HEIGHT}
             role="img"
-            aria-label={`Monthly revenue from ${formatMonth(keys[0])} to ${formatMonth(keys[keys.length - 1])}. The table below lists every value.`}
+            aria-label={fill(s.trendAria, { from: month(keys[0]), to: month(keys[keys.length - 1]) })}
             onPointerMove={(event) => pick(event.clientX, event.currentTarget.getBoundingClientRect())}
             onPointerLeave={() => setActive(null)}
             className="block touch-pan-y"
@@ -111,14 +119,14 @@ export function TrendChart({ months }: { months: GroupMetrics[] }) {
               <g key={tick}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} className="stroke-line" strokeWidth={1} />
                 <text x={PAD.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-fg-mute text-[11px] tabular-nums">
-                  {compact(tick)}
+                  {compact(tick, locale)}
                 </text>
               </g>
             ))}
             {keys.map((key, i) =>
               i % labelEvery === 0 ? (
                 <text key={key} x={x(i)} y={HEIGHT - 8} textAnchor="middle" className="fill-fg-mute text-[11px]">
-                  {formatMonth(key)}
+                  {month(key)}
                 </text>
               ) : null,
             )}
@@ -150,26 +158,25 @@ export function TrendChart({ months }: { months: GroupMetrics[] }) {
               top: PAD.top,
             }}
           >
-            <p className="font-medium text-fg">{formatMonth(keys[active])}</p>
+            <p className="font-medium text-fg">{month(keys[active])}</p>
             {current ? (
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-fg-soft">
-                <dt>Revenue</dt>
-                <dd className="text-right text-fg">{formatMoney(current.revenue)}</dd>
-                <dt>Gross profit</dt>
-                <dd className="text-right">{formatMoney(current.gross_profit)}</dd>
-                <dt>Margin</dt>
-                <dd className="text-right">{formatPercent(current.gross_margin)}</dd>
+                <dt>{s.revenue}</dt>
+                <dd className="text-right text-fg">{formatMoney(current.revenue, locale)}</dd>
+                <dt>{s.grossProfit}</dt>
+                <dd className="text-right">{formatMoney(current.gross_profit, locale)}</dd>
+                <dt>{s.margin}</dt>
+                <dd className="text-right">{formatPercent(current.gross_margin, locale)}</dd>
               </dl>
             ) : (
-              <p className="mt-1 text-fg-mute">No rows in this month.</p>
+              <p className="mt-1 text-fg-mute">{s.noRowsMonth}</p>
             )}
           </div>
         )}
       </div>
       {missing > 0 && (
         <p className="mt-2 text-small text-fg-mute">
-          {missing} {missing === 1 ? "month has" : "months have"} no rows. The line breaks there
-          instead of showing zero.
+          {fill(missing === 1 ? s.missingOne : s.missingMany, { n: missing })}
         </p>
       )}
     </div>

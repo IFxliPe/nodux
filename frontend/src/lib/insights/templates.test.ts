@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { Insight } from "@/lib/api/types";
-import { SEVERITY_LABEL, describeInsight } from "./templates";
+import { appMessages } from "@/lib/i18n/app";
+import { describeInsight as describeWith, severityLabel } from "./templates";
+
+const en = appMessages.en;
+const describeInsight = (i: Insight) => describeWith(i, en, "en");
 
 function insight(partial: Partial<Insight> & Pick<Insight, "rule">): Insight {
   return {
@@ -128,6 +132,46 @@ describe("describeInsight", () => {
   });
 
   test("severity labels are words", () => {
-    expect(SEVERITY_LABEL).toEqual({ alert: "Alert", watch: "Watch", info: "Note" });
+    expect([severityLabel(en, "alert"), severityLabel(en, "watch"), severityLabel(en, "info")]).toEqual([
+      "Alert",
+      "Watch",
+      "Note",
+    ]);
+    expect(severityLabel(appMessages.es, "alert")).toBe("Alerta");
+    expect(severityLabel(appMessages.fr, "info")).toBe("Note");
+  });
+});
+
+describe("describeInsight in Spanish and French", () => {
+  test("es month_change: localized percent, months and money", () => {
+    const text = describeWith(monthDrop, appMessages.es, "es");
+    expect(text.title).toBe("Los ingresos bajaron un 30,00 % en nov 2025 frente a oct 2025.");
+    expect(text.evidence).toBe("nov 2025: 700,00 · oct 2025: 1.000,00");
+    expect(text.notes[0]).toBe("nov 2025 puede estar incompleto: los datos terminan el 14 nov 2025.");
+  });
+
+  test("fr month_change: localized percent, months and money", () => {
+    const rise = { ...monthDrop, limitations: [], values: { ...monthDrop.values, change: "0.1250" } };
+    const text = describeWith(rise, appMessages.fr, "fr");
+    expect(text.title).toBe("Le chiffre d’affaires a augmenté de 12,50 % en nov. 2025 par rapport à oct. 2025.");
+    expect(text.evidence).toBe("nov. 2025 : 700,00 · oct. 2025 : 1 000,00");
+  });
+
+  test("es and fr have a sentence for every rule", () => {
+    const rules: Insight["rule"][] = [
+      "month_change",
+      "concentration",
+      "lowest_margin",
+      "loss_making",
+      "excluded_rows",
+      "short_history",
+    ];
+    for (const locale of ["es", "fr"] as const) {
+      for (const rule of rules) {
+        const text = describeWith(insight({ rule, subject: "A" }), appMessages[locale], locale);
+        expect(text.title).not.toMatch(/\{\w+\}/);
+        expect(text.why).not.toMatch(/\{\w+\}/);
+      }
+    }
   });
 });

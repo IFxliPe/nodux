@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError, exportSummary } from "@/lib/api/client";
 import type { AnalysisFilters, ColumnMapping } from "@/lib/api/types";
+import { errorText } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 /**
  * Downloads the figures on screen as a CSV report built by the backend.
@@ -21,6 +23,7 @@ export function ExportButton({
   filters: AnalysisFilters;
   disabled: boolean;
 }) {
+  const { t } = useAppText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -44,7 +47,7 @@ export function ExportButton({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
       if (current.signal.aborted) return;
-      setError(cause instanceof ApiError ? cause.message : "The report could not be created.");
+      setError(cause instanceof ApiError ? errorText(t, cause.code, cause.message) : t.sales.exportFailed);
     } finally {
       if (!current.signal.aborted) setBusy(false);
     }
@@ -58,7 +61,7 @@ export function ExportButton({
         disabled={disabled || busy}
         onClick={download}
       >
-        {busy ? "Preparing report…" : "Download summary (CSV)"}
+        {busy ? t.sales.preparing : t.sales.download}
       </button>
       <p aria-live="polite" className="text-small text-fg-mute">
         {error ? (
@@ -66,7 +69,7 @@ export function ExportButton({
             {error}
           </span>
         ) : (
-          "The figures and insights on screen, with the filters applied."
+          t.sales.exportNote
         )}
       </p>
     </div>
