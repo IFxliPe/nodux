@@ -1,0 +1,199 @@
+"""Automatic analysis of a typed table: overview, trend, relationships, groups.
+
+Everything is computed with pandas/numpy on the typed frame. Relationships
+are associations (Spearman between measures, Cramér's V between
+dimensions), never causation. Thresholds: docs/METRICS.md, "Generic explorer".
+"""
+
+import math
+
+import pandas as pd
+
+from app.schemas.explore import (
+    GroupComparison,
+    GroupStat,
+    Overview,
+    Pair,
+    Period,
+    Relationships,
+    TimeSeries,
+)
+from app.services.profiling import clean_float, duplicate_rows, value_label
+from app.services.typing_rules import ROLE_OF, TypedTable
+
+MIN_PAIR_ROWS = 10
+MAX_MATRIX_COLUMNS = 15
+MATRIX_MAX_CATEGORIES = 50
+TOP_PAIRS = 5
+DAY_GRAIN_MAX_DAYS = 90
+MONTH_GRAIN_MAX_DAYS = 3 * 365
+GROUP_DIMENSIONS = 2
+GROUP_MEASURES = 2
+GROUP_MAX_CATEGORIES = 20
+MAX_GROUPS = 20
+SMALL_GROUP = 5
+
+_GRAIN_CODE = {"day": "D", "month": "M", "year": "Y"}
+
+
+def _columns_with_role(typed: TypedTable, role: str) -> list[str]:
+    return [name for name in typed.frame.columns if ROLE_OF[typed.typing[name].kind] == role]
+
+
+def _by_fewest_missing(typed: TypedTable, columns: list[str]) -> list[str]:
+    missing = typed.frame[columns].isna().sum() if columns else pd.Series(dtype=int)
+    return sorted(columns, key=lambda name: (int(missing[name]), columns.index(name)))
+
+
+def _dimensions(typed: TypedTable, max_categories: int) -> list[str]:
+    result = []
+    for name in _columns_with_role(typed, "dimension"):
+        distinct = typed.frame[name].nunique(dropna=True)
+        if 2 <= distinct <= max_categories:
+            result.append(name)
+    return _by_fewest_missing(typed, result)
+
+
+def _measures(typed: TypedTable) -> list[str]:
+    return _by_fewest_missing(typed, _columns_with_role(typed, "measure"))
+
+
+# ---------------------------------------------------------------- overview
+
+
+def overview(typed: TypedTable) -> Overview:
+    frame = typed.frame
+    cells = frame.size
+    kinds: dict[str, int] = {}
+    for typing in typed.typing.values():
+        kinds[typing.kind] = kinds.get(typing.kind, 0) + 1
+    return Overview(
+        rows=len(frame),
+        columns=len(frame.columns),
+        completeness_pct=clean_float(int(frame.notna().sum().sum()) / cells * 100) if cells else 0.0,
+        duplicate_rows=duplicate_rows(typed),
+        kinds=dict(sorted(kinds.items())),
+    )
+
+
+# ---------------------------------------------------------------- time
+
+
+def time_series(typed: TypedTable) -> TimeSeries | None:
+    time_columns = _columns_with_role(typed, "time")
+    if not time_columns:
+        return None
+    column = time_columns[0]
+    moments = typed.frame[column]
+    present = moments.dropna()
+    if present.empty:
+        return None
+    span = (present.max() - present.min()).days
+    grain = "day" if span <= DAY_GRAIN_MAX_DAYS else ("month" if span <= MONTH_GRAIN_MAX_DAYS else "year")
+    code = _GRAIN_CODE[grain]
+
+    rows = typed.frame.loc[present.index]
+    periods = present.dt.to_period(code)
+    full = pd.period_range(periods.min(), periods.max(), freq=code)
+    counts = periods.value_counts().reindex(full, fill_value=0)
+    measures = _columns_with_role(typed, "measure")
+    sums = {
+        name: rows[name].groupby(periods).sum(min_count=1).reindex(full) for name in measures
+    }
+    return TimeSeries(
+        column=column,
+        grain=grain,
+        periods=[
+            Period(
+                period=str(period),
+                count=int(counts[period]),
+                sums={name: clean_float(sums[name][period]) for name in measures},
+            )
+            for period in full
+        ],
+    )
+
+
+# ---------------------------------------------------------------- relationships
+
+
+def _cramers_v(a: pd.Series, b: pd.Series) -> tuple[float | None, int]:
+    both = pd.DataFrame({"a": a, "b": b}).dropna()
+    n = len(both)
+    if n < MIN_PAIR_ROWS:
+        return None, n
+    table = pd.crosstab(both["a"], both["b"]).to_numpy(dtype="float64")
+    rows, cols = table.shape
+    if min(rows, cols) < 2:
+        return None, n
+    expected = table.sum(axis=1, keepdims=True) * table.sum(axis=0, keepdims=True) / n
+    chi2 = float(((table - expected) ** 2 / expected).sum())
+    return clean_float(math.sqrt(chi2 / (n * (min(rows, cols) - 1)))), n
+
+
+def relationships(typed: TypedTable) -> Relationships:
+    frame = typed.frame
+    measures = _measures(typed)[:MAX_MATRIX_COLUMNS]
+    dimensions = _dimensions(typed, MATRIX_MAX_CATEGORIES)[:MAX_MATRIX_COLUMNS]
+    candidates: list[Pair] = []
+
+    spearman: list[list[float | None]] = []
+    if measures:
+        numeric = frame[measures].astype("float64")
+        matrix = numeric.corr(method="spearman", min_periods=MIN_PAIR_ROWS)
+        spearman = [[clean_float(matrix.iloc[i, j]) for j in range(len(measures))] for i in range(len(measures))]
+        present = numeric.notna()
+        for i in range(len(measures)):
+            for j in range(i + 1, len(measures)):
+                value = spearman[i][j]
+                if value is not None:
+                    n = int((present.iloc[:, i] & present.iloc[:, j]).sum())
+                    candidates.append(Pair(a=measures[i], b=measures[j], method="spearman", value=value, n=n))
+
+    size = len(dimensions)
+    cramers: list[list[float | None]] = [[None] * size for _ in range(size)]
+    for i in range(size):
+        cramers[i][i] = 1.0 if frame[dimensions[i]].notna().sum() >= MIN_PAIR_ROWS else None
+        for j in range(i + 1, size):
+            value, n = _cramers_v(frame[dimensions[i]], frame[dimensions[j]])
+            cramers[i][j] = cramers[j][i] = value
+            if value is not None:
+                candidates.append(Pair(a=dimensions[i], b=dimensions[j], method="cramers_v", value=value, n=n))
+
+    candidates.sort(key=lambda pair: -abs(pair.value))
+    return Relationships(
+        measures=measures,
+        spearman=spearman,
+        dimensions=dimensions,
+        cramers_v=cramers,
+        top_pairs=candidates[:TOP_PAIRS],
+    )
+
+
+# ---------------------------------------------------------------- groups
+
+
+def group_comparisons(typed: TypedTable) -> list[GroupComparison]:
+    frame = typed.frame
+    dimensions = _dimensions(typed, GROUP_MAX_CATEGORIES)[:GROUP_DIMENSIONS]
+    measures = _measures(typed)[:GROUP_MEASURES]
+    result: list[GroupComparison] = []
+    for dimension in dimensions:
+        kind = typed.typing[dimension].kind
+        for measure in measures:
+            pairs = pd.DataFrame({"g": frame[dimension], "v": frame[measure]}).dropna()
+            pairs["v"] = pairs["v"].astype("float64")
+            stats = pairs.groupby("g")["v"].agg(["count", "mean", "median"])
+            groups = [
+                GroupStat(
+                    value=value_label(value, kind),
+                    n=int(row["count"]),
+                    mean=clean_float(row["mean"]),
+                    median=clean_float(row["median"]),
+                    small=int(row["count"]) < SMALL_GROUP,
+                )
+                for value, row in stats.iterrows()
+            ]
+            groups.sort(key=lambda group: (-group.n, group.value))
+            result.append(GroupComparison(dimension=dimension, measure=measure, groups=groups[:MAX_GROUPS]))
+    return result

@@ -79,3 +79,53 @@ class ProfileResponse(BaseModel):
     warnings: list[DatasetWarning]
     notices: list[str]
     sales_template: SalesTemplate | None
+
+
+class Overview(BaseModel):
+    rows: int
+    columns: int
+    completeness_pct: float
+    duplicate_rows: int
+    kinds: dict[str, int]
+
+
+class Period(BaseModel):
+    period: str
+    count: int
+    sums: dict[str, float | None]
+
+
+class TimeSeries(BaseModel):
+    column: str
+    grain: Literal["day", "month", "year"]
+    periods: list[Period]
+
+
+class Pair(BaseModel):
+    a: str
+    b: str
+    method: Literal["spearman", "cramers_v"]
+    value: float
+    n: int
+
+
+class Relationships(BaseModel):
+    measures: list[str]
+    spearman: list[list[float | None]]
+    dimensions: list[str]
+    cramers_v: list[list[float | None]]
+    top_pairs: list[Pair]
+
+
+class GroupStat(BaseModel):
+    value: str
+    n: int
+    mean: float | None
+    median: float | None
+    small: bool
+
+
+class GroupComparison(BaseModel):
+    dimension: str
+    measure: str
+    groups: list[GroupStat]

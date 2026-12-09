@@ -48,7 +48,7 @@ def clean_float(value: object) -> float | None:
     return round(number, 4)
 
 
-def _label(value: object, kind: ColumnKind) -> str:
+def value_label(value: object, kind: ColumnKind) -> str:
     """Text shown for one value of a typed column (top values)."""
     if kind == "boolean":
         return "true" if value else "false"
@@ -63,7 +63,7 @@ def _label(value: object, kind: ColumnKind) -> str:
 
 
 def _top_values(present: pd.Series, kind: ColumnKind) -> list[ValueCount]:
-    counts = present.map(lambda v: _label(v, kind)).value_counts()
+    counts = present.map(lambda v: value_label(v, kind)).value_counts()
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return [ValueCount(value=value, count=int(count)) for value, count in ordered[:TOP_VALUES]]
 
@@ -102,7 +102,7 @@ def _temporal(values: pd.Series, kind: ColumnKind) -> TemporalSummary | None:
     if values.empty:
         return None
     low, high = values.min(), values.max()
-    return TemporalSummary(min=_label(low, kind), max=_label(high, kind), span_days=int((high - low).days))
+    return TemporalSummary(min=value_label(low, kind), max=value_label(high, kind), span_days=int((high - low).days))
 
 
 def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
