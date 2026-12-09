@@ -29,7 +29,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |
 | Generic engine for any CSV or XLSX (`POST /api/v1/datasets/profile`: column types, roles, quality warnings, sales detection; `POST /api/v1/datasets/explore`: overview, trend, Spearman / Cramér's V relationships, group comparisons, filters, rule-based insights; rules in `docs/METRICS.md`) | Implemented (backend) |
 | Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Overview / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
-| Ask (questions in plain words, rule-based) | Planned |
+| Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented (backend) |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
