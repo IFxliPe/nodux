@@ -1,0 +1,96 @@
+import { HEATMAP_MAX, heatStyle } from "@/lib/explore/geometry";
+import { formatNumber } from "@/lib/format";
+
+import { TableView } from "./TableView";
+
+type Props = {
+  labels: string[];
+  matrix: (number | null)[][];
+  /** Spearman (-1..1) is diverging; Cramér's V (0..1) is sequential. */
+  diverging: boolean;
+  caption: string;
+};
+
+function cellText(value: number | null): string {
+  return value === null || !Number.isFinite(value) ? "n/a" : formatNumber(value, 2);
+}
+
+/**
+ * Association matrix as an HTML grid. The value is always written in the
+ * cell; the coloured square only repeats it, so colour is never the only cue.
+ */
+export function Heatmap({ labels, matrix, diverging, caption }: Props) {
+  const shown = labels.slice(0, HEATMAP_MAX);
+  const pairs: { key: string; a: string; b: string; value: number | null }[] = [];
+  shown.forEach((a, i) =>
+    shown.forEach((b, j) => {
+      if (j > i) pairs.push({ key: `${i}-${j}`, a, b, value: matrix[i]?.[j] ?? null });
+    }),
+  );
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="border-collapse text-small tabular-nums">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              <td />
+              {shown.map((label) => (
+                <th
+                  key={label}
+                  scope="col"
+                  title={label}
+                  className="max-w-[5rem] truncate px-1 pb-2 text-left font-normal text-fg-mute"
+                >
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((rowLabel, i) => (
+              <tr key={rowLabel}>
+                <th
+                  scope="row"
+                  title={rowLabel}
+                  className="max-w-[8rem] truncate pr-2 text-left font-normal text-fg-soft"
+                >
+                  {rowLabel}
+                </th>
+                {shown.map((colLabel, j) => {
+                  const value = matrix[i]?.[j] ?? null;
+                  const style = heatStyle(value, diverging);
+                  return (
+                    <td key={colLabel} className="h-11 min-w-[3.25rem] border border-line/60 px-1 text-center">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block size-2.5 rounded-sm ${
+                            style.tone === "warn" ? "bg-warn" : style.tone === "accent" ? "bg-accent" : ""
+                          }`}
+                          style={{ opacity: style.opacity }}
+                        />
+                        <span className={value === null ? "text-fg-mute" : "text-fg"}>{cellText(value)}</span>
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {labels.length > HEATMAP_MAX && (
+        <p className="mt-2 text-small text-fg-mute">
+          Showing the first {HEATMAP_MAX} of {labels.length}.
+        </p>
+      )}
+      <TableView
+        caption={`${caption}, one row per pair`}
+        headers={["Pair", "Value"]}
+        rows={pairs.map((p) => ({ key: p.key, cells: [`${p.a} – ${p.b}`, cellText(p.value)] }))}
+      />
+    </div>
+  );
+}
