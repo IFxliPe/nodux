@@ -16,3 +16,13 @@ export function errorText(t: AppMessages, code: string | undefined, fallback: st
   if (code && Object.hasOwn(t.errors, code)) return t.errors[code as keyof AppMessages["errors"]];
   return fallback.trim() ? fallback : t.errors.network;
 }
+
+/**
+ * Puts values into a dictionary template: "{name} was not accepted".
+ * Unknown slots stay visible; slots inside the values are not expanded.
+ */
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (slot, key: string) =>
+    Object.hasOwn(values, key) ? String(values[key]) : slot,
+  );
+}

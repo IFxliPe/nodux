@@ -4,7 +4,8 @@ import { useId, useState } from "react";
 
 import type { ColumnProfile } from "@/lib/api/exploreTypes";
 import { isActive } from "@/lib/explore/filters";
-import { KIND_LABEL, columnWarningLabel } from "@/lib/explore/text";
+import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 import { formatCount, formatNumber, formatPct } from "@/lib/format";
 
 import { CategoryBars } from "../charts/CategoryBars";
@@ -26,6 +27,7 @@ function Stats({ items }: { items: [string, string][] }) {
 
 function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omit<PageProps, "data">) {
   const titleId = useId();
+  const { t } = useAppText();
   return (
     <section aria-labelledby={titleId} className="min-w-0 border border-line px-4 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -33,7 +35,7 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
           {column.name}
         </h3>
         <span className="text-small text-fg-mute">
-          {KIND_LABEL[column.kind]}
+          {kindLabel(t, column.kind)}
           {column.overridden ? " (changed)" : ""}
         </span>
       </div>
@@ -41,7 +43,7 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
         {formatPct(column.missing_pct)} missing · {formatCount(column.distinct)} distinct
       </p>
       {column.warnings.length > 0 && (
-        <p className="mt-1 text-small text-warn">{column.warnings.map(columnWarningLabel).join(" · ")}</p>
+        <p className="mt-1 text-small text-warn">{column.warnings.map((code) => columnWarningLabel(t, code)).join(" · ")}</p>
       )}
       <div className="mt-4 space-y-4">
         {column.numeric && (

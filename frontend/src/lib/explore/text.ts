@@ -4,30 +4,15 @@
  */
 import type { ColumnKind, GenericInsight } from "@/lib/api/exploreTypes";
 import { formatNumber, formatPct } from "@/lib/format";
+import type { AppMessages } from "@/lib/i18n/app";
 
-export const KIND_LABEL: Record<ColumnKind, string> = {
-  number: "Number",
-  integer: "Integer",
-  date: "Date",
-  datetime: "Date and time",
-  boolean: "Yes / no",
-  category: "Category",
-  text: "Text",
-  id: "Identifier",
-  empty: "Empty",
-  constant: "Constant",
-};
+export function kindLabel(t: AppMessages, kind: ColumnKind): string {
+  return Object.hasOwn(t.kinds, kind) ? t.kinds[kind] : kind;
+}
 
-const WARNING_LABEL: Record<string, string> = {
-  high_missing: "Many missing values",
-  constant: "Same value everywhere",
-  empty: "No values",
-  mixed_types: "Mixed value types",
-  ambiguous_dates: "Ambiguous dates",
-};
-
-export function columnWarningLabel(code: string): string {
-  return WARNING_LABEL[code] ?? code;
+/** Short label for a column warning code; an unknown code is shown as is. */
+export function columnWarningLabel(t: AppMessages, code: string): string {
+  return Object.hasOwn(t.warnings, code) ? t.warnings[code as keyof AppMessages["warnings"]] : code;
 }
 
 const METHOD_LABEL: Record<string, string> = {

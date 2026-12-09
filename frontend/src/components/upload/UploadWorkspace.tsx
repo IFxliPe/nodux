@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import { SAMPLES, loadSample } from "@/lib/explore/samples";
+import { errorText, fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { Explorer } from "@/components/explorer/Explorer";
 
@@ -18,6 +20,9 @@ type Status =
   | { kind: "loading"; name: string }
   | { kind: "error"; name: string; message: string };
 
+/** What the current profile was built from: restored when a re-profile fails. */
+type ProfileInput = { sheet: string | null; overrides: KindOverrides };
+
 /**
  * Upload any table (CSV or XLSX). The backend profiles every column; the
  * user can change column types, then open the explorer or, for sales files,
@@ -25,10 +30,12 @@ type Status =
  * request: nothing is stored on the server.
  */
 export function UploadWorkspace() {
+  const { t } = useAppText();
   const [file, setFile] = useState<File | null>(null);
   const [sheet, setSheet] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<KindOverrides>({});
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
+  const lastGoodRef = useRef<ProfileInput>({ sheet: null, overrides: {} });
   // Bumped on every new profile so the column table drops its draft.
   const [profileKey, setProfileKey] = useState(0);
   const [view, setView] = useState<View>("profile");
@@ -62,11 +69,20 @@ export function UploadWorkspace() {
       );
       setProfile(result);
       setSheet(result.sheet);
+      lastGoodRef.current = { sheet: result.sheet, overrides: nextOverrides };
       setProfileKey((k) => k + 1);
       setStatus({ kind: "idle" });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
-      const message = error instanceof ApiError ? error.message : "The file could not be read.";
+      const message =
+        error instanceof ApiError ? errorText(t, error.code, error.message) : t.upload.readFailed;
+      if (keepProfile) {
+        // The profile on screen still matches the last good request: go back
+        // to it, and remount the column table so its selects show it too.
+        setSheet(lastGoodRef.current.sheet);
+        setOverrides(lastGoodRef.current.overrides);
+        setProfileKey((k) => k + 1);
+      }
       setStatus({ kind: "error", name: next.name, message });
     }
   }
@@ -83,7 +99,7 @@ export function UploadWorkspace() {
       const sample = await loadSample(url);
       await runProfile(sample, null, {}, false);
     } catch {
-      setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: "The sample could not be loaded." });
+      setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: t.upload.sampleFailed });
     }
   }
 
@@ -92,7 +108,7 @@ export function UploadWorkspace() {
   if (file && profile && view === "sales") {
     return (
       <div>
-        <BackButton onBack={() => setView("profile")} />
+        <BackButton label={t.upload.back} onBack={() => setView("profile")} />
         <div className="mt-6">
           <SalesWorkspace file={file} />
         </div>
@@ -129,9 +145,9 @@ export function UploadWorkspace() {
           dragging ? "border-accent bg-surface" : "border-line"
         }`}
       >
-        <p className="text-fg-soft">Drop a file here, or</p>
+        <p className="text-fg-soft">{t.upload.dropHere}</p>
         <label htmlFor={inputId} className="btn-primary cursor-pointer">
-          Choose a file
+          {t.upload.choose}
         </label>
         <input
           id={inputId}
@@ -146,11 +162,10 @@ export function UploadWorkspace() {
           }}
         />
         <p className="text-small text-fg-mute">
-          CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is read and
-          not stored.
+          {t.upload.limits}
         </p>
         <div id="sample" className="flex flex-col items-center gap-2">
-          <p className="text-small text-fg-soft">Or try a sample (synthetic data):</p>
+          <p className="text-small text-fg-soft">{t.upload.samplesIntro}</p>
           <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2">
             {SAMPLES.map((sample) => (
               <li key={sample.id} className="flex flex-wrap items-center justify-center gap-x-3">
@@ -160,11 +175,11 @@ export function UploadWorkspace() {
                   disabled={busy}
                   onClick={() => void trySample(sample.url)}
                 >
-                  Try {sample.label}
+                  {fill(t.upload.trySample, { label: t.upload.samples[sample.id] })}
                 </button>
                 <a href={sample.url} download className="link-quiet text-small">
-                  Download
-                  <span className="sr-only"> {sample.label} sample</span>
+                  {t.upload.download}
+                  <span className="sr-only"> {fill(t.upload.downloadSr, { label: t.upload.samples[sample.id] })}</span>
                 </a>
               </li>
             ))}
@@ -173,10 +188,10 @@ export function UploadWorkspace() {
       </div>
 
       <div aria-live="polite" className="mt-6 min-h-6">
-        {status.kind === "loading" && <p className="text-fg-soft">Reading {status.name}…</p>}
+        {status.kind === "loading" && <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>}
         {status.kind === "error" && (
           <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">{status.name} was not accepted</p>
+            <p className="font-medium text-warn">{fill(t.upload.notAccepted, { name: status.name })}</p>
             <p className="mt-1 text-fg-soft">{status.message}</p>
           </div>
         )}
@@ -197,10 +212,10 @@ export function UploadWorkspace() {
   );
 }
 
-function BackButton({ onBack }: { onBack(): void }) {
+function BackButton({ label, onBack }: { label: string; onBack(): void }) {
   return (
     <button type="button" className="link-quiet" onClick={onBack}>
-      ← Back to columns
+      {label}
     </button>
   );
 }

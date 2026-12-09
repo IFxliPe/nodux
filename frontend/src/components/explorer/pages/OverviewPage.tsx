@@ -1,4 +1,5 @@
-import { KIND_LABEL, describeExploreInsight, describeLimitation } from "@/lib/explore/text";
+import { describeExploreInsight, describeLimitation, kindLabel } from "@/lib/explore/text";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 import type { ColumnKind } from "@/lib/api/exploreTypes";
 import { formatCount, formatPct } from "@/lib/format";
 
@@ -6,6 +7,7 @@ import type { PageProps } from "./types";
 
 /** KPIs, kinds of columns, insights and limitations. */
 export function OverviewPage({ data, onClear }: PageProps & { onClear(): void }) {
+  const { t } = useAppText();
   const { overview, insights, limitations } = data;
   const kinds = Object.entries(overview.kinds).filter(([, n]) => n > 0);
   const empty = limitations.some((l) => l.code === "no_rows_after_filters");
@@ -71,7 +73,7 @@ export function OverviewPage({ data, onClear }: PageProps & { onClear(): void })
           <ul className="mt-3 flex flex-wrap gap-2 text-small">
             {kinds.map(([kind, n]) => (
               <li key={kind} className="border border-line px-3 py-1">
-                {KIND_LABEL[kind as ColumnKind] ?? kind}: <span className="tabular-nums">{formatCount(n)}</span>
+                {kindLabel(t, kind as ColumnKind)}: <span className="tabular-nums">{formatCount(n)}</span>
               </li>
             ))}
           </ul>

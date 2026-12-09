@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { GenericInsight } from "@/lib/api/exploreTypes";
 
-import { KIND_LABEL, columnWarningLabel, describeExploreInsight, describeLimitation } from "./text";
+import { appMessages } from "@/lib/i18n/app";
+
+import { columnWarningLabel, describeExploreInsight, describeLimitation, kindLabel } from "./text";
 
 describe("describeExploreInsight", () => {
   it("names both columns and the coefficient of an association", () => {
@@ -61,8 +63,15 @@ describe("describeLimitation", () => {
 
 describe("labels", () => {
   it("gives readable labels for warnings and kinds", () => {
-    expect(columnWarningLabel("mixed_types")).not.toBe("mixed_types");
-    expect(columnWarningLabel("brand_new")).toBe("brand_new");
-    expect(KIND_LABEL.number).toBe("Number");
+    expect(columnWarningLabel(appMessages.en, "mixed_types")).not.toBe("mixed_types");
+    expect(columnWarningLabel(appMessages.en, "brand_new")).toBe("brand_new");
+    expect(kindLabel(appMessages.en, "number")).toBe("Number");
+  });
+  it("translates kinds and warnings", () => {
+    expect(kindLabel(appMessages.es, "date")).toBe("Fecha");
+    const fr = columnWarningLabel(appMessages.fr, "high_missing");
+    expect(fr).not.toBe("");
+    expect(fr).not.toBe(columnWarningLabel(appMessages.en, "high_missing"));
+    expect(columnWarningLabel(appMessages.fr, "brand_new")).toBe("brand_new");
   });
 });

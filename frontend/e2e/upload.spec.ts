@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
 const SAMPLE = path.resolve(__dirname, "../public/samples/nexus-retail-sample-synthetic.csv");
+const SURVEY = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.csv");
 
 /** Revenue of the sample computed here, independently of the backend, in integer cents. */
 function expectedRevenue(): string {
@@ -75,5 +76,56 @@ test.describe("upload and dashboard", () => {
     await page.getByRole("button", { name: "Build the dashboard" }).click();
     await expect(page.getByRole("button", { name: "Download summary (CSV)" })).toBeEnabled();
     await expectNoSeriousA11yViolations(page);
+  });
+});
+
+test.describe("upload in other languages", () => {
+  test("Spanish: upload page, profile and validation speak Spanish", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.goto("/upload");
+    await expect(page.getByRole("heading", { level: 1, name: "Subir datos" })).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await expect(page.getByRole("heading", { name: "Columnas encontradas" })).toBeVisible();
+    await expect(page.getByText(/ · \d+ filas · \d+ columnas/)).toBeVisible();
+    await page.getByRole("button", { name: "Abrir panel de ventas" }).click();
+    await expect(page.getByRole("heading", { name: "Resumen" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Crear el panel" })).toBeVisible();
+  });
+
+  test("French: an unsupported file shows the French error", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-locale", "fr"));
+    await page.goto("/upload");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("hello"),
+    });
+    await expect(page.getByRole("alert").filter({ hasText: "notes.txt" })).toContainText("notes.txt n’a pas été accepté");
+  });
+});
+
+test.describe("type overrides", () => {
+  test("a rejected re-profile restores the last good types", async ({ page }) => {
+    let calls = 0;
+    await page.route("**/api/v1/datasets/profile", async (route) => {
+      calls += 1;
+      if (calls === 1) return route.continue();
+      return route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "invalid_overrides", message: "Rejected.", details: null } }),
+      });
+    });
+    await page.goto("/upload");
+    await page.locator('input[type="file"]').setInputFiles(SURVEY);
+    const select = page.getByLabel("Type of country");
+    await expect(select).toHaveValue("");
+    await select.selectOption("text");
+    await page.getByRole("button", { name: "Apply types" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "was not accepted" })).toContainText(
+      "One of the type changes is not valid",
+    );
+    await expect(select).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Explore", exact: true })).toBeEnabled();
   });
 });

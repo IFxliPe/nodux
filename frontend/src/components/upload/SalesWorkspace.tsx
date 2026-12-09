@@ -4,6 +4,9 @@ import { useEffect, useId, useState } from "react";
 
 import { ApiError, validateDataset } from "@/lib/api/client";
 import type { ColumnMapping, DatasetValidationResponse } from "@/lib/api/types";
+import { errorText, fill } from "@/lib/i18n/app";
+import { fieldText } from "@/lib/i18n/app/backendText";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { Dashboard } from "@/components/dashboard/Dashboard";
 
@@ -15,7 +18,8 @@ type Request = { mapping?: ColumnMapping };
 type State = {
   request: Request | null;
   report: DatasetValidationResponse | null;
-  error: string | null;
+  /** ApiError, or null for an unexpected failure; translated at render time. */
+  error: ApiError | null | undefined;
 };
 
 /**
@@ -24,10 +28,11 @@ type State = {
  * UploadWorkspace when the upload became generic (M11b).
  */
 export function SalesWorkspace({ file }: { file: File }) {
+  const { t } = useAppText();
   // No mapping on the first check: the backend detects the same mapping that
   // made this file a sales template.
   const [request, setRequest] = useState<Request>({});
-  const [state, setState] = useState<State>({ request: null, report: null, error: null });
+  const [state, setState] = useState<State>({ request: null, report: null, error: undefined });
   const [draft, setDraft] = useState<ColumnMapping>({});
   const [showDashboard, setShowDashboard] = useState(false);
   const inputId = useId();
@@ -37,13 +42,11 @@ export function SalesWorkspace({ file }: { file: File }) {
     validateDataset(file, request.mapping, controller.signal)
       .then((report) => {
         setDraft(report.mapping);
-        setState({ request, report, error: null });
+        setState({ request, report, error: undefined });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const message =
-          error instanceof ApiError ? error.message : "The file could not be checked.";
-        setState({ request, report: null, error: message });
+        setState({ request, report: null, error: error instanceof ApiError ? error : null });
       });
     return () => controller.abort();
   }, [file, request]);
@@ -66,11 +69,13 @@ export function SalesWorkspace({ file }: { file: File }) {
   return (
     <div>
       <div aria-live="polite" className="min-h-6">
-        {loading && <p className="text-fg-soft">Checking {file.name}…</p>}
-        {!loading && state.error !== null && (
+        {loading && <p className="text-fg-soft">{fill(t.validation.checking, { name: file.name })}</p>}
+        {!loading && state.error !== undefined && (
           <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">{file.name} was not accepted</p>
-            <p className="mt-1 text-fg-soft">{state.error}</p>
+            <p className="font-medium text-warn">{fill(t.upload.notAccepted, { name: file.name })}</p>
+            <p className="mt-1 text-fg-soft">
+              {state.error ? errorText(t, state.error.code, state.error.message) : t.validation.checkFailed}
+            </p>
           </div>
         )}
       </div>
@@ -79,12 +84,12 @@ export function SalesWorkspace({ file }: { file: File }) {
         <>
           <section aria-labelledby="mapping-title" className="mt-10">
             <h2 id="mapping-title" className="text-xl font-semibold">
-              Column mapping
+              {t.validation.mappingTitle}
             </h2>
             <p className="mt-2 text-small text-fg-mute">
               {report.mapping_source === "detected"
-                ? "Detected from the column names. Change any field and check again."
-                : "Your mapping. Change any field and check again."}
+                ? t.validation.mappingDetected
+                : t.validation.mappingYours}
             </p>
             <form
               className="mt-6"
@@ -100,8 +105,8 @@ export function SalesWorkspace({ file }: { file: File }) {
                   return (
                     <div key={field.name}>
                       <label htmlFor={selectId} className="block text-small text-fg-soft">
-                        {field.label}
-                        {field.required ? " (required)" : " (optional)"}
+                        {fieldText(t, field)}{" "}
+                        {field.required ? t.validation.required : t.validation.optional}
                       </label>
                       <select
                         id={selectId}
@@ -114,7 +119,7 @@ export function SalesWorkspace({ file }: { file: File }) {
                           missing ? "border-warn" : "border-line"
                         }`}
                       >
-                        <option value="">Not mapped</option>
+                        <option value="">{t.validation.notMapped}</option>
                         {report.columns.map((column) => (
                           <option
                             key={column}
@@ -130,17 +135,17 @@ export function SalesWorkspace({ file }: { file: File }) {
                 })}
               </div>
               <button type="submit" className="btn-primary mt-6 disabled:cursor-not-allowed disabled:opacity-50" disabled={!mappingChanged}>
-                Check again with this mapping
+                {t.validation.checkAgain}
               </button>
             </form>
           </section>
           <section aria-labelledby="dashboard-title" className="mt-12">
             <h2 id="dashboard-title" className="text-xl font-semibold">
-              Dashboard
+              {t.validation.dashboardTitle}
             </h2>
             {!canAnalyze ? (
               <p className="mt-2 text-small text-fg-mute">
-                The dashboard needs every required field mapped and at least one valid row.
+                {t.validation.needsFields}
               </p>
             ) : showDashboard && !mappingChanged ? (
               <Dashboard file={file} mapping={report.mapping} />
@@ -148,10 +153,10 @@ export function SalesWorkspace({ file }: { file: File }) {
               <>
                 <p className="mt-2 text-small text-fg-mute">
                   {mappingChanged
-                    ? "Check the file again with the new mapping before building the dashboard."
+                    ? t.validation.checkFirst
                     : report.status === "has_errors"
-                      ? "Rows with errors are left out of every figure. The count is shown on the dashboard."
-                      : "Revenue, cost, profit and margin, calculated by the backend from the valid rows."}
+                      ? t.validation.errorsLeftOut
+                      : t.validation.figuresNote}
                 </p>
                 <button
                   type="button"
@@ -159,7 +164,7 @@ export function SalesWorkspace({ file }: { file: File }) {
                   disabled={mappingChanged}
                   onClick={() => setShowDashboard(true)}
                 >
-                  Build the dashboard
+                  {t.validation.build}
                 </button>
               </>
             )}

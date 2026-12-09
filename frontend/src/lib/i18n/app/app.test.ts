@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { LOCALES } from "../locale";
-import { appMessages, errorText } from "./index";
+import { datasetWarningText, issueText } from "./backendText";
+import { appMessages, errorText, fill } from "./index";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -43,5 +44,39 @@ describe("errorText", () => {
   });
   test("an unknown code with an empty message is never blank", () => {
     expect(errorText(t, "unknown_code", "  ")).toBe(t.errors.network);
+  });
+});
+
+describe("fill", () => {
+  test("replaces every named slot and leaves unknown slots visible", () => {
+    expect(fill("{name} was not accepted ({name})", { name: "a.csv" })).toBe("a.csv was not accepted (a.csv)");
+    expect(fill("Try {label}", {})).toBe("Try {label}");
+    expect(fill("{n} rows", { n: 3 })).toBe("3 rows");
+  });
+  test("does not expand slots inside the values", () => {
+    expect(fill("{a}", { a: "{b}", b: "x" })).toBe("{b}");
+  });
+});
+
+describe("backend sentences", () => {
+  const dup = { code: "duplicate_rows", column: null, message: "3 row(s) are exact copies of another row." };
+  const missing = { code: "high_missing", column: "age", message: "More than 50% of the values are missing." };
+  test("English keeps the backend's detailed message", () => {
+    expect(datasetWarningText(appMessages.en, "en", missing)).toBe(missing.message);
+    expect(issueText(appMessages.en, "en", { code: "invalid_date", message: "'x' is not a date." })).toBe(
+      "'x' is not a date.",
+    );
+  });
+  test("other languages translate by code and name the column", () => {
+    expect(datasetWarningText(appMessages.es, "es", dup)).toBe(appMessages.es.warnings.duplicate_rows);
+    expect(datasetWarningText(appMessages.es, "es", missing)).toBe(`age: ${appMessages.es.warnings.high_missing}`);
+    expect(datasetWarningText(appMessages.fr, "fr", missing)).toBe(`age\u202F: ${appMessages.fr.warnings.high_missing}`);
+    expect(issueText(appMessages.fr, "fr", { code: "invalid_date", message: "x" })).toBe(
+      appMessages.fr.validation.issues.invalid_date,
+    );
+  });
+  test("an unknown code falls back to the backend message", () => {
+    expect(datasetWarningText(appMessages.es, "es", { code: "new", column: "a", message: "Backend" })).toBe("Backend");
+    expect(issueText(appMessages.es, "es", { code: "new", message: "Backend" })).toBe("Backend");
   });
 });
