@@ -4,6 +4,8 @@ import { useState, type KeyboardEvent } from "react";
 
 import { lineSegments } from "@/lib/explore/geometry";
 import { formatNumber } from "@/lib/format";
+import { fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { TableView } from "./TableView";
 
@@ -17,17 +19,17 @@ type Props = {
   label: string;
 };
 
-function valueText(value: number | null): string {
-  return value === null ? "no rows" : formatNumber(value);
-}
 
 /**
  * A series over time. Hover, or focus the chart and use the arrow keys, to
  * read each period; the table view lists every value.
  */
 export function LineChart({ periods, series, label }: Props) {
+  const { t, locale } = useAppText();
+  const e = t.explorer;
+  const valueText = (value: number | null) => (value === null ? e.noRows : formatNumber(value, 2, locale));
   const [active, setActive] = useState<number | null>(null);
-  if (periods.length === 0) return <p className="text-small text-fg-mute">No periods to plot.</p>;
+  if (periods.length === 0) return <p className="text-small text-fg-mute">{e.noPeriods}</p>;
   const segments = lineSegments(series, W, H);
   const x = (i: number) => (periods.length === 1 ? W / 2 : (i / (periods.length - 1)) * W);
 
@@ -47,7 +49,7 @@ export function LineChart({ periods, series, label }: Props) {
         preserveAspectRatio="none"
         role="img"
         tabIndex={0}
-        aria-label={`${label} from ${periods[0]} to ${periods[periods.length - 1]}. Use the arrow keys to read each period; the table below lists every value.`}
+        aria-label={fill(e.lineAria, { label, from: periods[0], to: periods[periods.length - 1] })}
         onKeyDown={onKey}
         onBlur={() => setActive(null)}
         onPointerMove={(event) => {
@@ -90,12 +92,12 @@ export function LineChart({ periods, series, label }: Props) {
       </div>
       <p className="mt-1 min-h-5 text-small text-fg-mute tabular-nums" aria-live="polite">
         {active === null
-          ? "Hover the chart, or focus it and use the arrow keys, for details."
-          : `${periods[active]}: ${valueText(series[active])}`}
+          ? e.lineHint
+          : fill(e.periodValue, { period: periods[active], value: valueText(series[active]) })}
       </p>
       <TableView
         caption={label}
-        headers={["Period", "Value"]}
+        headers={[e.period, e.value]}
         rows={periods.map((p, i) => ({ key: p, cells: [p, valueText(series[i])] }))}
       />
     </div>

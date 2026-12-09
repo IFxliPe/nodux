@@ -5,6 +5,8 @@ import { useState } from "react";
 import type { ValueCount } from "@/lib/api/exploreTypes";
 import { barWidths } from "@/lib/explore/geometry";
 import { formatCount } from "@/lib/format";
+import { fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { TableView } from "./TableView";
 
@@ -23,6 +25,8 @@ type Props = {
  * dimension, each bar is a button that filters the whole explorer.
  */
 export function CategoryBars({ column, values, total, filterable, isActive, onPick }: Props) {
+  const { t, locale } = useAppText();
+  const e = t.explorer;
   const [active, setActive] = useState<string | null>(null);
   const widths = barWidths(values.map((v) => v.count));
   const detail = values.find((v) => v.value === active) ?? null;
@@ -46,7 +50,7 @@ export function CategoryBars({ column, values, total, filterable, isActive, onPi
                   style={{ width: item.count > 0 ? `max(${widths[i]}%, 2px)` : 0 }}
                 />
               </span>
-              <span className="text-right text-small tabular-nums text-fg">{formatCount(item.count)}</span>
+              <span className="text-right text-small tabular-nums text-fg">{formatCount(item.count, locale)}</span>
             </>
           );
           const hover = {
@@ -59,7 +63,7 @@ export function CategoryBars({ column, values, total, filterable, isActive, onPi
               <button
                 type="button"
                 aria-pressed={pressed}
-                aria-label={`Filter ${column} = ${item.value}`}
+                aria-label={fill(e.filterBy, { column, value: item.value })}
                 onClick={() => onPick(item.value)}
                 className={`${rowClass} min-h-11 cursor-pointer ${pressed ? "bg-surface" : ""}`}
                 {...hover}
@@ -76,15 +80,19 @@ export function CategoryBars({ column, values, total, filterable, isActive, onPi
       </ul>
       <p className="mt-2 min-h-5 text-small text-fg-mute tabular-nums">
         {detail
-          ? `${detail.value}: ${formatCount(detail.count)} of ${formatCount(total)} rows with a value`
+          ? fill(e.valueOfTotal, {
+              value: detail.value,
+              n: formatCount(detail.count, locale),
+              total: formatCount(total, locale),
+            })
           : filterable
-            ? "Select a bar to filter every page by that value."
-            : `Most frequent values, out of ${formatCount(total)} rows with a value.`}
+            ? e.selectBar
+            : fill(e.mostFrequentOutOf, { total: formatCount(total, locale) })}
       </p>
       <TableView
-        caption={`Most frequent values of ${column}`}
-        headers={["Value", "Rows"]}
-        rows={values.map((v) => ({ key: v.value, cells: [v.value, formatCount(v.count)] }))}
+        caption={fill(e.mostFrequentOf, { column })}
+        headers={[e.value, e.rows]}
+        rows={values.map((v) => ({ key: v.value, cells: [v.value, formatCount(v.count, locale)] }))}
       />
     </div>
   );

@@ -4,14 +4,18 @@ import { useId, useState } from "react";
 
 import { barWidths } from "@/lib/explore/geometry";
 import { formatCount, formatNumber } from "@/lib/format";
+import { methodLabel } from "@/lib/explore/text";
+import { fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { Heatmap } from "../charts/Heatmap";
 import type { PageProps } from "./types";
 
-const METHOD = { spearman: "Spearman", cramers_v: "Cramér's V" } as const;
 
 /** Association matrices, strongest pairs and a group comparison picker. */
 export function RelationshipsPage({ data }: PageProps) {
+  const { t, locale } = useAppText();
+  const e = t.explorer;
   const { relationships, groups } = data;
   const [choice, setChoice] = useState(0);
   const selectId = useId();
@@ -21,19 +25,19 @@ export function RelationshipsPage({ data }: PageProps) {
 
   return (
     <div className="space-y-10">
-      <p className="text-small text-fg-mute">Association, not causation.</p>
+      <p className="text-small text-fg-mute">{e.notCausation}</p>
 
       {relationships.measures.length >= 2 && (
         <section aria-labelledby="ex-spearman">
           <h3 id="ex-spearman" className="font-semibold">
-            Numeric columns (Spearman, −1 to 1)
+            {e.spearmanTitle}
           </h3>
           <div className="mt-3">
             <Heatmap
               labels={relationships.measures}
               matrix={relationships.spearman}
               diverging
-              caption="Spearman correlation between numeric columns"
+              caption={e.spearmanCaption}
             />
           </div>
         </section>
@@ -42,14 +46,14 @@ export function RelationshipsPage({ data }: PageProps) {
       {relationships.dimensions.length >= 2 && (
         <section aria-labelledby="ex-cramers">
           <h3 id="ex-cramers" className="font-semibold">
-            Categories (Cramér&apos;s V, 0 to 1)
+            {e.cramersTitle}
           </h3>
           <div className="mt-3">
             <Heatmap
               labels={relationships.dimensions}
               matrix={relationships.cramers_v}
               diverging={false}
-              caption="Cramér's V between category columns"
+              caption={e.cramersCaption}
             />
           </div>
         </section>
@@ -57,10 +61,10 @@ export function RelationshipsPage({ data }: PageProps) {
 
       <section aria-labelledby="ex-pairs">
         <h3 id="ex-pairs" className="font-semibold">
-          Strongest pairs
+          {e.strongestPairs}
         </h3>
         {relationships.top_pairs.length === 0 ? (
-          <p className="mt-3 text-small text-fg-mute">Not enough columns or rows to compare.</p>
+          <p className="mt-3 text-small text-fg-mute">{e.notEnough}</p>
         ) : (
           <ul className="ex-focus mt-3 space-y-1 text-small">
             {relationships.top_pairs.map((pair) => (
@@ -69,7 +73,11 @@ export function RelationshipsPage({ data }: PageProps) {
                   {pair.a} – {pair.b}
                 </span>
                 <span className="text-fg-soft">
-                  : {METHOD[pair.method]} {formatNumber(pair.value)} (n = {formatCount(pair.n)})
+                  {fill(e.pairStat, {
+                    method: methodLabel(t, pair.method),
+                    value: formatNumber(pair.value, 2, locale),
+                    n: formatCount(pair.n, locale),
+                  })}
                 </span>
               </li>
             ))}
@@ -80,10 +88,10 @@ export function RelationshipsPage({ data }: PageProps) {
       {group && (
         <section aria-labelledby="ex-groups">
           <h3 id="ex-groups" className="font-semibold">
-            Compare groups
+            {e.compareGroups}
           </h3>
           <label htmlFor={selectId} className="mt-3 block text-small text-fg-soft">
-            Measure by category
+            {e.measureByCategory}
           </label>
           <select
             id={selectId}
@@ -93,7 +101,7 @@ export function RelationshipsPage({ data }: PageProps) {
           >
             {groups.map((g, i) => (
               <option key={`${g.measure}-${g.dimension}`} value={i}>
-                {g.measure} by {g.dimension}
+                {fill(e.measureBy, { measure: g.measure, dimension: g.dimension })}
               </option>
             ))}
           </select>
@@ -101,20 +109,20 @@ export function RelationshipsPage({ data }: PageProps) {
             className="mt-4 overflow-x-auto"
             tabIndex={0}
             role="region"
-            aria-label={`${group.measure} by ${group.dimension}, scrollable`}
+            aria-label={fill(e.scrollable, { name: fill(e.measureBy, { measure: group.measure, dimension: group.dimension }) })}
           >
             <table className="w-full min-w-[30rem] text-left text-small tabular-nums">
               <caption className="sr-only">
-                {group.measure} by {group.dimension}
+                {fill(e.measureBy, { measure: group.measure, dimension: group.dimension })}
               </caption>
               <thead className="text-fg-mute">
                 <tr className="border-b border-line">
                   <th scope="col" className="py-2 pr-4 font-normal">{group.dimension}</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-normal">Rows</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-normal">Mean</th>
-                  <th scope="col" className="py-2 pr-4 text-right font-normal">Median</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">{e.rows}</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">{e.mean}</th>
+                  <th scope="col" className="py-2 pr-4 text-right font-normal">{e.median}</th>
                   <th scope="col" className="w-1/3 py-2 font-normal">
-                    <span className="sr-only">Mean as a bar</span>
+                    <span className="sr-only">{e.meanBar}</span>
                   </th>
                 </tr>
               </thead>
@@ -125,9 +133,9 @@ export function RelationshipsPage({ data }: PageProps) {
                       {g.value}
                       {g.small && <span className="ml-2 text-fg-mute">n &lt; 5</span>}
                     </th>
-                    <td className="py-2 pr-4 text-right">{formatCount(g.n)}</td>
-                    <td className="py-2 pr-4 text-right">{formatNumber(g.mean)}</td>
-                    <td className="py-2 pr-4 text-right">{formatNumber(g.median)}</td>
+                    <td className="py-2 pr-4 text-right">{formatCount(g.n, locale)}</td>
+                    <td className="py-2 pr-4 text-right">{formatNumber(g.mean, 2, locale)}</td>
+                    <td className="py-2 pr-4 text-right">{formatNumber(g.median, 2, locale)}</td>
                     <td className="py-2" aria-hidden="true">
                       {g.mean !== null && widths[i] > 0 && (
                         <span

@@ -1,5 +1,8 @@
 import { HEATMAP_MAX, heatStyle } from "@/lib/explore/geometry";
 import { formatNumber } from "@/lib/format";
+import { fill, type AppMessages } from "@/lib/i18n/app";
+import type { Locale } from "@/lib/i18n/locale";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { TableView } from "./TableView";
 
@@ -11,8 +14,8 @@ type Props = {
   caption: string;
 };
 
-function cellText(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "n/a" : formatNumber(value, 2);
+function cellText(value: number | null, t: AppMessages, locale: Locale): string {
+  return value === null || !Number.isFinite(value) ? t.explorer.notAvailable : formatNumber(value, 2, locale);
 }
 
 /**
@@ -20,6 +23,8 @@ function cellText(value: number | null): string {
  * cell; the coloured square only repeats it, so colour is never the only cue.
  */
 export function Heatmap({ labels, matrix, diverging, caption }: Props) {
+  const { t, locale } = useAppText();
+  const e = t.explorer;
   const shown = labels.slice(0, HEATMAP_MAX);
   const pairs: { key: string; a: string; b: string; value: number | null }[] = [];
   shown.forEach((a, i) =>
@@ -30,7 +35,7 @@ export function Heatmap({ labels, matrix, diverging, caption }: Props) {
 
   return (
     <div>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${caption}, scrollable`}>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={fill(e.scrollable, { name: caption })}>
         <table className="border-collapse text-small tabular-nums">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -71,7 +76,7 @@ export function Heatmap({ labels, matrix, diverging, caption }: Props) {
                           }`}
                           style={{ opacity: style.opacity }}
                         />
-                        <span className={value === null ? "text-fg-mute" : "text-fg"}>{cellText(value)}</span>
+                        <span className={value === null ? "text-fg-mute" : "text-fg"}>{cellText(value, t, locale)}</span>
                       </span>
                     </td>
                   );
@@ -83,13 +88,13 @@ export function Heatmap({ labels, matrix, diverging, caption }: Props) {
       </div>
       {labels.length > HEATMAP_MAX && (
         <p className="mt-2 text-small text-fg-mute">
-          Showing the first {HEATMAP_MAX} of {labels.length}.
+          {fill(e.showingFirst, { n: HEATMAP_MAX, total: labels.length })}
         </p>
       )}
       <TableView
-        caption={`${caption}, one row per pair`}
-        headers={["Pair", "Value"]}
-        rows={pairs.map((p) => ({ key: p.key, cells: [`${p.a} – ${p.b}`, cellText(p.value)] }))}
+        caption={fill(e.perPair, { caption })}
+        headers={[e.pair, e.value]}
+        rows={pairs.map((p) => ({ key: p.key, cells: [`${p.a} – ${p.b}`, cellText(p.value, t, locale)] }))}
       />
     </div>
   );

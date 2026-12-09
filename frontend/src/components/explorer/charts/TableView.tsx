@@ -1,4 +1,9 @@
+"use client";
+
 import type { ReactNode } from "react";
+
+import { fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 /** "Show as table": the exact, accessible alternative to each chart (M5 idiom). */
 export function TableView({
@@ -10,10 +15,11 @@ export function TableView({
   headers: string[];
   rows: { key: string; cells: ReactNode[] }[];
 }) {
+  const { t } = useAppText();
   return (
     <details className="mt-3">
-      <summary className="link-quiet inline-block cursor-pointer text-small">Show as table</summary>
-      <div className="mt-2 max-h-80 overflow-auto" tabIndex={0} role="region" aria-label={`${caption}, table`}>
+      <summary className="link-quiet inline-block cursor-pointer text-small">{t.explorer.showAsTable}</summary>
+      <div className="mt-2 max-h-80 overflow-auto" tabIndex={0} role="region" aria-label={fill(t.explorer.tableAria, { caption })}>
         <table className="w-full text-left text-small tabular-nums">
           <caption className="sr-only">{caption}</caption>
           <thead className="text-fg-mute">

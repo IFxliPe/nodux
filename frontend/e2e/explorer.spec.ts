@@ -50,7 +50,8 @@ test.describe("generic upload and explorer", () => {
 
     await nav.getByRole("button", { name: "Columns" }).click();
     await page.getByRole("button", { name: "Filter country = Germany" }).click();
-    await expect(page.getByText(`${countryCount("Germany")} of 600 rows`)).toBeVisible();
+    // Exact: the bar hint "Germany: 73 of 600 rows with a value" must not satisfy the wait.
+    await expect(page.getByText(`${countryCount("Germany")} of 600 rows`, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove filter country = Germany" })).toBeVisible();
 
     for (const name of ["Relationships", "Trends", "Overview"]) {
@@ -62,6 +63,25 @@ test.describe("generic upload and explorer", () => {
     await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page.getByText("of 600 rows")).toHaveCount(0);
     expect(errors).toEqual([]);
+  });
+
+  test("Spanish: explorer pages, numbers and insights speak Spanish", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
+    await page.getByRole("button", { name: "Explorar" }).click();
+    const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
+    await expect(page.locator("dt", { hasText: /^Filas$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("600");
+    // Completeness uses a decimal comma and a no-break space before %.
+    await expect(page.locator("dt", { hasText: /^Completitud$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText(
+      /^\d{1,3},\d %$/,
+    );
+    await expect(page.getByRole("heading", { name: "Lo que destaca" })).toBeVisible();
+    await nav.getByRole("button", { name: "Columnas" }).click();
+    await page.getByRole("button", { name: "Filtrar country = Germany" }).click();
+    await expect(page.getByText(`${countryCount("Germany")} de 600 filas`, { exact: true })).toBeVisible();
+    await nav.getByRole("button", { name: "Relaciones" }).click();
+    await expect(page.getByText("Asociación, no causalidad.")).toBeVisible();
   });
 
   test("explorer has no serious accessibility violations in the dark theme", async ({ page }) => {

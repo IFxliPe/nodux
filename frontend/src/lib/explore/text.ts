@@ -1,10 +1,12 @@
 /**
  * Sentences for the generic explorer. The backend sends codes and numbers;
- * the wording lives here so it can be translated later.
+ * the wording comes from the app dictionary (`t.explorer`). Column names and
+ * values from the user's file are never translated.
  */
-import type { ColumnKind, GenericInsight } from "@/lib/api/exploreTypes";
+import type { ColumnKind, GenericInsight, Overview } from "@/lib/api/exploreTypes";
 import { formatNumber, formatPct } from "@/lib/format";
-import type { AppMessages } from "@/lib/i18n/app";
+import { fill, type AppMessages } from "@/lib/i18n/app";
+import type { Locale } from "@/lib/i18n/locale";
 
 export function kindLabel(t: AppMessages, kind: ColumnKind): string {
   return Object.hasOwn(t.kinds, kind) ? t.kinds[kind] : kind;
@@ -15,60 +17,79 @@ export function columnWarningLabel(t: AppMessages, code: string): string {
   return Object.hasOwn(t.warnings, code) ? t.warnings[code as keyof AppMessages["warnings"]] : code;
 }
 
-const METHOD_LABEL: Record<string, string> = {
-  spearman: "Spearman",
-  cramers_v: "Cramér's V",
-};
+/** Name of an association method; an unknown method is shown as is. */
+export function methodLabel(t: AppMessages, method: string): string {
+  const methods = t.explorer.methods;
+  return Object.hasOwn(methods, method) ? methods[method as keyof typeof methods] : method;
+}
+
+/** Completeness KPI; a dash when no row is left (0 % would be misleading). */
+export function completenessText(overview: Overview, locale: Locale): string {
+  return overview.rows === 0 ? "—" : formatPct(overview.completeness_pct, locale);
+}
 
 type Params = GenericInsight["params"];
 
-function text(params: Params, key: string): string {
-  const value = params[key];
-  return value === null || value === undefined ? "—" : String(value);
+function reader(params: Params, locale: Locale) {
+  return {
+    text(key: string): string {
+      const value = params[key];
+      return value === null || value === undefined ? "—" : String(value);
+    },
+    num(key: string, digits = 2): string {
+      const value = params[key];
+      return typeof value === "number" ? formatNumber(value, digits, locale) : "—";
+    },
+    pct(key: string): string {
+      const value = params[key];
+      return typeof value === "number" ? formatPct(value, locale) : "—";
+    },
+  };
 }
 
-function num(params: Params, key: string, digits = 2): string {
-  const value = params[key];
-  return typeof value === "number" ? formatNumber(value, digits) : "—";
-}
-
-function pct(params: Params, key: string): string {
-  const value = params[key];
-  return typeof value === "number" ? formatPct(value) : "—";
-}
-
-export function describeExploreInsight({ code, params }: GenericInsight): string {
+export function describeExploreInsight({ code, params }: GenericInsight, t: AppMessages, locale: Locale): string {
+  const e = t.explorer;
+  const p = reader(params, locale);
   switch (code) {
-    case "strong_association": {
-      const method = METHOD_LABEL[text(params, "method")] ?? text(params, "method");
-      return `${text(params, "a")} and ${text(params, "b")} are strongly associated (${method} ${num(params, "value")}).`;
-    }
+    case "strong_association":
+      return fill(e.association, {
+        a: p.text("a"),
+        b: p.text("b"),
+        method: methodLabel(t, p.text("method")),
+        value: p.num("value"),
+      });
     case "dominant_category":
-      return `In ${text(params, "column")}, "${text(params, "value")}" makes up ${pct(params, "share_pct")} of the rows.`;
+      return fill(e.dominant, { column: p.text("column"), value: p.text("value"), share: p.pct("share_pct") });
     case "outliers":
-      return `${text(params, "column")} has ${num(params, "outliers", 0)} unusual values (${pct(params, "share_pct")} of the rows).`;
+      return fill(e.outliers, { column: p.text("column"), n: p.num("outliers", 0), share: p.pct("share_pct") });
     case "high_missing":
-      return `${text(params, "column")} is missing in ${pct(params, "missing_pct")} of the rows.`;
+      return fill(e.highMissing, { column: p.text("column"), share: p.pct("missing_pct") });
     case "period_change": {
       const change = params.change_pct;
-      const direction = typeof change === "number" && change < 0 ? "fell" : "rose";
-      const size = typeof change === "number" ? formatPct(Math.abs(change)) : "—";
-      return `Rows per period by ${text(params, "column")} ${direction} ${size} from ${text(params, "from")} to ${text(params, "to")}.`;
+      return fill(e.periodChange, {
+        column: p.text("column"),
+        direction: typeof change === "number" && change < 0 ? e.fell : e.rose,
+        size: typeof change === "number" ? formatPct(Math.abs(change), locale) : "—",
+        from: p.text("from"),
+        to: p.text("to"),
+      });
     }
     default:
-      return "A pattern was found in the data.";
+      return e.patternFound;
   }
 }
 
-export function describeLimitation({ code, params }: GenericInsight): string {
+export function describeLimitation({ code, params }: GenericInsight, t: AppMessages, locale: Locale): string {
+  const e = t.explorer;
+  const p = reader(params, locale);
   switch (code) {
     case "no_rows_after_filters":
-      return "No rows match the current filters. Clear or change a filter to see results.";
+      return e.noRowsAfterFilters;
     case "small_sample":
-      return `Only ${num(params, "rows", 0)} rows: patterns may be due to chance.`;
+      return fill(e.smallSample, { rows: p.num("rows", 0) });
     case "ambiguous_dates":
-      return `Dates in ${text(params, "column")} could be read as day/month or month/day.`;
+      return fill(e.ambiguousDates, { column: p.text("column") });
     default:
-      return "Some results may be incomplete.";
+      return e.incomplete;
   }
 }

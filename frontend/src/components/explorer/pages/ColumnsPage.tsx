@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import type { ColumnProfile } from "@/lib/api/exploreTypes";
 import { isActive } from "@/lib/explore/filters";
 import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
+import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { formatCount, formatNumber, formatPct } from "@/lib/format";
 
@@ -27,7 +28,9 @@ function Stats({ items }: { items: [string, string][] }) {
 
 function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omit<PageProps, "data">) {
   const titleId = useId();
-  const { t } = useAppText();
+  const { t, locale } = useAppText();
+  const e = t.explorer;
+  const num = (value: number | null) => formatNumber(value, 2, locale);
   return (
     <section aria-labelledby={titleId} className="min-w-0 border border-line px-4 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -36,11 +39,14 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
         </h3>
         <span className="text-small text-fg-mute">
           {kindLabel(t, column.kind)}
-          {column.overridden ? " (changed)" : ""}
+          {column.overridden ? ` ${t.profile.changed}` : ""}
         </span>
       </div>
       <p className="mt-1 text-small text-fg-mute tabular-nums">
-        {formatPct(column.missing_pct)} missing · {formatCount(column.distinct)} distinct
+        {fill(e.missingDistinct, {
+          missing: formatPct(column.missing_pct, locale),
+          distinct: formatCount(column.distinct, locale),
+        })}
       </p>
       {column.warnings.length > 0 && (
         <p className="mt-1 text-small text-warn">{column.warnings.map((code) => columnWarningLabel(t, code)).join(" · ")}</p>
@@ -51,11 +57,11 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
             <Histogram bins={column.numeric.histogram} label={column.name} />
             <Stats
               items={[
-                ["Min", formatNumber(column.numeric.min)],
-                ["Median", formatNumber(column.numeric.median)],
-                ["Mean", formatNumber(column.numeric.mean)],
-                ["Max", formatNumber(column.numeric.max)],
-                ["Std. dev.", formatNumber(column.numeric.std)],
+                [e.min, num(column.numeric.min)],
+                [e.median, num(column.numeric.median)],
+                [e.mean, num(column.numeric.mean)],
+                [e.max, num(column.numeric.max)],
+                [e.std, num(column.numeric.std)],
               ]}
             />
           </>
@@ -63,9 +69,9 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
         {column.temporal && (
           <Stats
             items={[
-              ["First", column.temporal.min],
-              ["Last", column.temporal.max],
-              ["Span", `${formatCount(column.temporal.span_days)} days`],
+              [e.first, column.temporal.min],
+              [e.last, column.temporal.max],
+              [e.span, fill(e.days, { n: formatCount(column.temporal.span_days, locale) })],
             ]}
           />
         )}
@@ -87,6 +93,7 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
 
 /** One card per column, with its distribution or most frequent values. */
 export function ColumnsPage({ data, filters, onPick }: PageProps) {
+  const { t, locale } = useAppText();
   const [query, setQuery] = useState("");
   const inputId = useId();
   const needle = query.trim().toLowerCase();
@@ -95,7 +102,7 @@ export function ColumnsPage({ data, filters, onPick }: PageProps) {
   return (
     <div>
       <label htmlFor={inputId} className="block text-small text-fg-soft">
-        Filter columns by name
+        {t.explorer.filterColumns}
       </label>
       <input
         id={inputId}
@@ -105,7 +112,10 @@ export function ColumnsPage({ data, filters, onPick }: PageProps) {
         className="mt-1 min-h-11 w-full max-w-sm border border-line bg-surface px-3 text-fg"
       />
       <p className="mt-2 text-small text-fg-mute">
-        {columns.length} of {data.profile.columns.length} columns
+        {fill(t.explorer.columnsShown, {
+          shown: formatCount(columns.length, locale),
+          total: formatCount(data.profile.columns.length, locale),
+        })}
       </p>
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         {columns.map((column) => (

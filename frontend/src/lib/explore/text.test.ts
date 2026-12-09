@@ -4,7 +4,16 @@ import type { GenericInsight } from "@/lib/api/exploreTypes";
 
 import { appMessages } from "@/lib/i18n/app";
 
-import { columnWarningLabel, describeExploreInsight, describeLimitation, kindLabel } from "./text";
+import {
+  columnWarningLabel,
+  completenessText,
+  describeExploreInsight as describeWith,
+  describeLimitation as limitationWith,
+  kindLabel,
+} from "./text";
+
+const describeExploreInsight = (i: GenericInsight) => describeWith(i, appMessages.en, "en");
+const describeLimitation = (i: GenericInsight) => limitationWith(i, appMessages.en, "en");
 
 describe("describeExploreInsight", () => {
   it("names both columns and the coefficient of an association", () => {
@@ -73,5 +82,64 @@ describe("labels", () => {
     expect(fr).not.toBe("");
     expect(fr).not.toBe(columnWarningLabel(appMessages.en, "high_missing"));
     expect(columnWarningLabel(appMessages.fr, "brand_new")).toBe("brand_new");
+  });
+});
+
+describe("explorer sentences in Spanish and French", () => {
+  const all: GenericInsight[] = [
+    { code: "strong_association", params: { a: "nps", b: "satisfaction", method: "cramers_v", value: 0.81 } },
+    { code: "dominant_category", params: { column: "country", value: "Germany", share_pct: 62.5 } },
+    { code: "outliers", params: { column: "age", outliers: 1234, share_pct: 0.7 } },
+    { code: "high_missing", params: { column: "comment", missing_pct: 41.2 } },
+    { code: "period_change", params: { column: "date", from: "2026-01", to: "2026-02", change_pct: -12.5 } },
+    { code: "mystery", params: {} },
+  ];
+  const limits: GenericInsight[] = [
+    { code: "no_rows_after_filters", params: {} },
+    { code: "small_sample", params: { rows: 1200 } },
+    { code: "ambiguous_dates", params: { column: "when" } },
+    { code: "mystery", params: {} },
+  ];
+
+  it("every insight code has its own es and fr sentence, figures in the locale", () => {
+    for (const locale of ["es", "fr"] as const) {
+      for (const insight of all) {
+        const local = describeWith(insight, appMessages[locale], locale);
+        expect(local).not.toBe(describeWith(insight, appMessages.en, "en"));
+        expect(local).not.toMatch(/NaN|undefined|\{\w+\}/);
+      }
+    }
+    expect(describeWith(all[0], appMessages.es, "es")).toContain("0,81");
+    expect(describeWith(all[2], appMessages.es, "es")).toContain("1.234");
+    expect(describeWith(all[1], appMessages.fr, "fr")).toContain("62,5\u202f%");
+    expect(describeWith(all[4], appMessages.es, "es")).toContain("12,5\u00a0%");
+  });
+
+  it("every limitation has its own es and fr sentence", () => {
+    for (const locale of ["es", "fr"] as const) {
+      for (const insight of limits) {
+        const local = limitationWith(insight, appMessages[locale], locale);
+        expect(local).not.toBe(limitationWith(insight, appMessages.en, "en"));
+        expect(local).not.toMatch(/\{\w+\}/);
+      }
+    }
+    expect(limitationWith(limits[1], appMessages.es, "es")).toContain("1.200");
+  });
+
+  it("never translates column names or values", () => {
+    expect(describeWith(all[1], appMessages.es, "es")).toContain('"Germany"');
+    expect(describeWith(all[1], appMessages.fr, "fr")).toContain("country");
+  });
+});
+
+describe("completenessText", () => {
+  const overview = { rows: 600, columns: 11, completeness_pct: 95.8, duplicate_rows: 0, kinds: {} };
+  it("shows a dash when there are no rows", () => {
+    expect(completenessText({ ...overview, rows: 0, completeness_pct: 0 }, "es")).toBe("—");
+    expect(completenessText({ ...overview, rows: 0, completeness_pct: 0 }, "en")).toBe("—");
+  });
+  it("formats the percent in the locale", () => {
+    expect(completenessText(overview, "es")).toBe("95,8\u00a0%");
+    expect(completenessText(overview, "en")).toBe("95.8%");
   });
 });
