@@ -790,3 +790,111 @@
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------
+   Touch motion: the static flow, animated by CSS scroll-driven timelines.
+   Phones run these on the compositor thread, so they stay glued to the
+   finger (a JS scroll listener always trails by a frame). Only transform
+   and opacity move. Browsers without view timelines keep the static page.
+   ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .landing[data-touch] .ld-act {
+      overflow: clip;
+    }
+
+    /* Act 1: NEXUS zooms and fades as the page leaves it (echo of the desktop zoom). */
+    .landing[data-touch] .ld-act--nexus {
+      view-timeline-name: --ld-nexus;
+    }
+
+    .landing[data-touch] .ld-word {
+      animation: ld-t-zoom linear both;
+      animation-timeline: --ld-nexus;
+      animation-range: exit 0% exit 90%;
+    }
+
+    /* Act 2: the clouds drift slower than the page (parallax). */
+    .landing[data-touch] .ld-act--ask {
+      isolation: isolate;
+      background: none;
+      view-timeline-name: --ld-ask;
+    }
+
+    /* The photo layer fades into the page at both edges: no hard cut between acts. */
+    .landing[data-touch] .ld-act--ask::before {
+      content: "";
+      position: absolute;
+      inset: -18% 0;
+      z-index: -1;
+      background:
+        linear-gradient(180deg, rgb(30 16 90 / 0.55), rgb(30 16 90 / 0.25)),
+        var(--ld-clouds-dark) center / cover;
+      -webkit-mask: linear-gradient(transparent 12%, #000 30%, #000 70%, transparent 88%);
+      mask: linear-gradient(transparent 12%, #000 30%, #000 70%, transparent 88%);
+      animation: ld-t-drift linear both;
+      animation-timeline: --ld-ask;
+    }
+
+    :root[data-theme="light"] .landing[data-touch] .ld-act--ask::before {
+      background:
+        linear-gradient(180deg, rgb(243 242 248 / 0.35), rgb(243 242 248 / 0.1)),
+        var(--ld-clouds-light) center / cover;
+    }
+
+    /* Each block rises in as it enters, on its own timeline (a natural stagger). */
+    .landing[data-touch] :is(.ld-top, .ld-ask, .ld-steps h2, .ld-step, .ld-card, .ld-final > *) {
+      animation: ld-t-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 28%;
+    }
+
+    /* Act 3: the slabs unfold into place. */
+    .landing[data-touch] .ld-art {
+      animation: ld-t-unfold linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 45%;
+    }
+  }
+}
+
+@keyframes ld-t-zoom {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 30svh, 0) scale(1.7);
+  }
+}
+
+@keyframes ld-t-drift {
+  from {
+    transform: translate3d(0, -12%, 0);
+  }
+
+  to {
+    transform: translate3d(0, 12%, 0);
+  }
+}
+
+@keyframes ld-t-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 56px, 0) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ld-t-unfold {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateX(28deg) scale(0.72);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -10,6 +10,7 @@ import { AskDemo } from "./AskDemo";
 import { CLOUDS_DARK, CLOUDS_LIGHT } from "./assets";
 import { ProgressDots } from "./ProgressDots";
 import { Slabs } from "./Slabs";
+import { useTouchSlabs } from "./useTouchSlabs";
 
 /** The elements the scroll engine moves. Collected once after mount. */
 export type StageRefs = {
@@ -70,12 +71,15 @@ type Props = {
   stageRef: React.RefObject<StageRefs | null>;
   /** Drives the typing demo in act 2. */
   askActive: boolean;
+  /** Touch devices (static flow): CSS scroll-driven motion + slabs played on visibility. */
+  touchMotion?: boolean;
 };
 
-export function LandingStage({ isStatic, stageRef, askActive }: Props) {
+export function LandingStage({ isStatic, stageRef, askActive, touchMotion = false }: Props) {
   const { t } = useLocale();
   const [theme] = useTheme();
   const rootRef = useRef<HTMLDivElement>(null);
+  useTouchSlabs(rootRef, touchMotion);
   const headerRef = useRef<HTMLElement>(null);
   const [lightDue, setLightDue] = useState(false);
 
@@ -99,7 +103,13 @@ export function LandingStage({ isStatic, stageRef, askActive }: Props) {
   } as CSSProperties;
 
   return (
-    <div ref={rootRef} className="landing" data-static={isStatic ? "" : undefined} style={photoVars}>
+    <div
+      ref={rootRef}
+      className="landing"
+      data-static={isStatic ? "" : undefined}
+      data-touch={touchMotion ? "" : undefined}
+      style={photoVars}
+    >
       <SiteHeader ref={headerRef} variant={isStatic ? "page" : "stage"} />
 
       <main id="main" className="ld-stage">

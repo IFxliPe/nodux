@@ -19,5 +19,12 @@ export function Landing() {
   const isStatic = reduced || touch;
   const [askActive, setAskActive] = useState(false);
   useScrollEngine(stageRef, !isStatic, setAskActive);
-  return <LandingStage isStatic={isStatic} stageRef={stageRef} askActive={isStatic || askActive} />;
+  return (
+    <LandingStage
+      isStatic={isStatic}
+      stageRef={stageRef}
+      askActive={isStatic || askActive}
+      touchMotion={touch && !reduced}
+    />
+  );
 }
