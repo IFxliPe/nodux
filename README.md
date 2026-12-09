@@ -4,7 +4,9 @@
 
 NEXUS BI is a web application for exploring business data. The goal: upload a CSV file, validate it, calculate KPIs with deterministic code, and explore them in an interactive dashboard.
 
-> **Status: early development.** The business features are not implemented yet. What exists is the landing page, CSV upload and validation, the metrics engine with an interactive dashboard, and the backend API. See [Implemented and planned](#implemented-and-planned).
+**Live demo:** <https://nexus-bi-alpha.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
+
+> **Status: working demo for retail sales CSV files.** Upload, validation, metrics, dashboard, insights and CSV export work end to end. Generic datasets (surveys and others) are the next milestone. How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
@@ -24,6 +26,8 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | Frontend unit tests (Vitest: motion math, NEXUS mask geometry, scroll frame, theme, i18n, API client) | Implemented |
 | End-to-end and accessibility tests (Playwright + axe at 1440 and 390 px; see `docs/QA.md`) | Implemented |
 | CI (GitHub Actions: tests, coverage, lint, types, build, audits, end-to-end) | Implemented |
+| Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |
+| Generic datasets (column profiling and roles; sales becomes one template) | Planned |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 

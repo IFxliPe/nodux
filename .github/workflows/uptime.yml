@@ -1,0 +1,31 @@
+# Uptime check for the live demo.
+# Every 10 minutes: the backend health endpoint and the frontend must answer 200.
+# A failed run makes GitHub email the repository owner (default notification settings).
+# Side effect, on purpose: the pings keep the Render free instance awake, so visitors
+# do not wait 30-60 s for a cold start. One service running all month uses about
+# 744 of the 750 free instance hours Render gives per workspace.
+# GitHub disables scheduled workflows after 60 days without repository activity.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Backend health
+        run: |
+          curl --fail --silent --show-error --max-time 90 \
+            --retry 3 --retry-delay 10 --retry-all-errors \
+            https://nexus-bi-api.onrender.com/api/v1/health
+      - name: Frontend
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            --retry 2 --retry-delay 10 --retry-all-errors \
+            --output /dev/null https://nexus-bi-alpha.vercel.app/

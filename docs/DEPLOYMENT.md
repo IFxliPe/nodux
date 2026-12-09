@@ -59,7 +59,7 @@ Run them on the deployed URLs before sharing the link.
 
 ## Known trade-offs of the free plans
 
-- **Render free services sleep after about 15 minutes idle.** The first request after a sleep takes about 30 to 60 s. The frontend shows the backend as offline until the API answers, and the upload page lets the user retry. A paid instance removes the wait. That is a spending decision for the owner.
+- **Render free services sleep after about 15 minutes idle.** The first request after a sleep takes about 30 to 60 s. The frontend shows the backend as offline until the API answers, and the upload page lets the user retry. The `Uptime` workflow (`.github/workflows/uptime.yml`) pings the health endpoint every 10 minutes, which keeps the instance awake (about 744 of the 750 free hours a month). GitHub cron runs can start late, so a rare cold start is still possible. A paid instance removes the wait. That is a spending decision for the owner.
 - Render free instances have limited memory. The upload limits (5 MB, 50,000 rows) keep one analysis well inside it.
 - Vercel Hobby is for non-commercial use. That fits a portfolio demo.
 
@@ -104,3 +104,12 @@ After the fix, three runs on https://nexus-bi-alpha.vercel.app:
 | 3 | 96 | 100 | 100 | 100 | 1.31 s | 228 ms | 0 |
 
 Release checks passed the same day: health 200, `/docs` 404, CORS refuses a foreign origin, the 31st quick request gets 429, CSP / `X-Frame-Options` / HSTS present on the frontend, landing at 390 and 1440 px in both themes with no console errors, `/upload` with the synthetic sample through to the CSV export. Not yet checked: the rate limit from a second network (phone on mobile data).
+
+## Monitoring
+
+- `.github/workflows/uptime.yml` runs every 10 minutes (and on demand from the Actions tab). It fails when the backend health endpoint or the frontend does not answer 200, and GitHub then emails the repository owner.
+- The health endpoint is outside the rate-limited `/api/v1/datasets` prefix, so the pings never use up a visitor's quota.
+- GitHub turns off scheduled workflows after 60 days without repository activity. Re-enable it from the Actions tab if that happens.
+- Errors: Vercel runtime logs (project `nexus-bi`) and the Render service logs. No third-party error tracker: the app stores no data and has no accounts, so logs are enough for a demo.
+
+**Spoofing check (2026-12-09).** 32 quick requests to `/api/v1/datasets/validate`, each with a different forged `X-Forwarded-For`: requests 1 to 30 answered 415 (no file sent), 31 and 32 answered 429 with `Retry-After`. A client cannot escape the limit by forging the header.
