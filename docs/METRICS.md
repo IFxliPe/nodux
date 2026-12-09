@@ -105,6 +105,8 @@ Order: severity first (alert, watch, info), then rule (`loss_making`, `month_cha
 
 ## Generic explorer
 
+The explorer UI (`/upload`) shows the first 12 measures or dimensions in each heatmap, with a note when more exist. The UI formats numbers only and never computes a figure.
+
 `POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv` or `.xlsx` file (code in `app/services/{tabular,typing_rules,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
 
 ### Form fields
