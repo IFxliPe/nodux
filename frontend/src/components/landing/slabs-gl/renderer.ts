@@ -21,6 +21,13 @@ export type SlabsRenderer = {
 };
 
 const MAX_DPR = 1.5;
+/** Phones share a small GPU with scrolling and compositing: render at 1x there. */
+const TOUCH_MAX_DPR = 1;
+
+function maxDpr(): number {
+  const touch = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+  return touch ? TOUCH_MAX_DPR : MAX_DPR;
+}
 const MAX_SIZE = 1400;
 /** Software GL would choke the main thread: keep the poster instead. */
 const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i;
@@ -257,7 +264,7 @@ export function createSlabsRenderer(canvas: HTMLCanvasElement): SlabsRenderer | 
   const slabY = new Float32Array(LAYERS);
 
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR) * scale;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr()) * scale;
     const size = Math.min(MAX_SIZE, Math.round(canvas.clientWidth * dpr));
     if (size > 0 && canvas.width !== size) {
       canvas.width = size;

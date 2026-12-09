@@ -258,6 +258,15 @@ export function useScrollEngine(
       schedule();
     };
 
+    // On phones the address bar shows/hides while scrolling and fires resize
+    // many times; measuring (canvas realloc + pixel readback) mid-scroll
+    // stutters. Wait until the viewport settles.
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(remeasure, 150);
+    };
+
     const onPointer = (e: PointerEvent) => {
       // Parallax follows a mouse or pen only: a finger moving to scroll is not aiming.
       if (e.pointerType === "touch") return;
@@ -315,7 +324,7 @@ export function useScrollEngine(
     document.fonts.addEventListener("loadingdone", remeasure);
 
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", remeasure);
+    window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onPointer, { passive: true });
     document.addEventListener("click", onClick);
     document.addEventListener("focusin", onFocus);
@@ -329,7 +338,8 @@ export function useScrollEngine(
       themeObserver.disconnect();
       document.fonts.removeEventListener("loadingdone", remeasure);
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", remeasure);
+      window.removeEventListener("resize", onResize);
+      clearTimeout(resizeTimer);
       window.removeEventListener("pointermove", onPointer);
       document.removeEventListener("click", onClick);
       document.removeEventListener("focusin", onFocus);

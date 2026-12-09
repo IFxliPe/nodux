@@ -147,6 +147,16 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(160%);
   }
 
+  /* Touch devices: a backdrop blur over moving layers re-renders every scroll
+     frame and makes phone GPUs stutter. Use a denser fill instead. */
+  @media (hover: none) and (pointer: coarse) {
+    .glass {
+      background: color-mix(in oklab, var(--bg) 82%, transparent);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
   /* Round icon button (header controls). */
   .icon-btn {
     display: inline-flex;
