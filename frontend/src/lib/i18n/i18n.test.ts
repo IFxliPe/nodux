@@ -14,8 +14,15 @@ function leaves(tree: Tree): string[] {
 }
 
 describe("resolveLocale", () => {
+  test("supports exactly es, en, fr", () => {
+    expect(LOCALES).toEqual(["es", "en", "fr"]);
+  });
+  test("a stored German choice is ignored", () => {
+    expect(resolveLocale("de", ["de-DE", "fr-FR"])).toBe("fr");
+    expect(resolveLocale("de", ["de-DE"])).toBe("en");
+  });
   test("a valid stored choice wins", () => {
-    expect(resolveLocale("de", ["es"])).toBe("de");
+    expect(resolveLocale("fr", ["es"])).toBe("fr");
   });
   test("otherwise the first supported browser language", () => {
     expect(resolveLocale("pt", ["fr-CA", "en"])).toBe("fr");

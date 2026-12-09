@@ -4,9 +4,9 @@
  * imports so the boot script can be built from it.
  */
 
-export type Locale = "es" | "en" | "fr" | "de";
+export type Locale = "es" | "en" | "fr";
 
-export const LOCALES: readonly Locale[] = ["es", "en", "fr", "de"];
+export const LOCALES: readonly Locale[] = ["es", "en", "fr"];
 
 export const DEFAULT_LOCALE: Locale = "en";
 

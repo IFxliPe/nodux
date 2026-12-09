@@ -1,4 +1,3 @@
-import { de } from "./de";
 import { en } from "./en";
 import { es } from "./es";
 import { fr } from "./fr";
@@ -15,12 +14,11 @@ export {
 
 export type Messages = typeof en;
 
-export const messages: Record<Locale, Messages> = { es, en, fr, de };
+export const messages: Record<Locale, Messages> = { es, en, fr };
 
 /** Each language named in itself, for the language menu. */
 export const LOCALE_NAMES: Record<Locale, string> = {
   es: "Español",
   en: "English",
   fr: "Français",
-  de: "Deutsch",
 };

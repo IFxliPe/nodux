@@ -51,9 +51,13 @@ describe("BOOT_SCRIPT", () => {
     expect(html.lang).toBe("fr");
   });
   test("stored values win over the system", () => {
-    const html = runBoot(env({ "nexus-theme": "light", "nexus-locale": "de" }, true, ["es-ES"]));
+    const html = runBoot(env({ "nexus-theme": "light", "nexus-locale": "fr" }, true, ["es-ES"]));
     expect(html.dataset.theme).toBe("light");
-    expect(html.lang).toBe("de");
+    expect(html.lang).toBe("fr");
+  });
+  test("a stored German choice falls back to the browser language", () => {
+    const html = runBoot(env({ "nexus-locale": "de" }, true, ["es-ES"]));
+    expect(html.lang).toBe("es");
   });
   test("unsupported stored values fall back silently", () => {
     const html = runBoot(env({ "nexus-theme": "blue", "nexus-locale": "pt-BR" }, false, ["pt-BR"]));

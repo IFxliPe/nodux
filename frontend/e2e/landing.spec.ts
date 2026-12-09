@@ -57,6 +57,8 @@ test.describe("landing", () => {
   test("language menu changes the page language", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { expanded: false, name: /language|EN/i }).first().click();
+    await expect(page.getByRole("menuitemradio")).toHaveCount(3);
+    await expect(page.getByRole("menuitemradio", { name: "Deutsch" })).toHaveCount(0);
     await page.getByRole("menuitemradio", { name: "Español" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
     await expect(page.locator("#act-start").getByRole("link", { name: "Subir un CSV" })).toBeAttached();
