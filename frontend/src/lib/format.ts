@@ -57,3 +57,21 @@ export function toPlotNumber(value: string | null): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
+
+/**
+ * Float from the explorer (statistics, not money) -> "1,234.5".
+ * null, NaN and infinity become a dash, never "NaN" or "0".
+ */
+export function formatNumber(value: number | null, maxFractionDigits = 2): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: maxFractionDigits }).format(value);
+}
+
+/** Percentage already on a 0-100 scale -> "12.3%". */
+export function formatPct(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  return `${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)}%`;
+}
