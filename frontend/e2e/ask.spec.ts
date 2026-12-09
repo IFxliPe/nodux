@@ -65,6 +65,19 @@ test.describe("Ask", () => {
     await expect(answerHeading(page)).toHaveText("Average of satisfaction by country, top 10");
   });
 
+  test("Edit re-runs an answer with an 'is one of' filter", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "how many respondents in Colombia or Germany");
+    const both = String(countryCount("Colombia") + countryCount("Germany"));
+    await expect(page.getByTestId("ask-number")).toHaveText(both);
+    await page.getByRole("button", { name: "Edit" }).click();
+    const builder = page.getByRole("form", { name: "Query builder" });
+    await expect(builder.getByLabel("Filter 1 value")).toHaveValue("Colombia, Germany");
+    await builder.getByRole("button", { name: "Run" }).click();
+    await expect(page.getByText("The question could not be answered")).toHaveCount(0);
+    await expect(page.getByTestId("ask-number")).toHaveText(both);
+  });
+
   test("latest question wins", async ({ page }) => {
     let calls = 0;
     await page.route("**/api/v1/datasets/query", async (route) => {

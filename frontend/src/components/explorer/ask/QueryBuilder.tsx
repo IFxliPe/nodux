@@ -38,7 +38,7 @@ function opsFor(column: ColumnProfile | undefined): FilterOp[] {
   if (column && (NUMERIC.has(column.kind) || DATES.has(column.kind))) {
     return ["eq", "ne", "gt", "gte", "lt", "lte", "between"];
   }
-  return ["eq", "ne"];
+  return ["eq", "ne", "in"];
 }
 
 type Props = {
@@ -270,7 +270,14 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                   value={ops.includes(clause.op) ? clause.op : "eq"}
                   onChange={(e) => {
                     const op = e.target.value as FilterOp;
-                    const value = op === "between" ? ["", ""] : Array.isArray(clause.value) ? "" : clause.value;
+                    const value =
+                      op === "between"
+                        ? ["", ""]
+                        : Array.isArray(clause.value)
+                          ? clause.op === "between"
+                            ? ""
+                            : clause.value.join(", ")
+                          : clause.value;
                     setFilter(index, { op, value });
                   }}
                   className={selectClass.replace("mt-1 ", "")}
@@ -303,8 +310,10 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                     <input
                       aria-label={`Filter ${n} value`}
                       list={column?.top_values.length ? listId : undefined}
-                      value={String(clause.value ?? "")}
-                      placeholder={column && DATES.has(column.kind) ? "YYYY-MM-DD" : ""}
+                      value={Array.isArray(clause.value) ? clause.value.join(", ") : String(clause.value ?? "")}
+                      placeholder={
+                        clause.op === "in" ? "a, b" : column && DATES.has(column.kind) ? "YYYY-MM-DD" : ""
+                      }
                       onChange={(e) => setFilter(index, { value: e.target.value })}
                       className={inputClass}
                     />

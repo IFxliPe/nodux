@@ -34,6 +34,16 @@ export function groupableColumns(cols: ColumnProfile[]): ColumnProfile[] {
   return cols.filter((c) => c.role === "dimension" || c.role === "time");
 }
 
+/** "is one of" is typed as "a, b": the backend needs a list. */
+function normalised(clause: FilterClause): FilterClause {
+  if (clause.op !== "in" || Array.isArray(clause.value)) return clause;
+  const values = String(clause.value)
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return { ...clause, value: values };
+}
+
 function filled(clause: FilterClause): boolean {
   if (!clause.column) return false;
   const values = Array.isArray(clause.value) ? clause.value : [clause.value];
@@ -59,7 +69,7 @@ export function toQuery(
       measure: { agg: state.agg, column: state.agg === "count" ? null : state.column },
       group_by: [...state.group_by],
       time_grain: hasDateGroup ? state.time_grain : null,
-      filters: state.filters.filter(filled),
+      filters: state.filters.map(normalised).filter(filled),
       sort: state.sort,
       limit: state.limit,
     },

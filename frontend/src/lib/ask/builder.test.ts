@@ -76,6 +76,18 @@ describe("toQuery", () => {
     });
   });
 
+  it("sends an 'in' filter typed as text as a list of values", () => {
+    const state = {
+      ...emptyBuilder(),
+      agg: "count" as const,
+      filters: [{ column: "country", op: "in" as const, value: "Colombia, Germany" }],
+    };
+    const result = toQuery(state, SURVEY_COLUMNS);
+    expect("query" in result && result.query.filters).toEqual([
+      { column: "country", op: "in", value: ["Colombia", "Germany"] },
+    ]);
+  });
+
   it("sends no column for count and keeps a grain only with a date group", () => {
     const state = {
       ...emptyBuilder(),
