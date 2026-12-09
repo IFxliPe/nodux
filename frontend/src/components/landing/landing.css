@@ -799,8 +799,9 @@
    ------------------------------------------------------------------ */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
+    /* Clip sideways only: layers may bleed up/down into the next act. */
     .landing[data-touch] .ld-act {
-      overflow: clip;
+      overflow-x: clip;
     }
 
     /* Act 1: NEXUS zooms and fades as the page leaves it (echo of the desktop zoom). */
@@ -821,19 +822,58 @@
       view-timeline-name: --ld-ask;
     }
 
-    /* The photo layer fades into the page at both edges: no hard cut between acts. */
+    /* The clouds bleed up into act 1 and down into act 3 with long, eased
+       fades: NEXUS zooms away and the page flies into the sky, no seam. */
     .landing[data-touch] .ld-act--ask::before {
       content: "";
       position: absolute;
-      inset: -18% 0;
+      inset: -55% 0 -30%;
       z-index: -1;
       background:
         linear-gradient(180deg, rgb(30 16 90 / 0.55), rgb(30 16 90 / 0.25)),
         var(--ld-clouds-dark) center / cover;
-      -webkit-mask: linear-gradient(transparent 12%, #000 30%, #000 70%, transparent 88%);
-      mask: linear-gradient(transparent 12%, #000 30%, #000 70%, transparent 88%);
+      -webkit-mask: linear-gradient(
+        transparent 0%,
+        rgb(0 0 0 / 0.15) 14%,
+        rgb(0 0 0 / 0.55) 26%,
+        #000 38%,
+        #000 70%,
+        rgb(0 0 0 / 0.55) 82%,
+        rgb(0 0 0 / 0.15) 92%,
+        transparent 100%
+      );
+      mask: linear-gradient(
+        transparent 0%,
+        rgb(0 0 0 / 0.15) 14%,
+        rgb(0 0 0 / 0.55) 26%,
+        #000 38%,
+        #000 70%,
+        rgb(0 0 0 / 0.55) 82%,
+        rgb(0 0 0 / 0.15) 92%,
+        transparent 100%
+      );
       animation: ld-t-drift linear both;
       animation-timeline: --ld-ask;
+    }
+
+    /* Act 3: the grid moves to a layer that fades in and out at its edges. */
+    .landing[data-touch] .ld-engine {
+      isolation: isolate;
+      background: none;
+    }
+
+    .landing[data-touch] .ld-engine::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 72px 72px;
+      background-position: center -1px;
+      -webkit-mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+      mask: linear-gradient(transparent, #000 25%, #000 75%, transparent);
     }
 
     :root[data-theme="light"] .landing[data-touch] .ld-act--ask::before {
@@ -867,11 +907,11 @@
 
 @keyframes ld-t-drift {
   from {
-    transform: translate3d(0, -12%, 0);
+    transform: translate3d(0, -6%, 0);
   }
 
   to {
-    transform: translate3d(0, 12%, 0);
+    transform: translate3d(0, 6%, 0);
   }
 }
 
