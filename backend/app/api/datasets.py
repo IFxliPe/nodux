@@ -166,6 +166,7 @@ def _table_limits(settings: Settings) -> TableLimits:
         max_rows=settings.upload_max_rows,
         max_columns=settings.explore_max_columns,
         max_cells=settings.explore_max_cells,
+        max_xlsx_cells=settings.explore_max_xlsx_cells,
     )
 
 

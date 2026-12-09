@@ -143,3 +143,21 @@ def test_xlsx_empty_sheet():
         load_table(_save(Workbook()), "t.xlsx", LIMITS)
     assert err.value.status == 422
     assert err.value.code == "empty_file"
+
+
+def test_xlsx_cell_cap_stops_reading_early():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["a", "b", "c"])
+    for i in range(10):
+        ws.append([i, i, i])
+    limits = TableLimits(max_bytes=5_000_000, max_rows=1000, max_columns=200, max_cells=1_000_000, max_xlsx_cells=20)
+    with pytest.raises(AppError) as err:
+        load_table(_save(wb), "t.xlsx", limits)
+    assert err.value.status == 413
+    assert err.value.code == "too_many_cells"
+    assert "CSV" in err.value.message
+
+
+def test_xlsx_cell_cap_default_is_lower_than_csv():
+    assert LIMITS.max_xlsx_cells < LIMITS.max_cells

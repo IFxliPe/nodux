@@ -30,6 +30,9 @@ class TableLimits:
     max_rows: int
     max_columns: int
     max_cells: int
+    # openpyxl reads about 100 000 cells per second, so workbooks get a
+    # lower budget than CSV to keep a request under ~10 s.
+    max_xlsx_cells: int = 300_000
 
 
 @dataclass(frozen=True)
@@ -261,6 +264,13 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
             if header is None:
                 header = cells
                 continue
+            if (len(rows) + 1) * len(header) > limits.max_xlsx_cells:
+                raise AppError(
+                    413, "too_many_cells",
+                    f"The sheet has more than {limits.max_xlsx_cells:,} cells (rows x columns), the limit "
+                    "for .xlsx files. Save the sheet as CSV (limit "
+                    f"{limits.max_cells:,} cells) and upload that instead.",
+                )
             if len(rows) >= limits.max_rows:
                 raise AppError(
                     413, "too_many_rows",

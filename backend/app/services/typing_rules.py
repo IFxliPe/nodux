@@ -44,6 +44,8 @@ CATEGORY_MAX_RATIO = 0.05
 
 TRUE_WORDS = frozenset({"yes", "y", "true", "si", "oui", "vrai", "1"})
 FALSE_WORDS = frozenset({"no", "n", "false", "non", "faux", "0"})
+# Distinct raw spellings (case, accents) a boolean column may show.
+MAX_BOOLEAN_SPELLINGS = 30
 
 DATE_FORMATS = (
     "%Y-%m-%d",
@@ -95,22 +97,32 @@ def _is_missing(value: object) -> bool:
     return value is None or (isinstance(value, float) and np.isnan(value)) or str(value).strip().lower() in NULL_MARKERS
 
 
+# Performance: columns repeat values a lot, so every per-value Python step
+# below runs once per distinct value and the result is mapped back.
+
+
+def _missing_mask(values: pd.Series) -> pd.Series:
+    markers = [u for u in pd.unique(values) if u is not None and _is_missing(u)]
+    return (values.isna() | values.isin(markers)).astype(bool)
+
+
 def _present(values: pd.Series) -> pd.Series:
-    return values[~values.map(_is_missing)].astype(object)
+    return values[~_missing_mask(values)].astype(object)
 
 
 def _vote_separator(present: pd.Series) -> str:
+    """Majority vote over rows (each distinct value weighted by its count)."""
     votes = {".": 0, ",": 0}
-    for raw in present:
+    for raw, weight in present.value_counts().items():
         text = _CURRENCY.sub("", raw).rstrip("%")
         if "." in text and "," in text:
-            votes["." if text.rfind(".") > text.rfind(",") else ","] += 1
+            votes["." if text.rfind(".") > text.rfind(",") else ","] += weight
         elif "," in text:
             if not _GROUPED[","].match(text):
-                votes[","] += 1
+                votes[","] += weight
         elif "." in text:
             if not _GROUPED["."].match(text):
-                votes["."] += 1
+                votes["."] += weight
     return "," if votes[","] > votes["."] else "."
 
 
@@ -139,21 +151,23 @@ def _parse_number(raw: str, separator: str) -> tuple[float | None, bool]:
 
 def _numbers(present: pd.Series, separator: str) -> tuple[pd.Series, bool]:
     """Parse every present value; returns (float series with NaN, any_marker)."""
-    parsed: list[float] = []
+    lookup: dict[str, float] = {}
     any_marker = False
-    for raw in present:
+    for raw in pd.unique(present):
         value, marker = _parse_number(raw, separator)
         any_marker = any_marker or marker
-        parsed.append(np.nan if value is None else value)
-    return pd.Series(parsed, index=present.index, dtype="float64"), any_marker
+        lookup[raw] = np.nan if value is None else value
+    return present.map(lookup).astype("float64"), any_marker
 
 
 def _best_date_format(present: pd.Series) -> tuple[str | None, float, bool]:
     """Return (format, parse rate, ambiguous day/month)."""
+    counts = present.value_counts()
+    total = int(counts.sum())
     rates: dict[str, float] = {}
     for fmt in DATE_FORMATS:
-        parsed = pd.to_datetime(present, format=fmt, errors="coerce")
-        rates[fmt] = float(parsed.notna().mean())
+        parsed = pd.to_datetime(counts.index, format=fmt, errors="coerce")
+        rates[fmt] = float(counts[~parsed.isna()].sum()) / total
     best = max(DATE_FORMATS, key=lambda fmt: rates[fmt])  # first wins a tie
     ambiguous = best in ("%d/%m/%Y", "%m/%d/%Y") and rates["%d/%m/%Y"] == rates["%m/%d/%Y"]
     if ambiguous:
@@ -167,8 +181,17 @@ def _looks_like_dates(present: pd.Series) -> bool:
 
 
 def _booleans(present: pd.Series) -> pd.Series:
-    folded = present.map(_fold)
-    return folded.map(lambda v: True if v in TRUE_WORDS else (False if v in FALSE_WORDS else None))
+    lookup: dict[str, bool | None] = {}
+    for raw in pd.unique(present):
+        folded = _fold(raw)
+        lookup[raw] = True if folded in TRUE_WORDS else (False if folded in FALSE_WORDS else None)
+    return present.map(lookup).astype(object)
+
+
+def _all_boolean(present: pd.Series, distinct: int) -> bool:
+    if distinct > MAX_BOOLEAN_SPELLINGS:
+        return False
+    return all(_fold(raw) in TRUE_WORDS or _fold(raw) in FALSE_WORDS for raw in pd.unique(present))
 
 
 # ---------------------------------------------------------------- inference
@@ -183,7 +206,7 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
     if distinct == 1:
         return ColumnTyping("constant", 0)
 
-    if _booleans(present).notna().all():
+    if _all_boolean(present, distinct):
         return ColumnTyping("boolean", 0)
 
     if _looks_like_dates(present):
@@ -237,7 +260,7 @@ def _convert(values: pd.Series, typing: ColumnTyping) -> pd.Series:
     # Series.map would infer pandas' `str` dtype and turn None into NaN, so
     # missing cells are set on an object copy instead.
     clean = values.astype(object).copy()
-    clean[values.map(_is_missing).astype(bool)] = None
+    clean[_missing_mask(values)] = None
     present = clean.dropna()
     if typing.kind in ("number", "integer"):
         numbers, _ = _numbers(present, typing.decimal_separator or ".")

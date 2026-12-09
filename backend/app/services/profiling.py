@@ -63,7 +63,11 @@ def value_label(value: object, kind: ColumnKind) -> str:
 
 
 def _top_values(present: pd.Series, kind: ColumnKind) -> list[ValueCount]:
-    counts = present.map(lambda v: value_label(v, kind)).value_counts()
+    # Label each distinct value once; two values may share a label after rounding.
+    counts: dict[str, int] = {}
+    for value, count in present.value_counts().items():
+        label = value_label(value, kind)
+        counts[label] = counts.get(label, 0) + int(count)
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return [ValueCount(value=value, count=int(count)) for value, count in ordered[:TOP_VALUES]]
 
