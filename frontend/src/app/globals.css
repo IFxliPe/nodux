@@ -424,6 +424,26 @@
     transform: translateY(1px);
   }
 
+  /* Secondary button: outline, same size as the primary one. */
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    color: var(--color-fg);
+    font-weight: 500;
+    transition:
+      border-color 150ms var(--ease-out-strong),
+      transform 150ms var(--ease-out-strong);
+  }
+
+  .btn-secondary:active {
+    transform: translateY(1px);
+  }
+
   /* Secondary action: quiet text link with an underline. */
   .link-quiet {
     display: inline-flex;
@@ -443,6 +463,10 @@
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover {
       background-color: var(--color-accent);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--color-accent);
     }
 
     .link-quiet:hover {

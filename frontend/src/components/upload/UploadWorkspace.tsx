@@ -2,67 +2,112 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { ApiError, validateDataset } from "@/lib/api/client";
-import type { ColumnMapping, DatasetValidationResponse } from "@/lib/api/types";
+import { ApiError, profileDataset } from "@/lib/api/client";
+import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
+import { SAMPLES, loadSample } from "@/lib/explore/samples";
 
-import { Dashboard } from "@/components/dashboard/Dashboard";
+import { ProfileView } from "./ProfileView";
+import { SalesWorkspace } from "./SalesWorkspace";
 
-import { ValidationReport } from "./ValidationReport";
+type View = "profile" | "explore" | "sales";
 
-type State =
+type Status =
   | { kind: "idle" }
-  | { kind: "checking"; file: File }
-  | { kind: "done"; file: File; report: DatasetValidationResponse }
-  | { kind: "error"; file: File; message: string };
-
-const SAMPLE_URL = "/samples/nexus-retail-sample-synthetic.csv";
+  | { kind: "loading"; name: string }
+  | { kind: "error"; name: string; message: string };
 
 /**
- * Upload a CSV, show the backend's validation report, and let the user fix
- * the column mapping. The file is checked by the backend and not stored.
+ * Upload any table (CSV or XLSX). The backend profiles every column; the
+ * user can change column types, then open the explorer or, for sales files,
+ * the sales dashboard. The browser keeps the file and re-sends it on every
+ * request: nothing is stored on the server.
  */
 export function UploadWorkspace() {
-  const [state, setState] = useState<State>({ kind: "idle" });
-  const [draft, setDraft] = useState<ColumnMapping>({});
+  const [file, setFile] = useState<File | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
+  const [overrides, setOverrides] = useState<KindOverrides>({});
+  const [profile, setProfile] = useState<ProfileResponse | null>(null);
+  // Bumped on every new profile so the column table drops its draft.
+  const [profileKey, setProfileKey] = useState(0);
+  const [view, setView] = useState<View>("profile");
+  const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
-  const [showDashboard, setShowDashboard] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const inputId = useId();
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
-  async function check(file: File, mapping?: ColumnMapping) {
+  async function runProfile(
+    next: File,
+    nextSheet: string | null,
+    nextOverrides: KindOverrides,
+    keepProfile: boolean,
+  ) {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
-    setState({ kind: "checking", file });
-    setShowDashboard(false);
+    setFile(next);
+    setSheet(nextSheet);
+    setOverrides(nextOverrides);
+    setView("profile");
+    if (!keepProfile) setProfile(null);
+    setStatus({ kind: "loading", name: next.name });
     try {
-      const report = await validateDataset(file, mapping, controller.signal);
-      setDraft(report.mapping);
-      setState({ kind: "done", file, report });
+      const result = await profileDataset(
+        next,
+        { sheet: nextSheet, overrides: nextOverrides },
+        controller.signal,
+      );
+      setProfile(result);
+      setSheet(result.sheet);
+      setProfileKey((k) => k + 1);
+      setStatus({ kind: "idle" });
     } catch (error: unknown) {
       if (controller.signal.aborted) return;
-      const message =
-        error instanceof ApiError ? error.message : "The file could not be checked.";
-      setState({ kind: "error", file, message });
+      const message = error instanceof ApiError ? error.message : "The file could not be read.";
+      setStatus({ kind: "error", name: next.name, message });
     }
   }
 
   function pick(files: FileList | null) {
-    const file = files?.[0];
-    if (file) void check(file);
+    const next = files?.[0];
+    if (next) void runProfile(next, null, {}, false);
   }
 
-  const busy = state.kind === "checking";
-  const report = state.kind === "done" ? state.report : null;
-  const usedColumns = new Set(Object.values(draft).filter((c): c is string => c !== null));
-  const canAnalyze =
-    report !== null &&
-    report.missing_required.length === 0 &&
-    (report.quality.valid_rows ?? 0) > 0;
-  const mappingChanged =
-    report !== null && report.fields.some((f) => (draft[f.name] ?? null) !== report.mapping[f.name]);
+  async function trySample(url: string) {
+    try {
+      const sample = await loadSample(url);
+      await runProfile(sample, null, {}, false);
+    } catch {
+      setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: "The sample could not be loaded." });
+    }
+  }
+
+  const busy = status.kind === "loading";
+
+  if (file && profile && view === "sales") {
+    return (
+      <div>
+        <BackButton onBack={() => setView("profile")} />
+        <div className="mt-6">
+          <SalesWorkspace file={file} />
+        </div>
+      </div>
+    );
+  }
+
+  if (file && profile && view === "explore") {
+    return (
+      <div>
+        <BackButton onBack={() => setView("profile")} />
+        <h2 className="mt-6 text-xl font-semibold">Explore</h2>
+        <p className="mt-2 text-fg-soft">
+          {profile.filename}
+          {sheet ? ` · ${sheet}` : ""} · {Object.keys(overrides).length} type changes
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -81,14 +126,14 @@ export function UploadWorkspace() {
           dragging ? "border-accent bg-surface" : "border-line"
         }`}
       >
-        <p className="text-fg-soft">Drop a CSV file here, or</p>
+        <p className="text-fg-soft">Drop a file here, or</p>
         <label htmlFor={inputId} className="btn-primary cursor-pointer">
-          Choose a CSV file
+          Choose a file
         </label>
         <input
           id={inputId}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.xlsx"
           className="sr-only"
           disabled={busy}
           onChange={(event) => {
@@ -98,118 +143,61 @@ export function UploadWorkspace() {
           }}
         />
         <p className="text-small text-fg-mute">
-          CSV only, up to 5 MB and 50,000 rows. UTF-8 is preferred. The file is checked and
+          CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is read and
           not stored.
         </p>
-        <a id="sample" href={SAMPLE_URL} download className="link-quiet text-small">
-          Download the synthetic sample file (invented data)
-        </a>
+        <div id="sample" className="flex flex-col items-center gap-2">
+          <p className="text-small text-fg-soft">Or try a sample (synthetic data):</p>
+          <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+            {SAMPLES.map((sample) => (
+              <li key={sample.id} className="flex flex-wrap items-center justify-center gap-x-3">
+                <button
+                  type="button"
+                  className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void trySample(sample.url)}
+                >
+                  Try {sample.label}
+                </button>
+                <a href={sample.url} download className="link-quiet text-small">
+                  Download
+                  <span className="sr-only"> {sample.label} sample</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
       <div aria-live="polite" className="mt-6 min-h-6">
-        {state.kind === "checking" && (
-          <p className="text-fg-soft">Checking {state.file.name}…</p>
-        )}
-        {state.kind === "error" && (
+        {status.kind === "loading" && <p className="text-fg-soft">Reading {status.name}…</p>}
+        {status.kind === "error" && (
           <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">{state.file.name} was not accepted</p>
-            <p className="mt-1 text-fg-soft">{state.message}</p>
+            <p className="font-medium text-warn">{status.name} was not accepted</p>
+            <p className="mt-1 text-fg-soft">{status.message}</p>
           </div>
         )}
       </div>
 
-      {report && state.kind === "done" && (
-        <>
-          <section aria-labelledby="mapping-title" className="mt-10">
-            <h2 id="mapping-title" className="text-xl font-semibold">
-              Column mapping
-            </h2>
-            <p className="mt-2 text-small text-fg-mute">
-              {report.mapping_source === "detected"
-                ? "Detected from the column names. Change any field and check again."
-                : "Your mapping. Change any field and check again."}
-            </p>
-            <form
-              className="mt-6"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void check(state.file, draft);
-              }}
-            >
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {report.fields.map((field) => {
-                  const selectId = `${inputId}-${field.name}`;
-                  const missing = field.required && !draft[field.name];
-                  return (
-                    <div key={field.name}>
-                      <label htmlFor={selectId} className="block text-small text-fg-soft">
-                        {field.label}
-                        {field.required ? " (required)" : " (optional)"}
-                      </label>
-                      <select
-                        id={selectId}
-                        value={draft[field.name] ?? ""}
-                        onChange={(event) =>
-                          setDraft({ ...draft, [field.name]: event.target.value || null })
-                        }
-                        aria-invalid={missing}
-                        className={`mt-1 min-h-11 w-full border bg-surface px-3 text-fg ${
-                          missing ? "border-warn" : "border-line"
-                        }`}
-                      >
-                        <option value="">Not mapped</option>
-                        {report.columns.map((column) => (
-                          <option
-                            key={column}
-                            value={column}
-                            disabled={usedColumns.has(column) && draft[field.name] !== column}
-                          >
-                            {column}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-              <button type="submit" className="btn-primary mt-6 disabled:cursor-not-allowed disabled:opacity-50" disabled={!mappingChanged}>
-                Check again with this mapping
-              </button>
-            </form>
-          </section>
-          <section aria-labelledby="dashboard-title" className="mt-12">
-            <h2 id="dashboard-title" className="text-xl font-semibold">
-              Dashboard
-            </h2>
-            {!canAnalyze ? (
-              <p className="mt-2 text-small text-fg-mute">
-                The dashboard needs every required field mapped and at least one valid row.
-              </p>
-            ) : showDashboard && !mappingChanged ? (
-              <Dashboard file={state.file} mapping={report.mapping} />
-            ) : (
-              <>
-                <p className="mt-2 text-small text-fg-mute">
-                  {mappingChanged
-                    ? "Check the file again with the new mapping before building the dashboard."
-                    : report.status === "has_errors"
-                      ? "Rows with errors are left out of every figure. The count is shown on the dashboard."
-                      : "Revenue, cost, profit and margin, calculated by the backend from the valid rows."}
-                </p>
-                <button
-                  type="button"
-                  className="btn-primary mt-4 disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={mappingChanged}
-                  onClick={() => setShowDashboard(true)}
-                >
-                  Build the dashboard
-                </button>
-              </>
-            )}
-          </section>
-          <ValidationReport report={report} />
-        </>
+      {file && profile && (
+        <ProfileView
+          key={profileKey}
+          profile={profile}
+          busy={busy}
+          onSheet={(next) => void runProfile(file, next, {}, true)}
+          onOverrides={(next) => void runProfile(file, sheet, next, true)}
+          onExplore={() => setView("explore")}
+          onSales={() => setView("sales")}
+        />
       )}
     </div>
+  );
+}
+
+function BackButton({ onBack }: { onBack(): void }) {
+  return (
+    <button type="button" className="link-quiet" onClick={onBack}>
+      ← Back to columns
+    </button>
   );
 }

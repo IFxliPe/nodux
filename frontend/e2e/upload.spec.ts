@@ -26,6 +26,7 @@ test.describe("upload and dashboard", () => {
     const errors = collectErrors(page);
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await page.getByRole("button", { name: "Open sales dashboard" }).click();
 
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
     await page.getByRole("button", { name: "Build the dashboard" }).click();
@@ -70,6 +71,7 @@ test.describe("upload and dashboard", () => {
     await page.addInitScript(() => localStorage.setItem("nexus-theme", "dark"));
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await page.getByRole("button", { name: "Open sales dashboard" }).click();
     await page.getByRole("button", { name: "Build the dashboard" }).click();
     await expect(page.getByRole("button", { name: "Download summary (CSV)" })).toBeEnabled();
     await expectNoSeriousA11yViolations(page);

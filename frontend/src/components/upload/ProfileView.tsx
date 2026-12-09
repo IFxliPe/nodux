@@ -1,0 +1,203 @@
+"use client";
+
+import { useId, useState } from "react";
+
+import {
+  OVERRIDE_KINDS,
+  type ColumnKind,
+  type KindOverrides,
+  type ProfileResponse,
+} from "@/lib/api/exploreTypes";
+import { KIND_LABEL, columnWarningLabel } from "@/lib/explore/text";
+import { formatCount, formatPct } from "@/lib/format";
+
+type Props = {
+  profile: ProfileResponse;
+  busy: boolean;
+  onSheet(sheet: string): void;
+  onOverrides(overrides: KindOverrides): void;
+  onExplore(): void;
+  onSales(): void;
+};
+
+/** Overrides the backend applied, read back from the profile. */
+function appliedOverrides(profile: ProfileResponse): KindOverrides {
+  const result: KindOverrides = {};
+  for (const column of profile.columns) {
+    if (column.overridden) result[column.name] = column.kind;
+  }
+  return result;
+}
+
+function sameOverrides(a: KindOverrides, b: KindOverrides): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+}
+
+/**
+ * What the backend found in the file: one row per column with its detected
+ * type, which the user can change before exploring.
+ */
+export function ProfileView({ profile, busy, onSheet, onOverrides, onExplore, onSales }: Props) {
+  const applied = appliedOverrides(profile);
+  const [draft, setDraft] = useState<KindOverrides>(applied);
+  const sheetId = useId();
+  const changed = !sameOverrides(draft, applied);
+
+  function setKind(column: string, kind: string) {
+    const next = { ...draft };
+    if (kind === "") delete next[column];
+    else next[column] = kind as ColumnKind;
+    setDraft(next);
+  }
+
+  return (
+    <section aria-labelledby="profile-title" className="mt-10" aria-busy={busy}>
+      <h2 id="profile-title" className="text-xl font-semibold">
+        Columns found
+      </h2>
+      <p className="mt-2 text-fg-soft">
+        {profile.filename} · {formatCount(profile.rows)} rows · {formatCount(profile.columns_count)}{" "}
+        columns
+      </p>
+
+      {profile.sheets.length > 1 && (
+        <div className="mt-4">
+          <label htmlFor={sheetId} className="block text-small text-fg-soft">
+            Sheet
+          </label>
+          <select
+            id={sheetId}
+            value={profile.sheet ?? ""}
+            disabled={busy}
+            onChange={(event) => onSheet(event.target.value)}
+            className="mt-1 min-h-11 w-full max-w-xs border border-line bg-surface px-3 text-fg"
+          >
+            {profile.sheets.map((sheet) => (
+              <option key={sheet} value={sheet}>
+                {sheet}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {(profile.warnings.length > 0 || profile.notices.length > 0) && (
+        <ul className="mt-4 space-y-1 text-small">
+          {profile.warnings.map((w, i) => (
+            <li key={`w-${i}`} className="text-warn">
+              {w.message}
+            </li>
+          ))}
+          {profile.notices.map((n, i) => (
+            <li key={`n-${i}`} className="text-fg-soft">
+              {n}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-6 flex flex-wrap items-start gap-4">
+        <button
+          type="button"
+          className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy || changed}
+          onClick={onExplore}
+        >
+          Explore
+        </button>
+        {profile.sales_template !== null && (
+          <div>
+            <button
+              type="button"
+              className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={busy || changed}
+              onClick={onSales}
+            >
+              Open sales dashboard
+            </button>
+            <p className="mt-1 text-small text-fg-mute">This file looks like sales data.</p>
+          </div>
+        )}
+      </div>
+      {changed && (
+        <p className="mt-2 text-small text-fg-mute">Apply the type changes before exploring.</p>
+      )}
+
+      <form
+        className="mt-8"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onOverrides(draft);
+        }}
+      >
+        <div className="overflow-x-auto border border-line">
+          <table className="w-full min-w-[40rem] text-left text-small">
+            <caption className="sr-only">Columns, detected types and sample values</caption>
+            <thead className="text-fg-mute">
+              <tr className="border-b border-line">
+                <th scope="col" className="px-3 py-2 font-medium">Column</th>
+                <th scope="col" className="px-3 py-2 font-medium">Type</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Missing</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Distinct</th>
+                <th scope="col" className="px-3 py-2 font-medium">Sample values</th>
+                <th scope="col" className="px-3 py-2 font-medium">Change type</th>
+              </tr>
+            </thead>
+            <tbody>
+              {profile.columns.map((column) => (
+                <tr key={column.name} className="border-b border-line last:border-b-0 align-top">
+                  <th scope="row" className="px-3 py-2 font-medium break-all">
+                    {column.name}
+                  </th>
+                  <td className="px-3 py-2">
+                    <span className="whitespace-nowrap">{KIND_LABEL[column.kind]}</span>
+                    {column.overridden && <span className="text-fg-mute"> (changed)</span>}
+                    {column.warnings.length > 0 && (
+                      <ul className="mt-1 text-warn">
+                        {column.warnings.map((code) => (
+                          <li key={code}>{columnWarningLabel(code)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatPct(column.missing_pct)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatCount(column.distinct)}</td>
+                  <td className="px-3 py-2 text-fg-soft">
+                    {column.top_values
+                      .slice(0, 3)
+                      .map((v) => v.value)
+                      .join(", ") || "—"}
+                  </td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label={`Type of ${column.name}`}
+                      value={draft[column.name] ?? ""}
+                      disabled={busy}
+                      onChange={(event) => setKind(column.name, event.target.value)}
+                      className="min-h-11 w-full border border-line bg-surface px-2 text-fg"
+                    >
+                      <option value="">Auto</option>
+                      {OVERRIDE_KINDS.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {KIND_LABEL[kind]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <button
+          type="submit"
+          className="btn-primary mt-4 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy || !changed}
+        >
+          Apply types
+        </button>
+      </form>
+    </section>
+  );
+}

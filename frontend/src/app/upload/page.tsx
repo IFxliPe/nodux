@@ -6,7 +6,8 @@ import { UploadWorkspace } from "@/components/upload/UploadWorkspace";
 
 export const metadata: Metadata = {
   title: "Upload data · NEXUS BI",
-  description: "Upload a retail sales CSV and check its quality, then explore revenue, cost and margin.",
+  description:
+    "Upload any table, a CSV or an Excel sheet: NEXUS BI profiles every column and builds an explorer you can filter.",
 };
 
 export default function UploadPage() {
@@ -16,9 +17,7 @@ export default function UploadPage() {
       <main id="main" className="mx-auto w-full max-w-wide flex-1 px-gutter py-16">
         <h1 className="font-display text-heading">Upload data</h1>
         <p className="mt-4 max-w-measure text-fg-soft">
-          Upload a CSV of retail sales: one row per order line, with an order ID, date,
-          category, quantity, unit price and unit cost. NEXUS BI checks every row and shows
-          what it found, then builds a dashboard from the valid rows.
+          Upload any table: a CSV or an Excel sheet. NEXUS BI profiles every column, then builds an explorer you can filter. Sales files can also open the sales dashboard.
         </p>
         <div className="mt-10">
           <UploadWorkspace />
