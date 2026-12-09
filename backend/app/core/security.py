@@ -5,7 +5,6 @@ streamed and error answers alike, without buffering bodies.
 """
 
 import math
-import os
 import time
 from collections.abc import Callable
 
@@ -131,22 +130,6 @@ class RateLimitMiddleware:
                 del self._windows[ip]
 
 
-def _log_proxy_chain(scope: Scope) -> None:
-    """TEMP: log the shape of the proxy chain without logging any IP."""
-    headers = {name.decode("latin-1"): value.decode("latin-1") for name, value in scope["headers"]}
-    xff = [item.strip() for item in headers.get("x-forwarded-for", "").split(",") if item.strip()]
-    cf = headers.get("cf-connecting-ip")
-    ip_headers = sorted(h for h in headers if "ip" in h or "forward" in h or h.startswith("cf-"))
-    print(
-        "proxy-chain:",
-        f"xff_len={len(xff)}",
-        f"cf_ip_index={xff.index(cf) if cf in xff else None}",
-        f"last_is_private={xff[-1].startswith(('10.', '172.', '192.168.')) if xff else None}",
-        f"headers={ip_headers}",
-        flush=True,
-    )
-
-
 def _client_ip(scope: Scope, trusted_proxy_hops: int = 0) -> str:
     """Client IP for rate limiting.
 
@@ -154,8 +137,6 @@ def _client_ip(scope: Scope, trusted_proxy_hops: int = 0) -> str:
     right of X-Forwarded-For was written by our outermost proxy. Entries
     further left come from the client and are never trusted.
     """
-    if os.environ.get("NEXUS_DEBUG_PROXY_CHAIN") == "1":  # TEMP diagnostic, remove
-        _log_proxy_chain(scope)
     if trusted_proxy_hops > 0:
         forwarded = [
             value.decode("latin-1")

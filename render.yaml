@@ -21,8 +21,10 @@ services:
       # Render dashboard once the frontend URL is known.
       - key: NEXUS_CORS_ORIGINS
         sync: false
-      # Render's proxy appends the real client IP to X-Forwarded-For.
+      # Measured on 2026-12-09: X-Forwarded-For arrives as
+      # "<client>, <Cloudflare edge>, <Render internal>". The client IP is
+      # third from the right; entries further left are client-sent.
       - key: NEXUS_TRUSTED_PROXY_HOPS
-        value: "1"
+        value: "3"
       - key: NEXUS_RATE_LIMIT_PER_MINUTE
         value: "30"

@@ -31,7 +31,7 @@ Backend (all prefixed `NEXUS_`; full list in [`backend/.env.example`](../backend
 |---|---|---|
 | `NEXUS_ENVIRONMENT` | `production` | Hides `/docs` and `/openapi.json`, and requires `https://` CORS origins |
 | `NEXUS_CORS_ORIGINS` | Vercel URL(s) | Only the frontend may call the API from a browser |
-| `NEXUS_TRUSTED_PROXY_HOPS` | `1` | Rate limit per real client IP behind Render's proxy |
+| `NEXUS_TRUSTED_PROXY_HOPS` | `3` | Rate limit per real client IP behind Cloudflare and Render's proxy (measured, see below) |
 | `NEXUS_RATE_LIMIT_PER_MINUTE` | `30` | Per IP, per process (one worker) |
 | `PYTHON_VERSION` | `3.15.2` | Same as CI. If Render does not offer it yet, use the newest 3.x it offers and run the tests on that version |
 
@@ -46,7 +46,9 @@ Run them on the deployed URLs before sharing the link.
 - [ ] Landing loads at 390 and 1440 px in both themes, with no console errors (watch for CSP errors).
 - [ ] `/upload` with the synthetic sample: validation, dashboard, export CSV download.
 - [ ] CORS: a request from another origin gets no `Access-Control-Allow-Origin`.
-- [ ] Rate limit and proxy hops: send 31 quick requests to `/api/v1/datasets/validate`. The 31st should return 429. Then, from a second network (for example a phone on mobile data), confirm that you are **not** limited. If every client shares one limit, the hop count is wrong: Render's proxy chain is longer than 1. Increase `NEXUS_TRUSTED_PROXY_HOPS` only after you have checked the real `X-Forwarded-For` chain.
+- [ ] Rate limit and proxy hops: send 31 quick requests to `/api/v1/datasets/validate`. The 31st should return 429. Then, from a second network (for example a phone on mobile data), confirm that you are **not** limited. If no request is ever limited, or every client shares one limit, the hop count is wrong. Change `NEXUS_TRUSTED_PROXY_HOPS` only after you have checked the real `X-Forwarded-For` chain.
+
+**Measured chain (2026-12-09).** `*.onrender.com` sits behind Cloudflare. `X-Forwarded-For` arrives with three entries: client, Cloudflare edge, Render internal (private). The edge entry changes per request, so with `1` hop every request looked like a new client and the limit never fired. A client-sent `X-Forwarded-For` is kept and pushed to the left, so `3` hops still points at the real client. The request also carries `CF-Connecting-IP`, which matched the first entry. If Render changes its proxy chain, re-measure.
 - [ ] Response headers: `Strict-Transport-Security` (set by the hosts), `Content-Security-Policy`, `X-Frame-Options: DENY`.
 - [ ] Lighthouse mobile on the Vercel URL (`npx.cmd --yes lighthouse <url>`). Record the scores in the status.
 

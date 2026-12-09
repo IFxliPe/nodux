@@ -50,7 +50,7 @@ Frontend (`frontend/src/lib/securityHeaders.ts`, wired in `next.config.ts`):
 ## Known limits
 
 - **Rate limit is per process.** Several workers each count separately, so production runs one worker (`render.yaml`).
-- **Client IP behind a proxy** comes from `NEXUS_TRUSTED_PROXY_HOPS` (M10): with `1`, the last `X-Forwarded-For` entry, the one the host's proxy writes. Entries to its left are client-sent and ignored, so a forged header cannot dodge the limit. uvicorn's `--proxy-headers --forwarded-allow-ips='*'` is not used: it trusts the leftmost, forgeable entry. Check the hop count after the first deploy (docs/DEPLOYMENT.md).
+- **Client IP behind a proxy** comes from `NEXUS_TRUSTED_PROXY_HOPS` (M10): with `N`, the `X-Forwarded-For` entry N places from the right, the one the outermost trusted proxy writes. On Render it is `3` (client, Cloudflare edge, Render internal; measured, see docs/DEPLOYMENT.md). Entries to its left are client-sent and ignored, so a forged header cannot dodge the limit. uvicorn's `--proxy-headers --forwarded-allow-ips='*'` is not used: it trusts the leftmost, forgeable entry. Check the hop count after the first deploy (docs/DEPLOYMENT.md).
 - **CSP allows inline scripts.** The theme boot script and Next.js inline payloads need it; nonces would make every page dynamic. Revisit if the app ever renders user HTML.
 - **HTTPS and HSTS** are the host's job (Vercel and Render serve HTTPS with HSTS); not set here because the app runs on `http://localhost` in development.
 - **Third-party media removed (M10).** The landing slabs are our own WebGL2 scene (`components/landing/slabs-gl/`) with a poster rendered from it; the CSP allows no external host for images or media.
