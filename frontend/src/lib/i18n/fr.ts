@@ -53,6 +53,9 @@ export const fr: Messages = {
     checkedLabel: "des lignes vérifiées avant tout indicateur",
     languagesValue: "4",
     languagesLabel: "langues",
+    previewLabel: "Chiffre d’affaires · 6 derniers mois",
+    previewDelta: "vs période précédente",
+    previewAria: "Aperçu du tableau de bord",
   },
   common: {
     synthetic: "Exemple synthétique",

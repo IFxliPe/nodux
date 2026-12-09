@@ -51,6 +51,9 @@ export const es: Messages = {
     checkedLabel: "filas revisadas antes de cualquier métrica",
     languagesValue: "4",
     languagesLabel: "idiomas",
+    previewLabel: "Ingresos · últimos 6 meses",
+    previewDelta: "vs. periodo anterior",
+    previewAria: "Vista previa del dashboard",
   },
   common: {
     synthetic: "Ejemplo sintético",

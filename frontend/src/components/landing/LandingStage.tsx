@@ -8,6 +8,7 @@ import { useLocale } from "@/lib/i18n/useLocale";
 import { useTheme } from "@/lib/useTheme";
 import { AskDemo } from "./AskDemo";
 import { CLOUDS_DARK, CLOUDS_LIGHT } from "./assets";
+import { DashPreview } from "./DashPreview";
 import { ProgressDots } from "./ProgressDots";
 import { Slabs } from "./Slabs";
 import { useTouchSlabs } from "./useTouchSlabs";
@@ -200,6 +201,7 @@ export function LandingStage({ isStatic, stageRef, askActive, touchMotion = fals
         {/* Act 4 · Start */}
         <section id="act-start" className="ld-act ld-act--start" aria-labelledby="act-start-title">
           <div className="ld-final" data-el="final">
+            {touchMotion && <DashPreview />}
             <h2 id="act-start-title">{t.start.title}</h2>
             <p>{t.start.body}</p>
             <div className="ld-final-actions">

@@ -54,6 +54,9 @@ export const en = {
     checkedLabel: "rows checked before any metric",
     languagesValue: "4",
     languagesLabel: "languages",
+    previewLabel: "Revenue · last 6 months",
+    previewDelta: "vs. previous period",
+    previewAria: "Dashboard preview",
   },
   common: {
     synthetic: "Synthetic example",

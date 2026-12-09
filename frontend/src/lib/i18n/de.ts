@@ -51,6 +51,9 @@ export const de: Messages = {
     checkedLabel: "der Zeilen geprüft vor jeder Kennzahl",
     languagesValue: "4",
     languagesLabel: "Sprachen",
+    previewLabel: "Umsatz · letzte 6 Monate",
+    previewDelta: "ggü. Vorperiode",
+    previewAria: "Dashboard-Vorschau",
   },
   common: {
     synthetic: "Synthetisches Beispiel",
