@@ -1,13 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 
-import { autoState, type Action, type DashboardState, type History, type HistoryAction, reduce } from "./state";
+import {
+  autoState,
+  describeChange,
+  type Action,
+  type ChangeKind,
+  type DashboardState,
+  type History,
+  type HistoryAction,
+  reduce,
+} from "./state";
 import { loadState, saveState } from "./storage";
 
 const SAVE_DELAY_MS = 300;
+
+/** What the last undo or redo changed, for a polite live region. */
+export interface Announcement {
+  kind: ChangeKind;
+  redo: boolean;
+  /** Bumps on every undo/redo so the same words are read again. */
+  n: number;
+}
 
 interface Store {
   pack: DashboardPack;
@@ -34,15 +51,29 @@ export function useDashboardState(pack: DashboardPack): {
   dispatch: (action: Action | { type: "undo" } | { type: "redo" }) => void;
   canUndo: boolean;
   canRedo: boolean;
+  announcement: Announcement | null;
 } {
   const [store, setStore] = useState<Store>(() => freshStore(pack));
   const current = store.pack === pack ? store : freshStore(pack);
   if (current !== store) setStore(current);
 
   const auto = useMemo(() => autoState(pack), [pack]);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  const latest = useRef(current.history);
+  useEffect(() => {
+    latest.current = current.history;
+  });
 
   const dispatch = useCallback(
     (action: HistoryAction) => {
+      const h = latest.current;
+      if (action.type === "undo" && h.past.length > 0) {
+        const kind = describeChange(h.past[h.past.length - 1], h.present);
+        setAnnouncement((a) => ({ kind, redo: false, n: (a?.n ?? 0) + 1 }));
+      } else if (action.type === "redo" && h.future.length > 0) {
+        const kind = describeChange(h.present, h.future[0]);
+        setAnnouncement((a) => ({ kind, redo: true, n: (a?.n ?? 0) + 1 }));
+      }
       setStore((s) => {
         const history = reduce(s.history, action, auto);
         return history === s.history ? s : { ...s, history };
@@ -82,5 +113,6 @@ export function useDashboardState(pack: DashboardPack): {
     dispatch,
     canUndo: current.history.past.length > 0,
     canRedo: current.history.future.length > 0,
+    announcement,
   };
 }

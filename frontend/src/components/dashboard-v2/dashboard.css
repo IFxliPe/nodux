@@ -913,3 +913,71 @@
   color: var(--color-fg-soft);
   font-size: 0.8125rem;
 }
+
+/* Task 8: toolbar, drag handle, drag states */
+.dv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dv-toolbtn {
+  min-height: 2.25rem;
+  padding: 0 0.9rem;
+  font-size: 0.875rem;
+}
+
+.dv-toolbtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dv-toolbar__said {
+  min-height: 1.25rem;
+  color: var(--color-fg-soft);
+  font-size: 0.8125rem;
+}
+
+.dv-block__tools {
+  display: flex;
+  align-items: center;
+}
+
+.dv-handle {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2.75rem;
+  color: var(--color-fg-mute);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dv-block.is-dragging {
+  opacity: 0.6;
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 2px;
+}
+
+.dv-block.is-dragging .dv-handle {
+  cursor: grabbing;
+}
+
+.dv-block.is-drop-before {
+  box-shadow: -4px 0 0 0 var(--color-accent);
+}
+
+.dv-block.is-drop-after {
+  box-shadow: 4px 0 0 0 var(--color-accent);
+}
+
+@media (max-width: 1023px) {
+  .dv-block.is-drop-before {
+    box-shadow: 0 -4px 0 0 var(--color-accent);
+  }
+
+  .dv-block.is-drop-after {
+    box-shadow: 0 4px 0 0 var(--color-accent);
+  }
+}

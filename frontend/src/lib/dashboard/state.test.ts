@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fixtureCase } from "@/lib/pack/fixtures";
 
-import { autoState, type History, HISTORY_LIMIT, reduce, sliceOf, type Action } from "./state";
+import { autoState, describeChange, type History, HISTORY_LIMIT, reduce, sliceOf, type Action } from "./state";
 
 const pack = fixtureCase("survey").pack;
 const auto = autoState(pack);
@@ -138,5 +138,29 @@ describe("sliceOf", () => {
       { type: "drill", blockId: "share:-:country:-", step: { dimension: "country", code: 4, by: "gender" } },
     ).present;
     expect(sliceOf(state)).toEqual({ where: { country: [4], gender: [0] }, time: [1, 3] });
+  });
+});
+
+describe("describeChange", () => {
+  const pack = fixtureCase("survey").pack;
+  const auto = autoState(pack);
+  const id = auto.blocks[0].id;
+  const run = (...actions: Action[]) => actions.reduce((h, a) => reduce(h, a, auto), { past: [], present: auto, future: [] } as History).present;
+
+  it("names the one kind of change between two states", () => {
+    expect(describeChange(auto, run({ type: "move", id, to: 2 }))).toBe("move");
+    expect(describeChange(auto, run({ type: "setWidth", id, width: "full" }))).toBe("width");
+    expect(describeChange(auto, run({ type: "setView", id, view: "table" }))).toBe("view");
+    expect(describeChange(auto, run({ type: "setAgg", id, agg: "sum" }))).toBe("agg");
+    expect(describeChange(auto, run({ type: "hide", id }))).toBe("hide");
+    expect(describeChange(run({ type: "hide", id }), auto)).toBe("show");
+    expect(describeChange(auto, run({ type: "toggleFilter", column: "country", code: 1 }))).toBe("filter");
+    expect(describeChange(auto, run({ type: "setTime", range: [0, 2] }))).toBe("time");
+    expect(describeChange(auto, run({ type: "drill", blockId: id, step: { dimension: "country", code: 1, by: "gender" } }))).toBe("drill");
+  });
+
+  it("several kinds at once read as layout", () => {
+    const changed = run({ type: "hide", id }, { type: "toggleFilter", column: "country", code: 1 });
+    expect(describeChange(changed, auto)).toBe("layout");
   });
 });

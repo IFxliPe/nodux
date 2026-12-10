@@ -166,3 +166,26 @@ export function sliceOf(state: DashboardState): Slice {
   for (const step of state.drill?.steps ?? []) where[step.dimension] = [step.code];
   return { where, time: state.time };
 }
+
+export type ChangeKind = "move" | "width" | "view" | "agg" | "hide" | "show" | "filter" | "time" | "drill" | "layout";
+
+/** The one kind of change between two states, for "Undone: …"; "layout"
+ * when several kinds changed at once (e.g. restore). */
+export function describeChange(before: DashboardState, after: DashboardState): ChangeKind {
+  const kinds = new Set<ChangeKind>();
+  const ids = (s: DashboardState) => s.blocks.map((b) => b.id).join("\n");
+  if (ids(before) !== ids(after)) kinds.add("move");
+  const old = new Map(before.blocks.map((b) => [b.id, b]));
+  for (const b of after.blocks) {
+    const a = old.get(b.id);
+    if (!a) continue;
+    if (a.width !== b.width) kinds.add("width");
+    if (a.view !== b.view) kinds.add("view");
+    if (a.agg !== b.agg) kinds.add("agg");
+    if (a.hidden !== b.hidden) kinds.add(b.hidden ? "hide" : "show");
+  }
+  if (JSON.stringify(before.where) !== JSON.stringify(after.where)) kinds.add("filter");
+  if (!sameRange(before.time, after.time)) kinds.add("time");
+  if (JSON.stringify(before.drill) !== JSON.stringify(after.drill)) kinds.add("drill");
+  return kinds.size === 1 ? [...kinds][0] : "layout";
+}
