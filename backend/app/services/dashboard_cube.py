@@ -102,15 +102,19 @@ def _build(typed: TypedTable, keys: KeyColumns, dimensions: list[tuple[str, str]
         counts.append(column.notna().groupby([codes[n] for n in names], sort=True).sum().reindex(sizes.index))
         sums.append(_measure_sums(column, scale, codes, names).reindex(sizes.index))
 
+    # Plain lists: one .iloc per cell and measure was most of the time.
+    row_sizes = sizes.tolist()
+    count_lists = [count.tolist() for count in counts]
+    sum_lists = [total.tolist() for total in sums]
     cells = []
     for position, key in enumerate(sizes.index):
         k = [] if names == ["_all"] else [int(code) for code in (key if isinstance(key, tuple) else (key,))]
         cells.append(
             CubeCell(
                 k=k,
-                rows=int(sizes.iloc[position]),
-                n=[int(count.iloc[position]) for count in counts],
-                s=[str(int(total.iloc[position])) for total in sums],
+                rows=int(row_sizes[position]),
+                n=[int(count[position]) for count in count_lists],
+                s=[str(int(total[position])) for total in sum_lists],
             )
         )
     return Cube(dimensions=[dim for dim, _ in built], measures=measures, cells=cells, dropped_dimensions=[])

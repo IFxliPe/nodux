@@ -13,7 +13,7 @@ from app.schemas.dashboard import (
     DatasetFacts,
     KpiSpec,
 )
-from app.services.dashboard_candidates import KeyColumns, score_candidates, select_keys
+from app.services.dashboard_candidates import EtaScorer, KeyColumns, score_candidates, select_keys
 from app.services.dashboard_cube import build_cube
 from app.services.profiling import clean_float, numeric_summary
 from app.services.tabular import LoadedTable
@@ -89,13 +89,14 @@ def build_pack(
     overrides: dict[str, ColumnKind] | None,
 ) -> DashboardPack:
     typed = type_table(loaded.frame, overrides)
-    keys = select_keys(typed)
+    scorer = EtaScorer(typed)
+    keys = select_keys(typed, scorer)
     cube = build_cube(typed, keys)
 
     known = {d.column for d in cube.dimensions} | set(keys.measures)
     candidates = [
         c
-        for c in score_candidates(typed, keys)
+        for c in score_candidates(typed, keys, scorer)
         if all(name in known for name in (c.measure, c.dimension, c.second) if name is not None)
     ]
     layout = pick_layout(candidates)

@@ -7,6 +7,7 @@ dimensions), never causation. Thresholds: docs/METRICS.md, "Generic explorer".
 
 import math
 
+import numpy as np
 import pandas as pd
 
 from app.schemas.explore import (
@@ -136,12 +137,22 @@ def time_series(typed: TypedTable) -> TimeSeries | None:
 # ---------------------------------------------------------------- relationships
 
 
-def _cramers_v(a: pd.Series, b: pd.Series) -> tuple[float | None, int]:
-    both = pd.DataFrame({"a": a, "b": b}).dropna()
-    n = len(both)
+def cramers_v_codes(a: np.ndarray, b: np.ndarray) -> tuple[float | None, int]:
+    """Cramér's V of two factorised columns (int codes, -1 = missing).
+
+    Same result as a pandas crosstab of the rows where both sides are
+    present, computed with one bincount instead of a group-by.
+    """
+    keep = (a >= 0) & (b >= 0)
+    n = int(keep.sum())
     if n < MIN_PAIR_ROWS:
         return None, n
-    table = pd.crosstab(both["a"], both["b"]).to_numpy(dtype="float64")
+    left, right = a[keep].astype(np.int64), b[keep].astype(np.int64)
+    width = int(right.max()) + 1
+    height = int(left.max()) + 1
+    table = np.bincount(left * width + right, minlength=height * width).reshape(height, width)
+    # A crosstab only lists categories present in these rows.
+    table = table[table.any(axis=1)][:, table.any(axis=0)].astype("float64")
     rows, cols = table.shape
     if min(rows, cols) < 2:
         return None, n
@@ -171,10 +182,11 @@ def relationships(typed: TypedTable) -> Relationships:
 
     size = len(dimensions)
     cramers: list[list[float | None]] = [[None] * size for _ in range(size)]
+    codes = [pd.factorize(frame[name], use_na_sentinel=True)[0] for name in dimensions]
     for i in range(size):
         cramers[i][i] = 1.0 if frame[dimensions[i]].notna().sum() >= MIN_PAIR_ROWS else None
         for j in range(i + 1, size):
-            value, n = _cramers_v(frame[dimensions[i]], frame[dimensions[j]])
+            value, n = cramers_v_codes(codes[i], codes[j])
             cramers[i][j] = cramers[j][i] = value
             if value is not None:
                 candidates.append(Pair(a=dimensions[i], b=dimensions[j], method="cramers_v", value=value, n=n))

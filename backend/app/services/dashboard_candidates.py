@@ -6,6 +6,7 @@ thresholds: docs/METRICS.md, "Dashboard pack".
 
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from app.schemas.dashboard import BlockCandidate, BlockType
@@ -55,28 +56,70 @@ def is_scale(typed: TypedTable, column: str) -> bool:
     return DIM_MIN <= typed.frame[column].nunique(dropna=True) <= SCALE_MAX_DISTINCT
 
 
+class EtaScorer:
+    """eta² of (dimension, measure) pairs over one typed table.
+
+    Each column is factorised or converted once and each pair is scored
+    once, however often key selection and candidate scoring ask for it.
+    Group order and every pandas reduction match the plain group-by
+    version, so scores are bit-for-bit the same.
+    """
+
+    def __init__(self, typed: TypedTable) -> None:
+        self.typed = typed
+        self._codes: dict[str, np.ndarray] = {}
+        self._values: dict[str, np.ndarray] = {}
+        self._scores: dict[tuple[str, str], float | None] = {}
+
+    def _codes_of(self, column: str) -> np.ndarray:
+        if column not in self._codes:
+            # sort=True: codes follow the sorted values, like groupby's groups
+            self._codes[column] = pd.factorize(self.typed.frame[column], sort=True, use_na_sentinel=True)[0]
+        return self._codes[column]
+
+    def _values_of(self, column: str) -> np.ndarray:
+        if column not in self._values:
+            self._values[column] = self.typed.frame[column].astype("float64").to_numpy()
+        return self._values[column]
+
+    def score(self, dimension: str, measure: str) -> float | None:
+        key = (dimension, measure)
+        if key not in self._scores:
+            self._scores[key] = self._score(dimension, measure)
+        return self._scores[key]
+
+    def _score(self, dimension: str, measure: str) -> float | None:
+        codes, values = self._codes_of(dimension), self._values_of(measure)
+        keep = (codes >= 0) & ~np.isnan(values)
+        codes, values = codes[keep], values[keep]
+        if not len(codes):
+            return None
+        sizes = np.bincount(codes)
+        big = sizes >= MIN_GROUP_ROWS
+        rows = big[codes]
+        codes, values = codes[rows], values[rows]
+        if int(big.sum()) < 2 or np.unique(values).size < 2:
+            return None
+        series = pd.Series(values)
+        mean = series.mean()
+        ss_total = float(((series - mean) ** 2).sum())
+        stats = series.groupby(codes).agg(["count", "mean"])
+        ss_between = float((stats["count"] * (stats["mean"] - mean) ** 2).sum())
+        return ss_between / ss_total
+
+
 def eta_squared(typed: TypedTable, dimension: str, measure: str) -> float | None:
     """SS_between / SS_total over rows with both values, in groups of >= MIN_GROUP_ROWS rows."""
-    pairs = pd.DataFrame({"g": typed.frame[dimension], "v": typed.frame[measure]}).dropna()
-    pairs["v"] = pairs["v"].astype("float64")
-    sizes = pairs.groupby("g")["v"].transform("size")
-    pairs = pairs[sizes >= MIN_GROUP_ROWS]
-    if pairs["g"].nunique() < 2 or pairs["v"].nunique() < 2:
-        return None
-    mean = pairs["v"].mean()
-    ss_total = float(((pairs["v"] - mean) ** 2).sum())
-    stats = pairs.groupby("g")["v"].agg(["count", "mean"])
-    ss_between = float((stats["count"] * (stats["mean"] - mean) ** 2).sum())
-    return ss_between / ss_total
+    return EtaScorer(typed).score(dimension, measure)
 
 
-def _rank_bars(typed: TypedTable, keys: KeyColumns) -> list[BlockCandidate]:
+def _rank_bars(typed: TypedTable, keys: KeyColumns, scorer: EtaScorer) -> list[BlockCandidate]:
     result = []
     for dimension, _ in keys.dimensions:
         for measure in keys.measures:
             if measure == dimension:
                 continue
-            score = eta_squared(typed, dimension, measure)
+            score = scorer.score(dimension, measure)
             if score is not None:
                 result.append(_candidate("rank_bars", score, measure, dimension))
     return result
@@ -134,9 +177,12 @@ def _associations(typed: TypedTable, keys: KeyColumns) -> list[BlockCandidate]:
     ]
 
 
-def score_candidates(typed: TypedTable, keys: KeyColumns) -> list[BlockCandidate]:
+def score_candidates(
+    typed: TypedTable, keys: KeyColumns, scorer: EtaScorer | None = None
+) -> list[BlockCandidate]:
+    """`scorer` lets build_pack reuse the eta² already computed by select_keys."""
     candidates = (
-        _rank_bars(typed, keys)
+        _rank_bars(typed, keys, scorer or EtaScorer(typed))
         + _trends(typed, keys)
         + _distributions(typed, keys)
         + _shares(typed, keys)
@@ -145,19 +191,20 @@ def score_candidates(typed: TypedTable, keys: KeyColumns) -> list[BlockCandidate
     return sorted(candidates, key=lambda c: (-c.score, c.id))
 
 
-def select_keys(typed: TypedTable) -> KeyColumns:
+def select_keys(typed: TypedTable, scorer: EtaScorer | None = None) -> KeyColumns:
     """Key dimensions, up to 6 measures, the time column.
 
     Dimension-role columns come first, ranked by their best rank_bars score;
     rating scales only fill the slots left (a scale against another scale
     repeats their Spearman association).
     """
+    scorer = scorer or EtaScorer(typed)
     measures = measures_of(typed)[:MAX_MEASURES]
     options = [(name, typed.typing[name].kind) for name in dimensions_of(typed, DIM_MAX)]
     options += [(name, "scale") for name in measures_of(typed) if is_scale(typed, name)]
 
     def best(option: tuple[str, str]) -> float:
-        scores = [eta_squared(typed, option[0], m) for m in measures if m != option[0]]
+        scores = [scorer.score(option[0], m) for m in measures if m != option[0]]
         return max((s for s in scores if s is not None), default=0.0)
 
     order = {option: i for i, option in enumerate(options)}

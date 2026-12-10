@@ -158,3 +158,60 @@ def test_small_groups_flagged_and_capped():
     assert len(groups) == 20
     assert groups[0].value == "g00" and groups[0].small is False
     assert groups[-1].small is True
+
+
+def _reference_cramers_v(a: pd.Series, b: pd.Series):
+    """The crosstab version used before M15a, kept verbatim as the reference."""
+    import math
+
+    from app.services.explore import MIN_PAIR_ROWS
+    from app.services.profiling import clean_float
+
+    both = pd.DataFrame({"a": a, "b": b}).dropna()
+    n = len(both)
+    if n < MIN_PAIR_ROWS:
+        return None, n
+    table = pd.crosstab(both["a"], both["b"]).to_numpy(dtype="float64")
+    rows, cols = table.shape
+    if min(rows, cols) < 2:
+        return None, n
+    expected = table.sum(axis=1, keepdims=True) * table.sum(axis=0, keepdims=True) / n
+    chi2 = float(((table - expected) ** 2 / expected).sum())
+    return clean_float(math.sqrt(chi2 / (n * (min(rows, cols) - 1)))), n
+
+
+def _cramers_pairs():
+    from pathlib import Path
+
+    from app.services.explore import MATRIX_MAX_CATEGORIES, dimensions_of
+    from app.services.tabular import TableLimits, load_table
+
+    sample = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-survey-sample-synthetic.csv"
+    limits = TableLimits(max_bytes=5_000_000, max_rows=50_000, max_columns=200, max_cells=1_000_000)
+    typed = type_table(load_table(sample.read_bytes(), sample.name, limits).frame)
+    dims = dimensions_of(typed, MATRIX_MAX_CATEGORIES)
+    pairs = [(typed.frame[dims[i]], typed.frame[dims[j]]) for i in range(len(dims)) for j in range(i + 1, len(dims))]
+    rng = random.Random(7)
+    size = 400
+    a = [rng.choice("pqrs") if rng.random() > 0.3 else None for _ in range(size)]
+    # "z" and "w" only appear on rows where the other side is missing
+    b = [("z" if rng.random() < 0.5 else "w") if left is None else rng.choice("xyz"[:2]) for left in a]
+    b = [None if rng.random() < 0.3 and value in "xy" else value for value in b]
+    pairs.append((pd.Series(a, dtype=object), pd.Series(b, dtype=object)))
+    pairs.append((pd.Series(["u"] * 5 + [None] * 20, dtype=object), pd.Series(["v"] * 25, dtype=object)))
+    return pairs
+
+
+def test_cramers_v_matches_crosstab_reference():
+    from app.services.explore import cramers_v_codes
+
+    pairs = _cramers_pairs()
+    assert len(pairs) >= 4
+    for a, b in pairs:
+        expected, expected_n = _reference_cramers_v(a, b)
+        value, n = cramers_v_codes(pd.factorize(a)[0], pd.factorize(b)[0])
+        assert n == expected_n
+        if expected is None:
+            assert value is None
+        else:
+            assert value is not None and abs(value - expected) < 1e-12

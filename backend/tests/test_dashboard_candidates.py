@@ -2,6 +2,7 @@
 
 import random
 
+import pandas as pd
 import pytest
 
 from app.services.dashboard_candidates import (
@@ -123,3 +124,45 @@ def test_candidates_sorted_deterministically():
     cands = score_candidates(t, keys)
     assert [c.id for c in cands] == ["distribution:a:-:-", "distribution:b:-:-"]
     assert cands == score_candidates(t, keys)
+
+
+def _reference_eta(t, dimension, measure):
+    """The pandas group-by version used before M15a, kept verbatim."""
+    from app.services.dashboard_candidates import MIN_GROUP_ROWS
+
+    pairs = pd.DataFrame({"g": t.frame[dimension], "v": t.frame[measure]}).dropna()
+    pairs["v"] = pairs["v"].astype("float64")
+    sizes = pairs.groupby("g")["v"].transform("size")
+    pairs = pairs[sizes >= MIN_GROUP_ROWS]
+    if pairs["g"].nunique() < 2 or pairs["v"].nunique() < 2:
+        return None
+    mean = pairs["v"].mean()
+    ss_total = float(((pairs["v"] - mean) ** 2).sum())
+    stats = pairs.groupby("g")["v"].agg(["count", "mean"])
+    ss_between = float((stats["count"] * (stats["mean"] - mean) ** 2).sum())
+    return ss_between / ss_total
+
+
+def test_eta_scorer_equals_reference_exactly():
+    from pathlib import Path
+
+    from app.services.dashboard_candidates import DIM_MAX, EtaScorer, is_scale
+    from app.services.explore import dimensions_of, measures_of
+    from app.services.tabular import TableLimits, load_table
+    from app.services.typing_rules import type_table
+
+    sample = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-survey-sample-synthetic.csv"
+    limits = TableLimits(max_bytes=5_000_000, max_rows=50_000, max_columns=200, max_cells=1_000_000)
+    t = type_table(load_table(sample.read_bytes(), sample.name, limits).frame)
+    measures = measures_of(t)
+    options = dimensions_of(t, DIM_MAX) + [m for m in measures if is_scale(t, m)]
+    scorer = EtaScorer(t)
+    checked = 0
+    for dimension in options:
+        for measure in measures:
+            if measure != dimension:
+                assert scorer.score(dimension, measure) == _reference_eta(t, dimension, measure)
+                checked += 1
+    assert checked >= 10
+    small = typed({"g": ["a"] * 4 + ["b"] * 6 + [None] * 3, "y": [str(i) for i in range(1, 13)] + [None]})
+    assert EtaScorer(small).score("g", "y") == _reference_eta(small, "g", "y")
