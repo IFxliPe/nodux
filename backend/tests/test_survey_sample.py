@@ -7,8 +7,8 @@ from app.services.profiling import build_profile
 from app.services.tabular import TableLimits, load_table
 
 SAMPLES = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples"
-CSV = SAMPLES / "nexus-survey-sample-synthetic.csv"
-XLSX = SAMPLES / "nexus-survey-sample-synthetic.xlsx"
+CSV = SAMPLES / "nodux-survey-sample-synthetic.csv"
+XLSX = SAMPLES / "nodux-survey-sample-synthetic.xlsx"
 LIMITS = TableLimits(max_bytes=5_000_000, max_rows=50_000, max_columns=200, max_cells=1_000_000)
 KINDS = ["id", "date", "integer", "category", "category", "category", "integer", "integer", "number", "boolean", "text"]
 NAMES = [

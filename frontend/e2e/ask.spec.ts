@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
-const SURVEY = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.csv");
+const SURVEY = path.resolve(__dirname, "../public/samples/nodux-survey-sample-synthetic.csv");
 
 /** Rows per country in the survey CSV, counted here, independently of the backend. */
 function countryCount(country: string): number {
@@ -14,7 +14,7 @@ function countryCount(country: string): number {
 }
 
 async function openAsk(page: Page, theme: "light" | "dark" = "light") {
-  await page.addInitScript((t) => localStorage.setItem("nexus-theme", t), theme);
+  await page.addInitScript((t) => localStorage.setItem("nodux-theme", t), theme);
   await page.goto("/upload");
   await page.getByRole("button", { name: "Try Customer survey" }).click();
   await page.getByRole("button", { name: "Explore" }).click();
@@ -133,7 +133,7 @@ test.describe("Ask answer across pages and languages", () => {
   });
 
   test("Spanish: Ask page, examples and answer title speak Spanish", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
     await page.getByRole("button", { name: "Explorar" }).click();

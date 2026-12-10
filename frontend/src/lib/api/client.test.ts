@@ -10,9 +10,9 @@ describe("reportFilename", () => {
   });
 
   it("falls back when the header is missing or unexpected", () => {
-    expect(reportFilename(null)).toBe("nexus-bi-summary.csv");
-    expect(reportFilename("attachment")).toBe("nexus-bi-summary.csv");
-    expect(reportFilename('attachment; filename="../x/evil.csv"')).toBe("nexus-bi-summary.csv");
+    expect(reportFilename(null)).toBe("nodux-studio-summary.csv");
+    expect(reportFilename("attachment")).toBe("nodux-studio-summary.csv");
+    expect(reportFilename('attachment; filename="../x/evil.csv"')).toBe("nodux-studio-summary.csv");
   });
 });
 
@@ -148,7 +148,7 @@ describe("exportExplore", () => {
   it("falls back to a generic explorer file name", async () => {
     stubFetch(new Response("a,b", { status: 200 }));
     await expect(exportExplore(file, {}, "en")).resolves.toMatchObject({
-      filename: "nexus-explore.csv",
+      filename: "nodux-explore.csv",
     });
   });
 

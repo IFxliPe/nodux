@@ -20,7 +20,7 @@ START = date(2025, 1, 1)
 DAYS = 365
 OUTPUT = (
     Path(__file__).resolve().parents[2]
-    / "frontend" / "public" / "samples" / "nexus-retail-sample-synthetic.csv"
+    / "frontend" / "public" / "samples" / "nodux-retail-sample-synthetic.csv"
 )
 
 # category -> list of (product, base unit price, cost ratio)

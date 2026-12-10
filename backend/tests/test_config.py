@@ -51,8 +51,8 @@ def test_production_refuses_plain_http_origins(origin: str) -> None:
 
 
 def test_production_accepts_https_origins() -> None:
-    settings = Settings(_env_file=None, environment="production", cors_origins=["https://nexus.example.com"])
-    assert settings.cors_origins == ["https://nexus.example.com"]
+    settings = Settings(_env_file=None, environment="production", cors_origins=["https://nodux.example.com"])
+    assert settings.cors_origins == ["https://nodux.example.com"]
 
 
 def test_development_accepts_local_http_origin() -> None:

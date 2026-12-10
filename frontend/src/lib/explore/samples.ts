@@ -1,7 +1,7 @@
 /** Synthetic sample files served from /public/samples. */
 export const SAMPLES = [
-  { id: "sales", label: "Retail sales", url: "/samples/nexus-retail-sample-synthetic.csv" },
-  { id: "survey", label: "Customer survey", url: "/samples/nexus-survey-sample-synthetic.csv" },
+  { id: "sales", label: "Retail sales", url: "/samples/nodux-retail-sample-synthetic.csv" },
+  { id: "survey", label: "Customer survey", url: "/samples/nodux-survey-sample-synthetic.csv" },
 ] as const;
 
 /** Fetch a sample and wrap it as a File, as if the user had picked it. */

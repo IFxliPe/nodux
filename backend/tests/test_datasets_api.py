@@ -10,7 +10,7 @@ from tests.conftest import ALLOWED_ORIGIN
 URL = "/api/v1/datasets/validate"
 SAMPLE = (
     Path(__file__).resolve().parents[2]
-    / "frontend" / "public" / "samples" / "nexus-retail-sample-synthetic.csv"
+    / "frontend" / "public" / "samples" / "nodux-retail-sample-synthetic.csv"
 )
 VALID = b"order_id,order_date,category,quantity,unit_price,unit_cost\nA-1,2025-01-02,Home,1,2.50,1.00\n"
 

@@ -13,8 +13,8 @@ from tests.conftest import ALLOWED_ORIGIN
 
 URL = "/api/v1/datasets/explore/export"
 SAMPLES = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples"
-SURVEY_CSV = SAMPLES / "nexus-survey-sample-synthetic.csv"
-SURVEY_XLSX = SAMPLES / "nexus-survey-sample-synthetic.xlsx"
+SURVEY_CSV = SAMPLES / "nodux-survey-sample-synthetic.csv"
+SURVEY_XLSX = SAMPLES / "nodux-survey-sample-synthetic.xlsx"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -31,7 +31,7 @@ def test_export_en_headers(client: TestClient) -> None:
     response = post(client, SURVEY_CSV.read_bytes(), SURVEY_CSV.name, locale="en")
     assert response.status_code == 200, response.text
     text = response.content.decode("utf-8-sig")
-    assert "NEXUS BI explorer report" in text
+    assert "Nodux Studio explorer report" in text
     assert ["column", "kind", "role", "missing_pct", "distinct", "warnings"] in rows_of(text)
 
 
@@ -39,7 +39,7 @@ def test_export_es_headers(client: TestClient) -> None:
     response = post(client, SURVEY_CSV.read_bytes(), SURVEY_CSV.name, locale="es")
     assert response.status_code == 200, response.text
     text = response.content.decode("utf-8-sig")
-    assert "Informe del explorador NEXUS BI" in text
+    assert "Informe del explorador Nodux Studio" in text
     assert ["columna", "tipo", "rol", "faltantes_pct", "distintos", "avisos"] in rows_of(text)
 
 
@@ -47,13 +47,13 @@ def test_export_fr_headers(client: TestClient) -> None:
     response = post(client, SURVEY_CSV.read_bytes(), SURVEY_CSV.name, locale="fr")
     assert response.status_code == 200, response.text
     text = response.content.decode("utf-8-sig")
-    assert "Rapport de l'explorateur NEXUS BI" in text
+    assert "Rapport de l'explorateur Nodux Studio" in text
 
 
 def test_export_default_locale_en(client: TestClient) -> None:
     response = post(client, SURVEY_CSV.read_bytes(), SURVEY_CSV.name)
     assert response.status_code == 200, response.text
-    assert "NEXUS BI explorer report" in response.content.decode("utf-8-sig")
+    assert "Nodux Studio explorer report" in response.content.decode("utf-8-sig")
 
 
 def test_export_bom_and_disposition(client: TestClient) -> None:
@@ -62,7 +62,7 @@ def test_export_bom_and_disposition(client: TestClient) -> None:
     assert response.headers["content-type"].startswith("text/csv")
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["content-disposition"] == (
-        'attachment; filename="nexus-survey-sample-synthetic-explore.csv"'
+        'attachment; filename="nodux-survey-sample-synthetic-explore.csv"'
     )
 
 

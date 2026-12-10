@@ -19,7 +19,7 @@ export const fr: Messages = {
   },
   ask: {
     title: "Interrogez vos données.",
-    subtitle: "Posez une question. NEXUS calcule la réponse et vous montre le calcul.",
+    subtitle: "Posez une question. Nodux calcule la réponse et vous montre le calcul.",
     button: "Demander",
     question: "Quelle catégorie a eu la meilleure marge en mars\u202F?",
     chipRegion: "Quelle région a le plus vendu\u202F?",
@@ -33,7 +33,7 @@ export const fr: Messages = {
     title: "Sous chaque réponse, vos données couche par couche.",
     uploadTitle: "Importez votre fichier",
     uploadBody: "Déposez un CSV de ventes. Rien n’est conservé sans votre accord.",
-    validateTitle: "NEXUS le valide",
+    validateTitle: "Nodux le valide",
     validateBody: "Dates, quantités et prix vérifiés ligne par ligne, avec un rapport d’erreurs.",
     readTitle: "Lisez la réponse",
     readBody: "Chiffre d’affaires, marge et tendances, avec le calcul derrière chaque nombre.",

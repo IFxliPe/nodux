@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 
 URL = "/api/v1/datasets/query"
 SAMPLES = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples"
-CSV = SAMPLES / "nexus-survey-sample-synthetic.csv"
-XLSX = SAMPLES / "nexus-survey-sample-synthetic.xlsx"
+CSV = SAMPLES / "nodux-survey-sample-synthetic.csv"
+XLSX = SAMPLES / "nodux-survey-sample-synthetic.xlsx"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 

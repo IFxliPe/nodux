@@ -25,8 +25,8 @@ ROWS = 600
 START = date(2026, 5, 1)
 DAYS = 183  # about six months
 SAMPLES = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples"
-CSV_OUTPUT = SAMPLES / "nexus-survey-sample-synthetic.csv"
-XLSX_OUTPUT = SAMPLES / "nexus-survey-sample-synthetic.xlsx"
+CSV_OUTPUT = SAMPLES / "nodux-survey-sample-synthetic.csv"
+XLSX_OUTPUT = SAMPLES / "nodux-survey-sample-synthetic.xlsx"
 LABEL = "Synthetic data, invented by a seeded generator. Not real people or answers."
 
 HEADER = [

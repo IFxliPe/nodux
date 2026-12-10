@@ -31,7 +31,7 @@ const COPIES: Copy[] = [
     standsOut: "Lo que destaca",
     completeness: "Completitud",
     exportButton: "Descargar esta vista (CSV)",
-    exportTitle: "Informe del explorador NEXUS BI",
+    exportTitle: "Informe del explorador Nodux Studio",
   },
   {
     locale: "fr",
@@ -42,7 +42,7 @@ const COPIES: Copy[] = [
     standsOut: "Ce qui ressort",
     completeness: "Complétude",
     exportButton: "Télécharger cette vue (CSV)",
-    exportTitle: "Rapport de l'explorateur NEXUS BI",
+    exportTitle: "Rapport de l'explorateur Nodux Studio",
   },
 ];
 
@@ -56,7 +56,7 @@ async function englishLeftovers(page: Page): Promise<string[]> {
 
 for (const copy of COPIES) {
   test(`${copy.locale}: upload, explorer, Ask and export speak ${copy.locale}`, async ({ page }) => {
-    await page.addInitScript((locale) => localStorage.setItem("nexus-locale", locale), copy.locale);
+    await page.addInitScript((locale) => localStorage.setItem("nodux-locale", locale), copy.locale);
     const errors = collectErrors(page);
     await page.goto("/upload");
     // The locale is applied after hydration: scan once the page speaks it.

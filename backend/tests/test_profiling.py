@@ -10,7 +10,7 @@ from app.services.profiling import build_profile, clean_float, dataset_warnings,
 from app.services.tabular import LoadedTable, TableLimits, load_table
 from app.services.typing_rules import type_table
 
-SAMPLE = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nexus-retail-sample-synthetic.csv"
+SAMPLE = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-retail-sample-synthetic.csv"
 LIMITS = TableLimits(max_bytes=5_000_000, max_rows=50_000, max_columns=200, max_cells=1_000_000)
 
 

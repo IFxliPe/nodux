@@ -8,7 +8,7 @@ from app.main import create_app
 from tests.conftest import ALLOWED_ORIGIN
 
 URL = "/api/v1/datasets/explore"
-SAMPLE = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nexus-retail-sample-synthetic.csv"
+SAMPLE = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-retail-sample-synthetic.csv"
 
 
 def post(client: TestClient, content: bytes, name: str = "data.csv", **data: str):

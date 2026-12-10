@@ -18,7 +18,7 @@ export const appFr: AppMessages = {
   uploadPage: {
     title: "Importer des données",
     intro:
-      "Importez n’importe quel tableau, un CSV ou une feuille Excel. NEXUS BI analyse chaque colonne puis crée un explorateur filtrable. Les fichiers de ventes peuvent aussi ouvrir le tableau de bord des ventes.",
+      "Importez n’importe quel tableau, un CSV ou une feuille Excel. Nodux Studio analyse chaque colonne puis crée un explorateur filtrable. Les fichiers de ventes peuvent aussi ouvrir le tableau de bord des ventes.",
   },
   upload: {
     dropHere: "Déposez un fichier ici, ou",

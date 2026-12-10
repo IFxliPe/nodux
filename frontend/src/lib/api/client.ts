@@ -21,7 +21,7 @@ import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 import type { Locale } from "@/lib/i18n/locale";
 
 /**
- * Base URL of the NEXUS BI backend.
+ * Base URL of the Nodux Studio backend.
  * NEXT_PUBLIC_ variables are inlined at build time (see frontend/.env.example).
  */
 export const API_BASE_URL = (
@@ -143,7 +143,7 @@ export async function analyzeDataset(
   return body;
 }
 
-const FALLBACK_REPORT_NAME = "nexus-bi-summary.csv";
+const FALLBACK_REPORT_NAME = "nodux-studio-summary.csv";
 
 /** Download name from a Content-Disposition header, if it has a plain one. */
 export function reportFilename(header: string | null, fallback = FALLBACK_REPORT_NAME): string {
@@ -285,5 +285,5 @@ export async function exportExplore(
 ): Promise<{ blob: Blob; filename: string }> {
   const form = tableForm(file, options);
   form.append("locale", locale);
-  return downloadCsv("/datasets/explore/export", form, "nexus-explore.csv", signal);
+  return downloadCsv("/datasets/explore/export", form, "nodux-explore.csv", signal);
 }

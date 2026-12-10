@@ -3,8 +3,8 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
-const SAMPLE = path.resolve(__dirname, "../public/samples/nexus-retail-sample-synthetic.csv");
-const SURVEY = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.csv");
+const SAMPLE = path.resolve(__dirname, "../public/samples/nodux-retail-sample-synthetic.csv");
+const SURVEY = path.resolve(__dirname, "../public/samples/nodux-survey-sample-synthetic.csv");
 
 /** Revenue of the sample computed here, independently of the backend, in integer cents. */
 function expectedRevenue(): string {
@@ -23,7 +23,7 @@ function expectedRevenue(): string {
 
 test.describe("upload and dashboard", () => {
   test("validates the sample, builds the dashboard and exports the summary", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-theme", "light"));
+    await page.addInitScript(() => localStorage.setItem("nodux-theme", "light"));
     const errors = collectErrors(page);
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
@@ -43,7 +43,7 @@ test.describe("upload and dashboard", () => {
       page.waitForResponse((r) => r.url().endsWith("/api/v1/datasets/export")),
       page.getByRole("button", { name: "Download summary (CSV)" }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe("nexus-retail-sample-synthetic-summary.csv");
+    expect(download.suggestedFilename()).toBe("nodux-retail-sample-synthetic-summary.csv");
     expect(response.status()).toBe(200);
     const csv = await response.text();
     expect(csv).toContain(expectedRevenue().replace(/,/g, ""));
@@ -69,7 +69,7 @@ test.describe("upload and dashboard", () => {
   });
 
   test("dashboard has no serious accessibility violations in the dark theme", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-theme", "dark"));
+    await page.addInitScript(() => localStorage.setItem("nodux-theme", "dark"));
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
     await page.getByRole("button", { name: "Open sales dashboard" }).click();
@@ -81,7 +81,7 @@ test.describe("upload and dashboard", () => {
 
 test.describe("upload in other languages", () => {
   test("Spanish: upload page, profile and validation speak Spanish", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await expect(page.getByRole("heading", { level: 1, name: "Subir datos" })).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
@@ -93,7 +93,7 @@ test.describe("upload in other languages", () => {
   });
 
   test("Spanish: the sales dashboard and insights speak Spanish", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
     await page.getByRole("button", { name: "Abrir panel de ventas" }).click();
@@ -106,7 +106,7 @@ test.describe("upload in other languages", () => {
   });
 
   test("French: an unsupported file shows the French error", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-locale", "fr"));
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "fr"));
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles({
       name: "notes.txt",

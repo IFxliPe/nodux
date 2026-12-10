@@ -78,7 +78,7 @@ test.describe("landing", () => {
 
   for (const theme of ["dark", "light"] as const) {
     test(`has no serious accessibility violations (${theme}, static)`, async ({ page }) => {
-      await page.addInitScript((t) => localStorage.setItem("nexus-theme", t), theme);
+      await page.addInitScript((t) => localStorage.setItem("nodux-theme", t), theme);
       // Static mode: axe checks the final layout, not frames mid-animation.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/");

@@ -20,7 +20,7 @@ export const en = {
   },
   ask: {
     title: "Ask your data.",
-    subtitle: "Type a question. NEXUS computes the answer and shows you the math.",
+    subtitle: "Type a question. Nodux computes the answer and shows you the math.",
     button: "Ask",
     question: "Which category had the best margin in March?",
     chipRegion: "Which region sold most?",
@@ -34,7 +34,7 @@ export const en = {
     title: "Under every answer, your data layer by layer.",
     uploadTitle: "Upload your file",
     uploadBody: "Drop a sales CSV. Nothing is stored without your consent.",
-    validateTitle: "NEXUS validates it",
+    validateTitle: "Nodux validates it",
     validateBody: "Dates, quantities and prices checked row by row, with an error report.",
     readTitle: "Read the answer",
     readBody: "Revenue, margin and trends, with the calculation behind every number.",

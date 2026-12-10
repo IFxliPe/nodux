@@ -3,8 +3,8 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
-const SURVEY = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.csv");
-const SURVEY_XLSX = path.resolve(__dirname, "../public/samples/nexus-survey-sample-synthetic.xlsx");
+const SURVEY = path.resolve(__dirname, "../public/samples/nodux-survey-sample-synthetic.csv");
+const SURVEY_XLSX = path.resolve(__dirname, "../public/samples/nodux-survey-sample-synthetic.xlsx");
 
 /** Rows per country in the survey CSV, counted here, independently of the backend. */
 function countryCount(country: string): number {
@@ -40,7 +40,7 @@ test.describe("generic upload and explorer", () => {
   });
 
   test("explores the survey: pages, cross-filter, accessibility", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-theme", "light"));
+    await page.addInitScript(() => localStorage.setItem("nodux-theme", "light"));
     const errors = collectErrors(page);
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
@@ -66,7 +66,7 @@ test.describe("generic upload and explorer", () => {
   });
 
   test("Spanish: explorer pages, numbers and insights speak Spanish", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-locale", "es"));
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
     await page.getByRole("button", { name: "Explorar" }).click();
@@ -89,15 +89,15 @@ test.describe("generic upload and explorer", () => {
       page.getByRole("button", { name: "Descargar esta vista (CSV)" }).click(),
     ]);
     expect(response.status()).toBe(200);
-    expect(response.headers()["content-disposition"]).toContain("nexus-survey-sample-synthetic-explore.csv");
+    expect(response.headers()["content-disposition"]).toContain("nodux-survey-sample-synthetic-explore.csv");
     const csv = (await response.body()).toString("utf-8");
-    expect(csv).toContain("Informe del explorador NEXUS BI");
+    expect(csv).toContain("Informe del explorador Nodux Studio");
     expect(csv).toContain(`Filas,${countryCount("Germany")}`);
     expect(csv).toContain("Filtros,country eq Germany");
   });
 
   test("explorer has no serious accessibility violations in the dark theme", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("nexus-theme", "dark"));
+    await page.addInitScript(() => localStorage.setItem("nodux-theme", "dark"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
     await page.getByRole("button", { name: "Explore" }).click();
@@ -108,7 +108,7 @@ test.describe("generic upload and explorer", () => {
   });
 
   test("a slow sample download blocks other picks, so a late answer cannot win", async ({ page }) => {
-    await page.route("**/samples/nexus-survey-sample-synthetic.csv", async (route) => {
+    await page.route("**/samples/nodux-survey-sample-synthetic.csv", async (route) => {
       await new Promise((done) => setTimeout(done, 1500));
       await route.continue();
     });

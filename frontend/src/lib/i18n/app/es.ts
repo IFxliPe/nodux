@@ -17,7 +17,7 @@ export const appEs: AppMessages = {
   uploadPage: {
     title: "Subir datos",
     intro:
-      "Sube cualquier tabla: un CSV o una hoja de Excel. NEXUS BI analiza cada columna y crea un explorador que puedes filtrar. Los archivos de ventas también pueden abrir el panel de ventas.",
+      "Sube cualquier tabla: un CSV o una hoja de Excel. Nodux Studio analiza cada columna y crea un explorador que puedes filtrar. Los archivos de ventas también pueden abrir el panel de ventas.",
   },
   upload: {
     dropHere: "Suelta un archivo aquí, o",

@@ -20,7 +20,7 @@ export const appEn = {
   uploadPage: {
     title: "Upload data",
     intro:
-      "Upload any table: a CSV or an Excel sheet. NEXUS BI profiles every column, then builds an explorer you can filter. Sales files can also open the sales dashboard.",
+      "Upload any table: a CSV or an Excel sheet. Nodux Studio profiles every column, then builds an explorer you can filter. Sales files can also open the sales dashboard.",
   },
   upload: {
     dropHere: "Drop a file here, or",

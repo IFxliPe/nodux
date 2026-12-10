@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   NEXUS BI design tokens.
+   Nodux Studio design tokens.
    Tailwind 4 turns every --color-*, --text-*, --spacing-*, --container-*
    and --ease-* variable below into utilities (bg-ink, text-heading,
    px-gutter, max-w-measure, ease-out-strong, ...).
@@ -98,7 +98,7 @@
 @theme inline {
   --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
-  --font-nexus: var(--font-big-shoulders), "Arial Narrow", sans-serif;
+  --font-word: var(--font-big-shoulders), "Arial Narrow", sans-serif;
 }
 
 @layer base {

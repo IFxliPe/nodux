@@ -80,11 +80,13 @@ def test_export_matches_the_analysis(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/csv; charset=utf-8"
     assert response.headers["content-disposition"] == (
-        'attachment; filename="nexus-retail-sample-synthetic-summary.csv"'
+        'attachment; filename="nodux-retail-sample-synthetic-summary.csv"'
     )
     assert response.headers["cache-control"] == "no-store"
     rows = rows_of(response)
+    assert rows[0] == ["Nodux Studio summary report"]
     info = meta(rows)
+    assert info["Calculated by"].startswith("Nodux Studio backend")
     assert info["Source file"] == SAMPLE.name  # keeps the "synthetic" label
     assert info["Rows used"] == str(analysis["rows"]["used"])
     assert info["Categories"] == "All"
