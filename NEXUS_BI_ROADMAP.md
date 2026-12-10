@@ -1,6 +1,6 @@
 # Nodux Studio — Roadmap
 
-> Last verified against the repository: 2026-12-10 (M14b).
+> Last verified against the repository: 2026-12-10 (M14c).
 > This file separates what **exists** from what is **planned**. The repository is the source of truth; if this file and the code disagree, the code wins and this file must be fixed.
 
 Status words used below:
@@ -14,7 +14,7 @@ Status words used below:
 | Area | State | Evidence |
 |---|---|---|
 | Live demo | **Done (M10, 2026-12-09).** Frontend on Vercel, backend on Render (free plan, deployed by hand), uptime check every 10 minutes. | https://nodux-studio.vercel.app, https://nexus-bi-api.onrender.com/api/v1/health |
-| Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.7.0. | `backend/app/`, 367 `pytest` tests, 97 % coverage, pip-audit clean |
+| Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.8.0 (dashboard pack). | `backend/app/`, 427 `pytest` tests, 97 % coverage, pip-audit clean |
 | Frontend | **Done.** Next.js 16, React 19, TypeScript strict, Tailwind 4. Landing "Sky + Layers" (own WebGL2 slabs), `/upload` with sales dashboard, generic explorer and Ask. | `npm run lint`, `typecheck`, `build`, `npm audit` clean |
 | Languages | **Done (M12, 2026-12-10).** en, es, fr everywhere (German removed). Numbers and dates follow the language; column names and values from the file are never translated. | `frontend/src/lib/i18n/`, `e2e/i18n.spec.ts` (English-leftover scan in es and fr) |
 | Automated tests | **Done.** pytest 367, Vitest 145, Playwright 69 + 1 skipped (desktop 1440 and mobile 390, axe accessibility). | `docs/QA.md` |
@@ -146,7 +146,7 @@ The product is renamed from NEXUS BI (a crowded name) to **Nodux Studio**: *nodu
 
 ### Next (planned)
 
-- **M14 — Creative dashboard**: an automatic dashboard per file that the user can rearrange, extend (KPIs, chart types, pinned Ask answers) and that "speaks" (titles that state what each chart shows). Saved in the browser until M15. **M14a done 2026-12-10**: the backend dashboard pack (`POST /api/v1/datasets/dashboard`, v0.8.0, see `docs/METRICS.md` "Dashboard pack"). **M14b done 2026-12-10**: the Dashboard page is the first explorer page (living headline, KPIs, finding blocks with cross-filter, time brush, drill-down, "Why?", editing, undo/redo, remembered per file; see `docs/METRICS.md` "Dashboard UI"). Next: M14c power tools.
+- **M14 — Creative dashboard**: an automatic dashboard per file that the user can rearrange, extend (KPIs, chart types, pinned Ask answers) and that "speaks" (titles that state what each chart shows). Saved in the browser until M15. **M14a done 2026-12-10**: the backend dashboard pack (`POST /api/v1/datasets/dashboard`, v0.8.0, see `docs/METRICS.md` "Dashboard pack"). **M14b done 2026-12-10**: the Dashboard page is the first explorer page (living headline, KPIs, finding blocks with cross-filter, time brush, drill-down, "Why?", editing, undo/redo, remembered per file; see `docs/METRICS.md` "Dashboard UI"). **M14c done 2026-12-10**: power tools (Ctrl+K palette, notes, zoom, PNG/PDF export, what-if simulator, presentation, Ask dock with pinned answers, added blocks; `docs/METRICS.md` "Power tools"). M14 done.
 - **M15 — Accounts and saved work**: optional sign-in only when saving; several dashboards and datasets per user; retention and delete-all, as `docs/SECURITY.md` requires.
 
 ## Reasoning for the adjustments

@@ -333,6 +333,7 @@ function Dashboard({
     }
   };
   const openPalette = () => {
+    if (presenting) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPaletteOpen(true);
   };

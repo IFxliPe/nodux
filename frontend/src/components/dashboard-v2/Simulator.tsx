@@ -73,9 +73,11 @@ export function Simulator({
         ? simulateAverage(cube, slice, measure, dimension, code, value)
         : simulateSize(cube, slice, measure, dimension, code, pct);
 
+  // depends on plain values only: `group` is a new object every render
+  const hasGroup = group !== undefined;
   useEffect(() => {
-    onGhost(mode === "average" && group ? { code, value } : null);
-  }, [mode, code, value, group, onGhost]);
+    onGhost(mode === "average" && hasGroup ? { code, value } : null);
+  }, [mode, code, value, hasGroup, onGhost]);
   useEffect(() => () => onGhost(null), [onGhost]);
 
   if (!group) return null;

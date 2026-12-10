@@ -35,6 +35,7 @@ Nodux Studio is a web application for exploring business data. The goal: upload 
 | Explorer export (`POST /api/v1/datasets/explore/export`: the filtered explorer view as CSV with headers in en, es or fr, protected against formula injection; "Download this view (CSV)" in the explorer) | Implemented |
 | Dashboard pack (`POST /api/v1/datasets/dashboard`: exact cube of counts and scaled sums over up to 4 key dimensions, ranked findings, automatic layout, KPIs; the browser only adds and divides its parts; rules in `docs/METRICS.md`) | Implemented (backend, M14a) |
 | Dashboard page, the first explorer page (a headline and summary that change with the filters, KPIs, six finding blocks; click a bar or a word to cross-filter, time brush, drill-down, "Why?" with exact drivers, tooltips, block menu, drag to reorder, undo/redo, layout remembered per file; all figures combined exactly from the pack) | Implemented (M14b) |
+| Dashboard power tools (Ctrl+K palette, notes on bars and periods, zoom, PNG per block, PDF via print, what-if simulator, presentation mode, Ask dock with pinned answers, added blocks) | Implemented (M14c) |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
