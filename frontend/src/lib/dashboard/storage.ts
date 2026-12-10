@@ -4,10 +4,22 @@
  * guarded: private mode, quota errors and stale or foreign entries all fall
  * back to the automatic layout (null).
  */
+import { AGGS, TIME_GRAINS, type AskQuery } from "@/lib/api/askTypes";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
+import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { TimeRange, Where } from "@/lib/pack/cube";
 
-import type { BlockState, DashboardState, DrillStep } from "./state";
+import { validCustom } from "./customBlocks";
+import {
+  isPinId,
+  NOTE_MAX_CHARS,
+  NOTES_MAX,
+  type BlockState,
+  type DashboardState,
+  type DrillStep,
+  type Note,
+  type Pin,
+} from "./state";
 
 export const STORAGE_PREFIX = "nodux-dashboard:";
 
@@ -21,8 +33,8 @@ function validCode(dim: CubeDimension, code: unknown): code is number {
   return dim.has_other && code === dim.values.length;
 }
 
-function readBlock(raw: unknown, candidates: Set<string>): BlockState | null {
-  if (!isRecord(raw) || typeof raw.id !== "string" || !candidates.has(raw.id)) return null;
+function readBlock(raw: unknown, known: (id: string) => boolean): BlockState | null {
+  if (!isRecord(raw) || typeof raw.id !== "string" || !known(raw.id)) return null;
   return {
     id: raw.id,
     width: raw.width === "full" ? "full" : "half",
@@ -66,6 +78,69 @@ function readDrill(raw: unknown, blocks: BlockState[], dims: Map<string, CubeDim
   return { blockId: raw.blockId, steps };
 }
 
+const PINS_MAX = 50;
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((x) => typeof x === "string");
+}
+
+/** Filter clauses as the API sends them (shape only; the backend validates). */
+function isClause(value: unknown): value is FilterClause {
+  if (!isRecord(value) || typeof value.column !== "string" || typeof value.op !== "string") return false;
+  const scalar = (x: unknown) => typeof x === "string" || typeof x === "number";
+  return scalar(value.value) || (Array.isArray(value.value) && value.value.every(scalar));
+}
+
+function readQuery(raw: unknown): AskQuery | null {
+  if (!isRecord(raw) || !isRecord(raw.measure)) return null;
+  const { agg, column } = raw.measure;
+  if (typeof agg !== "string" || !(AGGS as readonly string[]).includes(agg)) return null;
+  if (column !== null && typeof column !== "string") return null;
+  if (!isStringArray(raw.group_by) || !Array.isArray(raw.filters) || !raw.filters.every(isClause)) return null;
+  const grain = raw.time_grain;
+  if (grain !== null && !(TIME_GRAINS as readonly unknown[]).includes(grain)) return null;
+  if (raw.sort !== null && raw.sort !== "asc" && raw.sort !== "desc") return null;
+  if (raw.limit !== null && !(typeof raw.limit === "number" && Number.isInteger(raw.limit) && raw.limit > 0)) return null;
+  return {
+    measure: { agg: agg as AskQuery["measure"]["agg"], column },
+    group_by: raw.group_by,
+    time_grain: grain as AskQuery["time_grain"],
+    filters: raw.filters as FilterClause[],
+    sort: raw.sort,
+    limit: raw.limit as number | null,
+  };
+}
+
+function readPins(raw: unknown): Pin[] {
+  if (!Array.isArray(raw)) return [];
+  const pins: Pin[] = [];
+  for (const item of raw.slice(0, PINS_MAX)) {
+    if (!isRecord(item) || typeof item.id !== "string" || !isPinId(item.id)) continue;
+    if (typeof item.question !== "string" || !Array.isArray(item.clauses) || !item.clauses.every(isClause)) continue;
+    const query = readQuery(item.query);
+    if (query && !pins.some((p) => p.id === item.id))
+      pins.push({ id: item.id, question: item.question.slice(0, 300), query, clauses: item.clauses as FilterClause[] });
+  }
+  return pins;
+}
+
+/** Notes keep their anchor even when it no longer exists: the page lists
+ * those as loose notes instead of dropping them. */
+function readNotes(raw: unknown): Note[] {
+  if (!Array.isArray(raw)) return [];
+  const notes: Note[] = [];
+  for (const item of raw) {
+    if (notes.length >= NOTES_MAX) break;
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.blockId !== "string") continue;
+    if (typeof item.text !== "string" || item.text.trim() === "") continue;
+    const column = typeof item.column === "string" ? item.column : null;
+    const code = typeof item.code === "number" && Number.isInteger(item.code) && column !== null ? item.code : null;
+    if (notes.some((n) => n.id === item.id)) continue;
+    notes.push({ id: item.id, blockId: item.blockId, column, code, text: item.text.slice(0, NOTE_MAX_CHARS) });
+  }
+  return notes;
+}
+
 export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
   let raw: unknown;
   try {
@@ -75,12 +150,21 @@ export function loadState(fingerprint: string, pack: DashboardPack): DashboardSt
   } catch {
     return null;
   }
-  if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.blocks)) return null;
+  // v1 (M14b) has no notes, custom blocks or pins: they read as empty
+  if (!isRecord(raw) || (raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.blocks)) return null;
   const candidates = new Set(pack.candidates.map((c) => c.id));
+  const pins = readPins(raw.pins);
+  const pinIds = new Set(pins.map((p) => p.id));
+  const layout = new Set(pack.layout);
+  const custom = isStringArray(raw.custom)
+    ? raw.custom.filter((id) => !layout.has(id) && (candidates.has(id) || validCustom(pack, id)))
+    : [];
+  const customIds = new Set(custom);
+  const known = (id: string) => candidates.has(id) || customIds.has(id) || pinIds.has(id);
   const seen = new Set<string>();
   const blocks: BlockState[] = [];
   for (const item of raw.blocks) {
-    const block = readBlock(item, candidates);
+    const block = readBlock(item, known);
     if (block && !seen.has(block.id)) {
       seen.add(block.id);
       blocks.push(block);
@@ -89,18 +173,24 @@ export function loadState(fingerprint: string, pack: DashboardPack): DashboardSt
   if (blocks.length === 0) return null;
   const dims = new Map(pack.cube.dimensions.map((d) => [d.column, d]));
   return {
-    version: 1,
+    version: 2,
     blocks,
     where: readWhere(raw.where, dims),
     time: readTime(raw.time, pack),
     drill: readDrill(raw.drill, blocks, dims),
+    notes: readNotes(raw.notes),
+    custom: custom.filter((id) => seen.has(id)),
+    pins: pins.filter((p) => seen.has(p.id)),
   };
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {
-  const { version, blocks, where, time, drill } = state;
+  const { version, blocks, where, time, drill, notes, custom, pins } = state;
   try {
-    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify({ version, blocks, where, time, drill }));
+    localStorage.setItem(
+      STORAGE_PREFIX + fingerprint,
+      JSON.stringify({ version, blocks, where, time, drill, notes, custom, pins }),
+    );
   } catch {
     // private mode or quota: the dashboard still works, it just forgets
   }

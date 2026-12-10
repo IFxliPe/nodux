@@ -75,7 +75,7 @@ export function useDashboardState(pack: DashboardPack): {
         setAnnouncement((a) => ({ kind, redo: true, n: (a?.n ?? 0) + 1 }));
       }
       setStore((s) => {
-        const history = reduce(s.history, action, auto);
+        const history = reduce(s.history, action, auto, s.pack);
         return history === s.history ? s : { ...s, history };
       });
     },

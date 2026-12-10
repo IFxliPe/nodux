@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, dashboardPack } from "@/lib/api/client";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
-import { sliceOf } from "@/lib/dashboard/state";
+import { isAutoLayout, sliceOf } from "@/lib/dashboard/state";
 import { useDashboardState } from "@/lib/dashboard/useDashboardState";
 import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
@@ -155,7 +155,7 @@ function Dashboard({
     .filter((x) => !x.empty)
     .slice(0, 3)
     .map((x) => ({ text: x.title, words: x.words }));
-  const isAuto = JSON.stringify(state) === JSON.stringify(auto);
+  const isAuto = isAutoLayout(state, auto);
   const visibleIds = visible.map((b) => b.id);
   const moveTo = (id: string, slot: number) => {
     const to = visibleToFull(state.blocks, id, slot);

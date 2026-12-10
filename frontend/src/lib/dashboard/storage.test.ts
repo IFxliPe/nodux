@@ -56,7 +56,7 @@ describe("storage", () => {
   it("stores only the layout and filters, never rows", () => {
     saveState(fp, edited());
     const raw = JSON.parse(memory.data.get(STORAGE_PREFIX + fp) as string);
-    expect(Object.keys(raw).sort()).toEqual(["blocks", "drill", "time", "version", "where"]);
+    expect(Object.keys(raw).sort()).toEqual(["blocks", "custom", "drill", "notes", "pins", "time", "version", "where"]);
   });
 
   it("drops unknown blocks and codes", () => {
@@ -140,5 +140,44 @@ describe("storage", () => {
     });
     expect(loadState(fp, pack)).toBe(null);
     expect(() => saveState(fp, edited())).not.toThrow();
+  });
+
+  it("reads an M14b (v1) entry with no notes, custom blocks or pins", () => {
+    const { notes: _n, custom: _c, pins: _p, ...v1 } = edited();
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...v1, version: 1 }));
+    expect(loadState(fp, pack)).toEqual({ ...edited(), notes: [], custom: [], pins: [] });
+  });
+
+  it("keeps valid custom blocks, pins and notes; drops broken ones", () => {
+    const auto = autoState(pack);
+    const custom = "rank_bars:age:gender:-";
+    const pin = {
+      id: "pin:a",
+      question: "count by country",
+      query: { measure: { agg: "count", column: null }, group_by: ["country"], time_grain: null, filters: [{ column: "gender", op: "eq", value: "F" }], sort: "desc", limit: 10 },
+      clauses: [{ column: "country", op: "in", value: ["Spain", 3] }],
+    };
+    const block = (id: string) => ({ id, width: "half", view: "chart", hidden: false, agg: "mean" });
+    const saved = {
+      ...auto,
+      blocks: [block(custom), block(pin.id), block("rank_bars:ghost:gender:-"), block("pin:b"), ...auto.blocks],
+      custom: [custom, "rank_bars:ghost:gender:-", "share:-:country:-"],
+      pins: [pin, { ...pin, id: "pin:b", query: { measure: { agg: "nope" } } }, { ...pin, id: "x" }],
+      notes: [
+        { id: "n1", blockId: custom, column: "gender", code: 1, text: "look here" },
+        { id: "n2", blockId: "gone:block", column: null, code: null, text: "loose" },
+        { id: "n3", blockId: custom, column: null, code: 4, text: "  " },
+        { id: "n1", blockId: custom, column: null, code: null, text: "duplicate id" },
+        { id: "n4", blockId: custom, column: null, code: 2, text: "x".repeat(400) },
+      ],
+    };
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify(saved));
+    const state = loadState(fp, pack)!;
+    expect(state.blocks.map((b) => b.id)).toEqual([custom, pin.id, ...auto.blocks.map((b) => b.id)]);
+    // share:-:country:- is in the automatic layout, so it is not custom
+    expect(state.custom).toEqual([custom]);
+    expect(state.pins).toEqual([pin]);
+    expect(state.notes.map((n) => n.id)).toEqual(["n1", "n2", "n4"]);
+    expect(state.notes[2]).toEqual({ id: "n4", blockId: custom, column: null, code: null, text: "x".repeat(280) });
   });
 });

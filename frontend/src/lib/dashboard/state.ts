@@ -3,7 +3,9 @@
  * drill-down, with an undo history. Pure functions; React wiring lives in
  * useDashboardState.ts and persistence in storage.ts. Rows are never here.
  */
+import type { AskQuery } from "@/lib/api/askTypes";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
+import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { Slice, TimeRange, Where } from "@/lib/pack/cube";
 import { blockParts, type Agg } from "@/lib/pack/findings";
 
@@ -25,12 +27,43 @@ export interface DrillStep {
   by: string;
 }
 
+/** A note on a block (code null) or on one bar/period of it. */
+export interface Note {
+  id: string;
+  blockId: string;
+  column: string | null;
+  code: number | null;
+  text: string;
+}
+
+/** A pinned Ask answer that the cube cannot follow: the question and the
+ * query are kept, never the result; it is asked again when shown. */
+export interface Pin {
+  id: string;
+  question: string;
+  query: AskQuery;
+  /** The dashboard filters it was asked under ([] = all rows). */
+  clauses: FilterClause[];
+}
+
+export const NOTE_MAX_CHARS = 280;
+export const NOTES_MAX = 200;
+export const PIN_PREFIX = "pin:";
+
+export function isPinId(id: string): boolean {
+  return id.startsWith(PIN_PREFIX);
+}
+
 export interface DashboardState {
-  version: 1;
+  version: 2;
   blocks: BlockState[];
   where: Where;
   time: TimeRange;
   drill: { blockId: string; steps: DrillStep[] } | null;
+  notes: Note[];
+  /** Ids of blocks the person added (not in the automatic layout). */
+  custom: string[];
+  pins: Pin[];
 }
 
 export type Action =
@@ -46,6 +79,12 @@ export type Action =
   | { type: "clearFilters" }
   | { type: "drill"; blockId: string; step: DrillStep }
   | { type: "drillTo"; depth: number }
+  | { type: "addBlock"; id: string; agg?: Agg }
+  | { type: "removeBlock"; id: string }
+  | { type: "addPin"; pin: Pin }
+  | { type: "addNote"; note: Note }
+  | { type: "editNote"; id: string; text: string }
+  | { type: "deleteNote"; id: string }
   | { type: "restore" };
 
 export type HistoryAction = Action | { type: "undo" } | { type: "redo" };
@@ -58,17 +97,32 @@ export interface History {
 
 export const HISTORY_LIMIT = 50;
 
+export function newBlock(pack: DashboardPack, id: string, agg: Agg = "mean"): BlockState {
+  const type = isPinId(id) ? "pin" : blockParts(pack, id).type;
+  return { id, width: type === "trend" || type === "overview" ? "full" : "half", view: "chart", hidden: false, agg };
+}
+
 export function autoState(pack: DashboardPack): DashboardState {
   return {
-    version: 1,
-    blocks: pack.layout.map((id) => {
-      const type = blockParts(pack, id).type;
-      return { id, width: type === "trend" || type === "overview" ? "full" : "half", view: "chart", hidden: false, agg: "mean" };
-    }),
+    version: 2,
+    blocks: pack.layout.map((id) => newBlock(pack, id)),
     where: {},
     time: null,
     drill: null,
+    notes: [],
+    custom: [],
+    pins: [],
   };
+}
+
+/** True when the layout and filters are the automatic ones (notes aside:
+ * they are not layout, and "Restore automatic layout" keeps them). */
+export function isAutoLayout(state: DashboardState, auto: DashboardState): boolean {
+  return JSON.stringify({ ...state, notes: [] }) === JSON.stringify(auto);
+}
+
+function cleanText(text: string): string {
+  return text.trim().slice(0, NOTE_MAX_CHARS);
 }
 
 function updateBlock(state: DashboardState, id: string, patch: Partial<BlockState>): DashboardState {
@@ -87,7 +141,7 @@ function sameRange(a: TimeRange, b: TimeRange): boolean {
 }
 
 /** The next state, or the same object when the action changes nothing. */
-function apply(state: DashboardState, action: Action, auto: DashboardState): DashboardState {
+function apply(state: DashboardState, action: Action, auto: DashboardState, pack: DashboardPack): DashboardState {
   switch (action.type) {
     case "move": {
       const from = state.blocks.findIndex((b) => b.id === action.id);
@@ -138,12 +192,64 @@ function apply(state: DashboardState, action: Action, auto: DashboardState): Das
       if (action.depth <= 0) return { ...state, drill: null };
       return { ...state, drill: { ...state.drill, steps: state.drill.steps.slice(0, action.depth) } };
     }
-    case "restore":
-      return JSON.stringify(state) === JSON.stringify(auto) ? state : auto;
+    case "addBlock": {
+      const at = state.blocks.findIndex((b) => b.id === action.id);
+      if (at !== -1) {
+        const block = state.blocks[at];
+        if (at === 0 && !block.hidden && (action.agg === undefined || block.agg === action.agg)) return state;
+        const blocks = state.blocks.filter((b) => b.id !== action.id);
+        blocks.unshift({ ...block, hidden: false, agg: action.agg ?? block.agg });
+        return { ...state, blocks };
+      }
+      const custom = pack.layout.includes(action.id) ? state.custom : [...state.custom, action.id];
+      return { ...state, blocks: [newBlock(pack, action.id, action.agg), ...state.blocks], custom };
+    }
+    case "removeBlock": {
+      const removable = state.custom.includes(action.id) || state.pins.some((p) => p.id === action.id);
+      if (!removable) return state;
+      return {
+        ...state,
+        blocks: state.blocks.filter((b) => b.id !== action.id),
+        custom: state.custom.filter((id) => id !== action.id),
+        pins: state.pins.filter((p) => p.id !== action.id),
+        drill: state.drill?.blockId === action.id ? null : state.drill,
+      };
+    }
+    case "addPin":
+      if (state.pins.some((p) => p.id === action.pin.id)) return state;
+      return {
+        ...state,
+        pins: [...state.pins, action.pin],
+        blocks: [newBlock(pack, action.pin.id), ...state.blocks],
+      };
+    case "addNote": {
+      const text = cleanText(action.note.text);
+      if (text === "" || state.notes.length >= NOTES_MAX || state.notes.some((n) => n.id === action.note.id)) return state;
+      return { ...state, notes: [...state.notes, { ...action.note, text }] };
+    }
+    case "editNote": {
+      const text = cleanText(action.text);
+      const note = state.notes.find((n) => n.id === action.id);
+      if (!note || note.text === text) return state;
+      if (text === "") return { ...state, notes: state.notes.filter((n) => n.id !== action.id) };
+      return { ...state, notes: state.notes.map((n) => (n.id === action.id ? { ...n, text } : n)) };
+    }
+    case "deleteNote":
+      if (!state.notes.some((n) => n.id === action.id)) return state;
+      return { ...state, notes: state.notes.filter((n) => n.id !== action.id) };
+    case "restore": {
+      const next = { ...auto, notes: state.notes };
+      return JSON.stringify(state) === JSON.stringify(next) ? state : next;
+    }
   }
 }
 
-export function reduce(history: History, action: HistoryAction, auto: DashboardState): History {
+export function reduce(
+  history: History,
+  action: HistoryAction,
+  auto: DashboardState,
+  pack: DashboardPack,
+): History {
   if (action.type === "undo") {
     if (history.past.length === 0) return history;
     const past = history.past.slice(0, -1);
@@ -154,7 +260,7 @@ export function reduce(history: History, action: HistoryAction, auto: DashboardS
     const [present, ...future] = history.future;
     return { past: [...history.past, history.present].slice(-HISTORY_LIMIT), present, future };
   }
-  const present = apply(history.present, action, auto);
+  const present = apply(history.present, action, auto, pack);
   if (present === history.present) return history;
   return { past: [...history.past, history.present].slice(-HISTORY_LIMIT), present, future: [] };
 }
@@ -167,14 +273,38 @@ export function sliceOf(state: DashboardState): Slice {
   return { where, time: state.time };
 }
 
-export type ChangeKind = "move" | "width" | "view" | "agg" | "hide" | "show" | "filter" | "time" | "drill" | "layout";
+export type ChangeKind =
+  | "move"
+  | "width"
+  | "view"
+  | "agg"
+  | "hide"
+  | "show"
+  | "filter"
+  | "time"
+  | "drill"
+  | "add"
+  | "remove"
+  | "pin"
+  | "note"
+  | "layout";
 
 /** The one kind of change between two states, for "Undone: …"; "layout"
  * when several kinds changed at once (e.g. restore). */
 export function describeChange(before: DashboardState, after: DashboardState): ChangeKind {
   const kinds = new Set<ChangeKind>();
   const ids = (s: DashboardState) => s.blocks.map((b) => b.id).join("\n");
-  if (ids(before) !== ids(after)) kinds.add("move");
+  const beforeIds = new Set(before.blocks.map((b) => b.id));
+  const afterIds = new Set(after.blocks.map((b) => b.id));
+  const added = after.blocks.some((b) => !beforeIds.has(b.id));
+  const removed = before.blocks.some((b) => !afterIds.has(b.id));
+  if (JSON.stringify(before.pins) !== JSON.stringify(after.pins) && !removed) kinds.add("pin");
+  else {
+    if (added) kinds.add("add");
+    if (removed) kinds.add("remove");
+  }
+  if (!added && !removed && ids(before) !== ids(after)) kinds.add("move");
+  if (JSON.stringify(before.notes) !== JSON.stringify(after.notes)) kinds.add("note");
   const old = new Map(before.blocks.map((b) => [b.id, b]));
   for (const b of after.blocks) {
     const a = old.get(b.id);

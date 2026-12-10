@@ -2,19 +2,30 @@ import { describe, expect, it } from "vitest";
 
 import { fixtureCase } from "@/lib/pack/fixtures";
 
-import { autoState, describeChange, type History, HISTORY_LIMIT, reduce, sliceOf, type Action } from "./state";
+import {
+  autoState,
+  describeChange,
+  type History,
+  HISTORY_LIMIT,
+  isAutoLayout,
+  NOTE_MAX_CHARS,
+  reduce,
+  sliceOf,
+  type Action,
+  type Pin,
+} from "./state";
 
 const pack = fixtureCase("survey").pack;
 const auto = autoState(pack);
 const start: History = { past: [], present: auto, future: [] };
 
 function run(history: History, ...actions: (Action | { type: "undo" } | { type: "redo" })[]): History {
-  return actions.reduce((h, a) => reduce(h, a, auto), history);
+  return actions.reduce((h, a) => reduce(h, a, auto, pack), history);
 }
 
 describe("autoState", () => {
   it("builds blocks from the pack layout with automatic widths", () => {
-    expect(auto.version).toBe(1);
+    expect(auto.version).toBe(2);
     expect(auto.blocks.map((b) => b.id)).toEqual(pack.layout);
     expect(auto.blocks.every((b) => b.view === "chart" && b.agg === "mean" && !b.hidden)).toBe(true);
     expect(auto.blocks.every((b) => b.width === "half")).toBe(true);
@@ -76,7 +87,7 @@ describe("reduce", () => {
   it("caps the history at 50 steps", () => {
     let h = start;
     for (let i = 0; i < 60; i++) {
-      h = reduce(h, { type: "toggleFilter", column: "country", code: i % 2 }, auto);
+      h = reduce(h, { type: "toggleFilter", column: "country", code: i % 2 }, auto, pack);
     }
     expect(HISTORY_LIMIT).toBe(50);
     expect(h.past).toHaveLength(50);
@@ -145,7 +156,7 @@ describe("describeChange", () => {
   const pack = fixtureCase("survey").pack;
   const auto = autoState(pack);
   const id = auto.blocks[0].id;
-  const run = (...actions: Action[]) => actions.reduce((h, a) => reduce(h, a, auto), { past: [], present: auto, future: [] } as History).present;
+  const run = (...actions: Action[]) => actions.reduce((h, a) => reduce(h, a, auto, pack), { past: [], present: auto, future: [] } as History).present;
 
   it("names the one kind of change between two states", () => {
     expect(describeChange(auto, run({ type: "move", id, to: 2 }))).toBe("move");
@@ -162,5 +173,64 @@ describe("describeChange", () => {
   it("several kinds at once read as layout", () => {
     const changed = run({ type: "hide", id }, { type: "toggleFilter", column: "country", code: 1 });
     expect(describeChange(changed, auto)).toBe("layout");
+  });
+});
+
+describe("custom blocks, pins and notes", () => {
+  const custom = "rank_bars:age:gender:-";
+  const pin: Pin = {
+    id: "pin:1",
+    question: "median age",
+    query: { measure: { agg: "median", column: "age" }, group_by: [], time_grain: null, filters: [], sort: null, limit: null },
+    clauses: [],
+  };
+
+  it("adds a custom block on top and lists it as custom", () => {
+    const h = run(start, { type: "addBlock", id: custom, agg: "sum" });
+    expect(h.present.blocks[0]).toEqual({ id: custom, width: "half", view: "chart", hidden: false, agg: "sum" });
+    expect(h.present.custom).toEqual([custom]);
+    expect(describeChange(auto, h.present)).toBe("add");
+  });
+
+  it("adding a block that exists shows it and moves it to the top", () => {
+    const last = auto.blocks[auto.blocks.length - 1].id;
+    const h = run(start, { type: "hide", id: last }, { type: "addBlock", id: last });
+    expect(h.present.blocks[0]).toMatchObject({ id: last, hidden: false });
+    expect(h.present.custom).toEqual([]);
+    expect(run(start, { type: "addBlock", id: auto.blocks[0].id }).present).toBe(auto);
+  });
+
+  it("removes only custom blocks and pins, and undo brings them back", () => {
+    let h = run(start, { type: "addBlock", id: custom }, { type: "addPin", pin });
+    expect(h.present.blocks.slice(0, 2).map((b) => b.id)).toEqual([pin.id, custom]);
+    expect(describeChange(h.past[h.past.length - 1], h.present)).toBe("pin");
+    h = run(h, { type: "removeBlock", id: pin.id }, { type: "removeBlock", id: custom }, { type: "removeBlock", id: auto.blocks[0].id });
+    expect(h.present.blocks).toEqual(auto.blocks);
+    expect(h.present.pins).toEqual([]);
+    expect(h.present.custom).toEqual([]);
+    h = run(h, { type: "undo" });
+    expect(h.present.custom).toEqual([custom]);
+  });
+
+  it("notes: add, edit, delete, trimmed and capped", () => {
+    const note = { id: "n1", blockId: auto.blocks[0].id, column: "country", code: 2, text: "  check  " };
+    let h = run(start, { type: "addNote", note });
+    expect(h.present.notes).toEqual([{ ...note, text: "check" }]);
+    expect(describeChange(auto, h.present)).toBe("note");
+    expect(run(start, { type: "addNote", note: { ...note, text: "   " } }).present).toBe(auto);
+    h = run(h, { type: "editNote", id: "n1", text: "y".repeat(400) });
+    expect(h.present.notes[0].text).toHaveLength(NOTE_MAX_CHARS);
+    h = run(h, { type: "editNote", id: "n1", text: "" });
+    expect(h.present.notes).toEqual([]);
+    h = run(h, { type: "undo" }, { type: "deleteNote", id: "n1" });
+    expect(h.present.notes).toEqual([]);
+  });
+
+  it("restore drops custom blocks and pins but keeps notes", () => {
+    const note = { id: "n1", blockId: custom, column: null, code: null, text: "keep" };
+    const h = run(start, { type: "addBlock", id: custom }, { type: "addPin", pin }, { type: "addNote", note }, { type: "restore" });
+    expect(h.present).toEqual({ ...auto, notes: [note] });
+    expect(isAutoLayout(h.present, auto)).toBe(true);
+    expect(isAutoLayout(run(start, { type: "addBlock", id: custom }).present, auto)).toBe(false);
   });
 });
