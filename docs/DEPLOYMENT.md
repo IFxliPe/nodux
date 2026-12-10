@@ -9,7 +9,7 @@ Nodux Studio runs as two services:
 
 Live since 2026-12-09:
 
-- Frontend: https://nexus-bi-alpha.vercel.app (Vercel project `nexus-bi`, Git-connected: every push to `main` deploys to production).
+- Frontend: https://nodux-studio.vercel.app (Vercel project `nodux`, Git-connected: every push to `main` deploys to production). The old URL https://nexus-bi-alpha.vercel.app still serves the same deployment and stays in `NEXUS_CORS_ORIGINS`.
 - Backend: https://nexus-bi-api.onrender.com (Render service `nexus-bi-api`, `autoDeploy: false`: deploy by hand after backend changes).
 
 No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nodux-retail-sample-synthetic.csv`.

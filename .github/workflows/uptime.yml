@@ -28,4 +28,4 @@ jobs:
         run: |
           curl --fail --silent --show-error --max-time 30 \
             --retry 2 --retry-delay 10 --retry-all-errors \
-            --output /dev/null https://nexus-bi-alpha.vercel.app/
+            --output /dev/null https://nodux-studio.vercel.app/

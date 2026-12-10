@@ -13,7 +13,7 @@ Status words used below:
 
 | Area | State | Evidence |
 |---|---|---|
-| Live demo | **Done (M10, 2026-12-09).** Frontend on Vercel, backend on Render (free plan, deployed by hand), uptime check every 10 minutes. | https://nexus-bi-alpha.vercel.app, https://nexus-bi-api.onrender.com/api/v1/health |
+| Live demo | **Done (M10, 2026-12-09).** Frontend on Vercel, backend on Render (free plan, deployed by hand), uptime check every 10 minutes. | https://nodux-studio.vercel.app, https://nexus-bi-api.onrender.com/api/v1/health |
 | Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.7.0. | `backend/app/`, 367 `pytest` tests, 97 % coverage, pip-audit clean |
 | Frontend | **Done.** Next.js 16, React 19, TypeScript strict, Tailwind 4. Landing "Sky + Layers" (own WebGL2 slabs), `/upload` with sales dashboard, generic explorer and Ask. | `npm run lint`, `typecheck`, `build`, `npm audit` clean |
 | Languages | **Done (M12, 2026-12-10).** en, es, fr everywhere (German removed). Numbers and dates follow the language; column names and values from the file are never translated. | `frontend/src/lib/i18n/`, `e2e/i18n.spec.ts` (English-leftover scan in es and fr) |

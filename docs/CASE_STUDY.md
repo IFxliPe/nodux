@@ -1,6 +1,6 @@
 # Case study: Nodux Studio
 
-Live: <https://nexus-bi-alpha.vercel.app> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
+Live: <https://nodux-studio.vercel.app> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
 ## The problem
 

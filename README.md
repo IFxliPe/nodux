@@ -6,7 +6,7 @@
 
 Nodux Studio is a web application for exploring business data. The goal: upload a CSV file, validate it, calculate KPIs with deterministic code, and explore them in an interactive dashboard.
 
-**Live demo:** <https://nexus-bi-alpha.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
+**Live demo:** <https://nodux-studio.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
 
 > **Status: working demo for retail sales files and any CSV or XLSX table.** Upload, validation, metrics, dashboard, insights and CSV export work end to end. Any CSV or XLSX file can also be explored, and questions about it can be asked in English, Spanish or French (Ask, rule-based, no LLM). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
