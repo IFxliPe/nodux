@@ -60,6 +60,12 @@ describe("blockText", () => {
     expect(blockText(en, "en", survey, surveyCube, block("share:-:gender:-"), empty).title).not.toBe(en.findings.empty);
   });
 
+  it("an association has nothing to say for an empty slice", () => {
+    const text = blockText(en, "en", survey, surveyCube, block("association:satisfaction:-:nps"), { where: { country: [99] }, time: null });
+    expect(text.title).toBe(en.findings.empty);
+    expect(text.empty).toBe(true);
+  });
+
   it("says goes together with, never causes, for an association", () => {
     const text = blockText(en, "en", survey, surveyCube, block("association:satisfaction:-:nps"), ALL);
     expect(text.title).toBe("satisfaction goes together with nps");

@@ -80,6 +80,14 @@ describe("empty slice gives empty findings", () => {
     expect(shareFinding(cube, empty, "gender").top).toBeNull();
     for (const kpi of kpiValues(pack, cube, empty)) expect(kpi.value).toBeNull();
   });
+
+  it("the headline has nothing to say, whatever the block types", () => {
+    for (const sample of ["survey", "retail"] as const) {
+      const { pack } = fixtureCase(sample);
+      const cube = prepareCube(pack.cube);
+      expect(headlineFinding(pack, cube, { where: {}, time: [4, 1] }, pack.layout)).toBeNull();
+    }
+  });
 });
 
 describe("trendFinding", () => {

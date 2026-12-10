@@ -361,6 +361,9 @@ export function headlineFinding(
   slice: Slice,
   blockIds: string[],
 ): { blockId: string; type: BlockType } | null {
+  // filters that leave no rows: no finding, not even the all-rows association
+  const filtered = Object.keys(slice.where).length > 0 || slice.time !== null;
+  if (filtered && total(cube, slice).rows === 0) return null;
   for (const blockId of blockIds) {
     const block = blockParts(pack, blockId);
     if (hasFinding(pack, cube, slice, block)) return { blockId, type: block.type };

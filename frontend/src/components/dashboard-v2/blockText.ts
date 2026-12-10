@@ -130,7 +130,7 @@ export function blockText(
 
   let title: string | null = null;
   let why = "";
-  if (rows > 0 || parts.type === "association") {
+  if (rows > 0) {
     switch (parts.type) {
       case "rank_bars": {
         if (!parts.measure || !parts.dimension) break;
