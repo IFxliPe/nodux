@@ -341,7 +341,7 @@ git checkout main && git merge --ff-only feat/m15a-speed && git push origin main
 
 Expected: CI green (3 jobs). Vercel redeploys the frontend by itself.
 
-- [ ] **Step 6: Render deploy (owner) and live checks**
+- [x] **Step 6: Render deploy (owner) and live checks**
 
 The owner deploys Render by hand (Claude has no Render access). Order matters: until Render runs v0.9.0, the live frontend never receives a token, so it keeps sending files (still works).
 

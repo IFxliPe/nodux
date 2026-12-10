@@ -63,11 +63,11 @@ Run them on the deployed URLs before sharing the link.
 
 ### M15a release checks (table cache, v0.9.0)
 
-- [ ] Health reports `0.9.0`.
-- [ ] `/profile` with a file answers a 22-character `table_token` and `table_expires_in` 900.
-- [ ] `/explore`, `/dashboard`, `/query` with only `table_token` (no file) answer 200 with the same numbers as with the file.
-- [ ] An unknown token answers 410 `table_expired`; `/table/forget` answers 204; the forgotten token then answers 410.
-- [ ] In the browser, after the upload, the Network tab shows `table_token` and no file part on later calls.
+- [x] Health reports `0.9.0`.
+- [x] `/profile` with a file answers a 22-character `table_token` and `table_expires_in` 900.
+- [x] `/explore`, `/dashboard`, `/query` with only `table_token` (no file) answer 200 with the same numbers as with the file.
+- [x] An unknown token answers 410 `table_expired`; `/table/forget` answers 204; the forgotten token then answers 410.
+- [x] In the browser, after the upload, the Network tab shows `table_token` and no file part on later calls.
 
 ### M15a timings
 
@@ -80,7 +80,25 @@ Local bench (`backend/scripts/bench_tables.py`, median of 3; timings vary 2-3x w
 | Synthetic xlsx (4000 x 40) | dashboard pack | 8.7 s (under load) | 1.7 s |
 | Any file, later calls | upload + parse | every call | none (token) |
 
-Live (Render free, after the v0.9.0 deploy): to be measured.
+Live (Render free, v0.9.0, measured 2026-12-10 from a home connection; client-side wall time, upload included):
+
+| File | Call | Before M15a (v0.8.0) | After M15a |
+|---|---|---|---|
+| Survey sample CSV (600 x 11) | `/profile` (file) | - | 0.7-0.8 s |
+| Survey sample | `/dashboard` (token) | 2.5 s (file) | 1.2 s |
+| Survey sample | `/explore` with filters (token), x3 | - | 0.5-0.6 s |
+| Survey sample | `/query` (token) | ~0.6 s (file) | 0.5 s |
+| ADEME xlsx (4000 x 40, 6 sheets) | `/profile` (file) | 27 s | 5.7-6.1 s |
+| ADEME xlsx | `/dashboard` (token) | 36 s (file) | 5.9 s |
+| ADEME xlsx | `/explore` with one filter (token), x6 | - | 2.6-4.1 s (median 3.0 s) |
+| ADEME xlsx | `/explore` with the file (same filter) | - | 6.3 s |
+| ADEME xlsx | `/explore` without filters (token) | - | 4.0 s |
+| ADEME xlsx | `/query` (token) | - | 2.3 s |
+| ADEME xlsx | sheet switch `/profile` (token), 5 sheets | - | 0.2-0.8 s |
+
+Results against the plan targets: profile and dashboard are under 8 s on both files. Later calls on the survey are well under 3 s. On ADEME, `/explore` sits at the 3 s target (2.6-4.1 s): the time is the explore computation itself on 40 columns (profiling, relationships, insights) on the free instance's small CPU, not the upload. It is a candidate for M15b.
+
+Live checks passed: health `0.9.0`; token 22 characters, `table_expires_in` 900; token answers equal to file answers (survey and ADEME explore compared field by field); survey numbers unchanged (Germany mean satisfaction 3.7671, Colombia 122 rows); unknown token 410 `table_expired`, forget 204, forgotten token 410, file and token together 422 `file_and_token`; the one-column `Lisez-moi` sheet answers 422 `single_column_sheet`, the other sheets 200. Browser (https://nodux-studio.vercel.app, 1440): survey sample upload, dashboard, filter country = Germany, Ask; requests after `/profile` send `table_token` and no file part; footer `API online · Nodux Studio API v0.9.0`; 0 console errors (only the known CSS preload warning).
 
 ## Known trade-offs of the free plans
 
