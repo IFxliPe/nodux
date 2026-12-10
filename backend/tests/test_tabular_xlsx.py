@@ -246,3 +246,48 @@ def test_xlsx_only_one_column_sheets():
     with pytest.raises(AppError) as error:
         load_table(_save(wb), "book.xlsx", LIMITS)
     assert error.value.code == "single_column_sheet"
+
+
+def _with_cached_values(raw: bytes, member: str, values: dict[str, str]) -> bytes:
+    """Rewrite one sheet part so the given formula cells carry a saved result."""
+    import re
+
+    source = zipfile.ZipFile(io.BytesIO(raw))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == member:
+                text = data.decode("utf-8")
+                for ref, value in values.items():
+                    pattern = re.compile(rf'(<c r="{ref}"[^>]*>\s*<f>[^<]*</f>)\s*<v\s*/>')
+                    text, count = pattern.subn(rf"\g<1><v>{value}</v>", text)
+                    assert count == 1, ref
+                data = text.encode("utf-8")
+            target.writestr(info, data)
+    return buffer.getvalue()
+
+
+def test_xlsx_error_cells_read_as_blank_with_notice():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["x", "ratio"])
+    ws.append([1, "#DIV/0!"])
+    ws.append([2, 0.5])
+    ws["B2"].data_type = "e"
+    table = load_table(_save(wb), "t.xlsx", LIMITS)
+    assert table.frame.iloc[0]["ratio"] is None
+    assert table.frame.iloc[1]["ratio"] == "0.5"
+    assert any("1 cell(s) hold an Excel error" in notice for notice in table.notices)
+
+
+def test_xlsx_mixed_cached_formulas_counted():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["x", "a", "b", "c"])
+    ws.append([1, "=A2*2", "=A2*3", "=A2*4"])
+    raw = _with_cached_values(_save(wb), "xl/worksheets/sheet1.xml", {"D2": "2"})
+    table = load_table(raw, "t.xlsx", LIMITS)
+    assert table.frame.iloc[0]["c"] == "2"
+    assert table.frame.iloc[0]["a"] is None
+    assert any("2 formula cell(s) have no saved result" in notice for notice in table.notices)

@@ -12,11 +12,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Literal
 
-import openpyxl
 import pandas as pd
+import python_calamine
 
 from app.core.errors import AppError
 from app.services.csv_validation import UploadLimits, decode_csv_bytes, detect_delimiter, parse_csv
+from app.services.xlsx_parts import SheetScan, scan_sheet, sheet_paths
 
 MAX_CELL_CHARS = 1000
 MAX_XLSX_ENTRIES = 2000
@@ -30,8 +31,8 @@ class TableLimits:
     max_rows: int
     max_columns: int
     max_cells: int
-    # openpyxl reads about 100 000 cells per second, so workbooks get a
-    # lower budget than CSV to keep a request under ~10 s.
+    # Workbooks keep a lower budget than CSV: every cell is a Python object
+    # before it becomes text, and the zip must be expanded in memory.
     max_xlsx_cells: int = 300_000
 
 
@@ -186,6 +187,14 @@ def check_xlsx_archive(raw: bytes, max_uncompressed: int, max_entries: int = MAX
 
 
 def _xlsx_cell(value: object) -> str | None:
+    # Text and numbers are most cells, so they are checked first.
+    kind = type(value)
+    if kind is str:
+        # calamine gives "" for an empty cell, an error cell or a formula
+        # without a saved result
+        return value or None
+    if kind is float:
+        return str(int(value)) if value.is_integer() and abs(value) < 1e15 else repr(value)
     if value is None:
         return None
     if isinstance(value, bool):
@@ -211,67 +220,18 @@ def _trim(row: tuple[object, ...]) -> list[str | None]:
     return cells
 
 
-def _open_workbook(raw: bytes, data_only: bool):
-    try:
-        return openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=data_only)
-    except Exception:  # openpyxl raises many types for a broken archive
-        raise AppError(422, "invalid_xlsx", "The file is not a valid .xlsx workbook.") from None
-
-
-def _sheet_rows(workbook, sheet: str):
-    """Yield the sheet's rows; a broken sheet part becomes a clean 422."""
-    try:
-        yield from workbook[sheet].iter_rows(values_only=True)
-    except AppError:
-        raise
-    except Exception:  # openpyxl raises many types for broken sheet XML
-        raise AppError(422, "invalid_xlsx", f"The sheet '{sheet}' could not be read.") from None
-
-
-def _count_uncached_formulas(raw: bytes, sheet: str) -> int:
-    """Count formula cells whose saved result is missing (read as blank).
-
-    Files written by scripts (not by Excel) often store a formula without
-    its result. Both views of the sheet are walked side by side.
-    """
-    formulas = _open_workbook(raw, data_only=False)
-    values = _open_workbook(raw, data_only=True)
-    try:
-        count = 0
-        pairs = zip(
-            formulas[sheet].iter_rows(values_only=True),
-            values[sheet].iter_rows(values_only=True),
-        )
-        for formula_row, value_row in pairs:
-            for position, formula in enumerate(formula_row):
-                if isinstance(formula, str) and formula.startswith("="):
-                    if position >= len(value_row) or value_row[position] is None:
-                        count += 1
-        return count
-    finally:
-        formulas.close()
-        values.close()
-
-
-def _declared_size(worksheet) -> tuple[int, int] | None:
-    """(rows, columns) from the sheet's stored dimension, or None when unknown."""
-    rows, columns = getattr(worksheet, "max_row", None), getattr(worksheet, "max_column", None)
-    return (rows, columns) if isinstance(rows, int) and isinstance(columns, int) else None
-
-
-def _default_sheet(workbook, data_sheets: list[str], limits: TableLimits) -> str:
+def _default_sheet(sizes: dict[str, tuple[int, int]], data_sheets: list[str], limits: TableLimits) -> str:
     """The first sheet with cells, unless it has a single column (a read-me
     page, a title): then the biggest table, preferring one that fits the
-    .xlsx cell cap. Sizes come from the stored dimension, so nothing is read."""
+    .xlsx cell cap. `sizes` maps a sheet to its (rows, columns)."""
     first = data_sheets[0]
-    size = _declared_size(workbook[first])
-    if size is None or size[1] >= 2:
+    if sizes[first][1] >= 2:
         return first
     tables: list[tuple[int, str]] = []
     for name in data_sheets[1:]:
-        other = _declared_size(workbook[name])
-        if other is not None and other[1] >= 2:
-            tables.append((max(0, other[0] - 1) * other[1], name))
+        rows, columns = sizes[name]
+        if columns >= 2:
+            tables.append((max(0, rows - 1) * columns, name))
     fitting = [t for t in tables if t[0] <= limits.max_xlsx_cells]
     pool = fitting or tables
     if not pool:
@@ -280,48 +240,94 @@ def _default_sheet(workbook, data_sheets: list[str], limits: TableLimits) -> str
     return max(pool, key=lambda t: (t[0], -data_sheets.index(t[1])))[1]
 
 
+def _blank_notices(raw: bytes, sheet: str) -> list[str]:
+    """Explain blanks that are not really empty: formulas saved without a
+    result and cells holding an Excel error. Both are read as blank."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            path = sheet_paths(archive).get(sheet)
+            scan = scan_sheet(archive, path) if path else SheetScan(0, 0)
+    except Exception:  # a broken part only loses the explanation, never the table
+        return []
+    notices: list[str] = []
+    if scan.uncached_formulas:
+        notices.append(
+            f"{scan.uncached_formulas:,} formula cell(s) have no saved result and were read as blank. "
+            "Open the file in Excel, save it, and upload it again."
+        )
+    if scan.error_cells:
+        notices.append(
+            f"{scan.error_cells:,} cell(s) hold an Excel error (#DIV/0!, #N/A, ...) and were read as blank."
+        )
+    return notices
+
+
 def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTable:
     check_xlsx_archive(raw, max_uncompressed=XLSX_EXPANSION * limits.max_bytes)
-    workbook = _open_workbook(raw, data_only=True)
     try:
-        sheets = list(workbook.sheetnames)
-        # Chart sheets have no cells; by default read the first table-like sheet.
-        data_sheets = [name for name in sheets if hasattr(workbook[name], "iter_rows")]
-        if sheet is None:
-            if not data_sheets:
-                raise AppError(422, "not_a_data_sheet", "The workbook has no sheet with cells, only charts.")
-            sheet = _default_sheet(workbook, data_sheets, limits)
-        elif sheet not in sheets:
+        workbook = python_calamine.CalamineWorkbook.from_filelike(io.BytesIO(raw))
+    except (python_calamine.CalamineError, zipfile.BadZipFile):
+        raise AppError(422, "invalid_xlsx", "The file is not a valid .xlsx workbook.") from None
+    sheets = list(workbook.sheet_names)
+    # Chart sheets have no cells; by default read the first table-like sheet.
+    data_sheets = [
+        meta.name for meta in workbook.sheets_metadata
+        if meta.typ == python_calamine.SheetTypeEnum.WorkSheet
+    ]
+    loaded: dict[str, object] = {}
+
+    def open_sheet(name: str):
+        if name not in loaded:
+            try:
+                loaded[name] = workbook.get_sheet_by_name(name)
+            except python_calamine.CalamineError:
+                raise AppError(422, "invalid_xlsx", f"The sheet '{name}' could not be read.") from None
+        return loaded[name]
+
+    if sheet is None:
+        if not data_sheets:
+            raise AppError(422, "not_a_data_sheet", "The workbook has no sheet with cells, only charts.")
+        sizes: dict[str, tuple[int, int]] = {}
+        for name in data_sheets:
+            if name != data_sheets[0] and sizes.get(data_sheets[0], (0, 2))[1] >= 2:
+                break
+            opened = open_sheet(name)
+            sizes[name] = (opened.height, opened.width)
+        sheet = _default_sheet(sizes, data_sheets, limits)
+    elif sheet not in sheets:
+        raise AppError(
+            422, "unknown_sheet",
+            f"The workbook has no sheet named '{sheet}'. Sheets: {', '.join(sheets)}.",
+        )
+    elif sheet not in data_sheets:
+        raise AppError(422, "not_a_data_sheet", f"The sheet '{sheet}' holds a chart, not cells.")
+    try:
+        values = open_sheet(sheet).to_python(skip_empty_area=False)
+    except python_calamine.CalamineError:
+        raise AppError(422, "invalid_xlsx", f"The sheet '{sheet}' could not be read.") from None
+
+    header: list[str | None] | None = None
+    rows: list[list[str | None]] = []
+    for raw_row in values:
+        cells = _trim(raw_row)
+        if not cells:
+            continue  # blank row (also leading rows before the header)
+        if header is None:
+            header = cells
+            continue
+        if (len(rows) + 1) * len(header) > limits.max_xlsx_cells:
             raise AppError(
-                422, "unknown_sheet",
-                f"The workbook has no sheet named '{sheet}'. Sheets: {', '.join(sheets)}.",
+                413, "too_many_cells",
+                f"The sheet has more than {limits.max_xlsx_cells:,} cells (rows x columns), the limit "
+                "for .xlsx files. Save the sheet as CSV (limit "
+                f"{limits.max_cells:,} cells) and upload that instead.",
             )
-        elif sheet not in data_sheets:
-            raise AppError(422, "not_a_data_sheet", f"The sheet '{sheet}' holds a chart, not cells.")
-        header: list[str | None] | None = None
-        rows: list[list[str | None]] = []
-        for raw_row in _sheet_rows(workbook, sheet):
-            cells = _trim(raw_row)
-            if not cells:
-                continue  # blank row (also leading rows before the header)
-            if header is None:
-                header = cells
-                continue
-            if (len(rows) + 1) * len(header) > limits.max_xlsx_cells:
-                raise AppError(
-                    413, "too_many_cells",
-                    f"The sheet has more than {limits.max_xlsx_cells:,} cells (rows x columns), the limit "
-                    "for .xlsx files. Save the sheet as CSV (limit "
-                    f"{limits.max_cells:,} cells) and upload that instead.",
-                )
-            if len(rows) >= limits.max_rows:
-                raise AppError(
-                    413, "too_many_rows",
-                    f"The sheet has more than {limits.max_rows:,} data rows. Split it into smaller files.",
-                )
-            rows.append(cells)
-    finally:
-        workbook.close()
+        if len(rows) >= limits.max_rows:
+            raise AppError(
+                413, "too_many_rows",
+                f"The sheet has more than {limits.max_rows:,} data rows. Split it into smaller files.",
+            )
+        rows.append(cells)
 
     if header is None:
         raise AppError(422, "empty_file", "The sheet is empty.")
@@ -338,11 +344,6 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
     notices: list[str] = []
     has_blank = any(cell is None for row in rows for cell in row) or any(len(row) < width for row in rows)
     if has_blank:
-        formulas = _count_uncached_formulas(raw, sheet)
-        if formulas:
-            notices.append(
-                f"{formulas:,} formula cell(s) have no saved result and were read as blank. "
-                "Open the file in Excel, save it, and upload it again."
-            )
+        notices.extend(_blank_notices(raw, sheet))
     frame = _build_frame([cell or "" for cell in header], rows, limits, notices)
     return LoadedTable(frame=frame, file_type="xlsx", sheets=sheets, sheet=sheet, notices=notices)

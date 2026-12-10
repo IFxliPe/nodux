@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # total number of cells (rows x columns) is capped to bound memory.
     explore_max_columns: int = Field(default=200, gt=1, le=500)
     explore_max_cells: int = Field(default=1_000_000, gt=0)
-    # XLSX parsing (openpyxl) is ~10x slower than CSV, hence a lower budget.
+    # XLSX cells become Python objects before text, hence a lower budget.
     explore_max_xlsx_cells: int = Field(default=300_000, gt=0)
 
     # Requests per client IP per minute on the dataset routes; 0 disables.
