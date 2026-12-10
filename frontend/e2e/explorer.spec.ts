@@ -54,13 +54,14 @@ test.describe("generic upload and explorer", () => {
     await expect(page.getByText(`${countryCount("Germany")} of 600 rows`, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove filter country = Germany" })).toBeVisible();
 
-    for (const name of ["Relationships", "Trends", "Overview"]) {
+    for (const name of ["Relationships", "Trends", "Dashboard"]) {
       await nav.getByRole("button", { name }).click();
       await expect(nav.getByRole("button", { name })).toHaveAttribute("aria-current", "page");
     }
     await expectNoHorizontalScroll(page);
     await expectNoSeriousA11yViolations(page);
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    // the Dashboard page offers the explorer filters reset in "About this data"
+    await page.getByRole("button", { name: "Clear explorer filters" }).click();
     await expect(page.getByText("of 600 rows")).toHaveCount(0);
     expect(errors).toEqual([]);
   });

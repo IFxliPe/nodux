@@ -4,7 +4,12 @@ import { collectErrors, expectNoSeriousA11yViolations } from "./helpers";
 /** English UI words that must not be left over on a Spanish or French page. */
 const ENGLISH_UI_WORDS = [
   "Overview", "Columns", "Relationships", "Trends", "Download", "Missing", "Try", "Ask", "Retry",
-  "Source code on GitHub",
+  "Source code on GitHub", "Dashboard", "Other", "rows", "Undo", "Redo", "Why?", "Mean", "Sum", "Clear",
+];
+/** Pieces of the English dashboard sentences (findings templates). */
+const ENGLISH_FINDINGS = [
+  "goes together with", "has the highest", "leads in total", "makes up", "rows across", "centres on",
+  "answers are", "stayed close to", "pulls the average", "No rows match", "above the average", "groups; the smallest",
 ];
 /** English sentence starts that must not be left over either (footer, API status). */
 const ENGLISH_UI_PREFIXES = ["API online", "API offline", "API: checking", "Early development"];
@@ -19,6 +24,7 @@ type Copy = {
   completeness: string;
   exportButton: string;
   exportTitle: string;
+  undo: string;
 };
 
 const COPIES: Copy[] = [
@@ -32,6 +38,7 @@ const COPIES: Copy[] = [
     completeness: "Completitud",
     exportButton: "Descargar esta vista (CSV)",
     exportTitle: "Informe del explorador Nodux Studio",
+    undo: "Deshacer",
   },
   {
     locale: "fr",
@@ -43,6 +50,7 @@ const COPIES: Copy[] = [
     completeness: "Complétude",
     exportButton: "Télécharger cette vue (CSV)",
     exportTitle: "Rapport de l'explorateur Nodux Studio",
+    undo: "Annuler",
   },
 ];
 
@@ -76,6 +84,10 @@ for (const copy of COPIES) {
       page.locator("dt", { hasText: new RegExp(`^${copy.completeness}$`) }).locator("xpath=following-sibling::dd[1]"),
     ).toHaveText(/^95,8\s%$/);
     expect(await englishLeftovers(page)).toEqual([]);
+    // The dashboard (first page) speaks the locale: toolbar and finding sentences.
+    await expect(page.getByRole("button", { name: copy.undo })).toBeVisible();
+    const dashboardText = await page.locator(".dv-page").innerText();
+    expect(ENGLISH_FINDINGS.filter((bit) => dashboardText.includes(bit))).toEqual([]);
 
     for (const name of [copy.pages.columns, copy.pages.relationships, copy.pages.trends]) {
       await nav.getByRole("button", { name }).click();

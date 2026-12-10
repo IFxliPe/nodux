@@ -108,12 +108,12 @@ test.describe("Ask", () => {
 });
 
 test.describe("Ask answer across pages and languages", () => {
-  test("the answer is still shown after Overview and back to Ask", async ({ page }) => {
+  test("the answer is still shown after Dashboard and back to Ask", async ({ page }) => {
     await openAsk(page);
     await ask(page, "how many respondents in Colombia");
     await expect(page.getByTestId("ask-number")).toHaveText(String(countryCount("Colombia")));
     const nav = page.getByRole("navigation", { name: "Explorer pages" });
-    await nav.getByRole("button", { name: "Overview" }).click();
+    await nav.getByRole("button", { name: "Dashboard" }).click();
     await nav.getByRole("button", { name: "Ask" }).click();
     await expect(answerHeading(page)).toHaveText("Number of rows where country is Colombia");
     await expect(page.getByTestId("ask-number")).toHaveText(String(countryCount("Colombia")));
