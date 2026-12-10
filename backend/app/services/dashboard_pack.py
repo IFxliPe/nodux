@@ -22,24 +22,28 @@ from app.services.typing_rules import ColumnKind, TypedTable, type_table
 LAYOUT_SIZE = 6
 MAX_KPIS = 5
 MAX_POINTS = 1000
+MAX_PER_TYPE = 2  # variety: at most 2 blocks of one type, rank_bars exempt
 POINT_SEED = 14
 OVERVIEW_ID = "overview:-:-:-"
 
 
 def pick_layout(candidates: list[BlockCandidate]) -> list[str]:
-    """Greedy in score order: no dimension twice in a row, one association at most."""
+    """Greedy in score order: no dimension twice in a row, one association at
+    most, and at most MAX_PER_TYPE blocks of any type except rank_bars (variety)."""
     layout: list[str] = []
     previous: str | None = None
-    association = False
+    used: dict[str, int] = {}
     for candidate in candidates:
         if len(layout) == LAYOUT_SIZE:
             break
         if candidate.dimension is not None and candidate.dimension == previous:
             continue
-        if candidate.type == "association":
-            if association:
-                continue
-            association = True
+        count = used.get(candidate.type, 0)
+        if candidate.type == "association" and count >= 1:
+            continue
+        if candidate.type != "rank_bars" and count >= MAX_PER_TYPE:
+            continue
+        used[candidate.type] = count + 1
         layout.append(candidate.id)
         previous = candidate.dimension
     return layout

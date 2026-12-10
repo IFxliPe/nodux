@@ -13,6 +13,7 @@ import json
 import random
 import sys
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
 
@@ -65,8 +66,20 @@ def mean_text(total: int, scale: int, n: int) -> str | None:
     """sum / n, half-up to 6 decimals, as a string; None when n is 0."""
     if n == 0:
         return None
-    value = Decimal(total) / (Decimal(10) ** scale) / n
-    return str(value.quantize(MEAN_PLACES, rounding=ROUND_HALF_UP))
+    value = (Decimal(total) / (Decimal(10) ** scale) / n).quantize(MEAN_PLACES, rounding=ROUND_HALF_UP)
+    if value == 0:
+        value = abs(value)  # never "-0.000000"
+    return str(value)
+
+
+def fraction_text(value: Fraction, places: int = 6) -> str:
+    """Exact fraction, half-up away from zero, `places` decimals, no negative zero."""
+    q, r = divmod(abs(value.numerator) * 10**places, value.denominator)
+    if 2 * r >= value.denominator:
+        q += 1
+    sign = "-" if value < 0 and q != 0 else ""
+    digits = str(q).rjust(places + 1, "0")
+    return f"{sign}{digits[:-places]}.{digits[-places:]}"
 
 
 def _codes(frame: pd.DataFrame, dim: CubeDimension, kind: str, grain: str | None) -> pd.Series:
@@ -116,8 +129,9 @@ def _answer(frame, codes, pack: DashboardPack, where: dict, time_range, group: t
     for code in sorted(set(group_codes)):
         part = rows[group_codes == code]
         total, n, scale = totals(part)[measure]
-        by_code[str(int(code))] = {"rows": len(part), "mean": mean_text(total, scale, n)}
-    return {
+        share = fraction_text(Fraction(len(part), len(rows)))
+        by_code[str(int(code))] = {"rows": len(part), "mean": mean_text(total, scale, n), "share": share}
+    answer = {
         "where": {column: sorted(picked) for column, picked in where.items()},
         "time_range": list(time_range) if time_range is not None else None,
         "rows": len(rows),
@@ -125,6 +139,39 @@ def _answer(frame, codes, pack: DashboardPack, where: dict, time_range, group: t
         "means": {m: mean_text(total, scale, n) for m, (total, n, scale) in all_totals.items()},
         "group_by": {"dimension": dimension, "measure": measure, "rows": by_code},
     }
+    if where or time_range is not None:
+        answer |= _gap_drivers(frame, codes, pack, rows, measure, where, time_range)
+    return answer
+
+
+def _gap_drivers(frame, codes, pack: DashboardPack, rows, measure: str, where: dict, time_range) -> dict:
+    """Slice mean minus all-rows mean and each group's exact share of that gap
+    (docs/METRICS.md, "Parity fixtures"). Computed from the rows, not the cube."""
+    s_s, n_s, scale = _totals_of(rows, pack, measure)
+    s_r, n_r, _ = _totals_of(frame, pack, measure)
+    if n_s == 0 or n_r == 0:
+        return {}
+    unit = n_s * n_r * 10**scale
+    gap = Fraction(s_s * n_r - s_r * n_s, unit)
+    dims = pack.cube.dimensions
+    time = dims[0].column if dims and dims[0].kind == "time" else None
+    drivers: dict[str, dict[str, str]] = {}
+    for dim in pack.cube.dimensions:
+        if dim.column in where or (dim.column == time and time_range is not None):
+            continue
+        group_codes = codes[dim.column].loc[rows.index]
+        by_code = {}
+        for code in sorted(set(group_codes)):
+            s_i, n_i, _ = _totals_of(rows[group_codes == code], pack, measure)
+            by_code[str(int(code))] = fraction_text(Fraction(s_i * n_r - n_i * s_r, unit))
+        drivers[dim.column] = by_code
+    return {"gap": fraction_text(gap), "drivers": drivers}
+
+
+def _totals_of(part: pd.DataFrame, pack: DashboardPack, measure: str) -> tuple[int, int, int]:
+    scale = next(m.scale for m in pack.cube.measures if m.column == measure)
+    present = part[measure].dropna().astype("float64")
+    return sum(scaled(v, scale) for v in present), len(present), scale
 
 
 def _plan(pack: DashboardPack, codes: dict[str, pd.Series]) -> list[tuple[list[str], dict, tuple | None]]:

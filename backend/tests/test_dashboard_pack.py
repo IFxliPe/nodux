@@ -72,8 +72,7 @@ def test_pick_layout_skips_repeated_dimension_and_second_association():
         "share:-:h:-",
         "distribution:a:-:-",
         "distribution:b:-:-",
-        "distribution:c:-:-",
-    ]
+    ]  # third and fourth distribution dropped by the variety cap
 
 
 def test_kpis_start_with_rows_max_five():
@@ -147,3 +146,20 @@ def test_sales_sample_pack_builds():
     p = _pack(RETAIL)
     assert any(c.type == "rank_bars" and c.dimension == "category" for c in p.candidates)
     assert p.facts.time_column == "order_date"
+
+
+def test_layout_caps_repeated_types():
+    # survey: distributions (0.3/0.15) used to fill 4 of 6 slots
+    types = [c.split(":")[0] for c in _pack(SURVEY).layout]
+    assert all(types.count(t) <= 2 for t in set(types) - {"rank_bars"})
+    assert "rank_bars" in types
+
+
+def test_layout_keeps_retail_order():
+    assert _pack(RETAIL).layout[0] == "rank_bars:unit_cost:product:-"
+
+
+def test_pick_layout_type_cap_skips_third_of_a_kind():
+    cands = [_cand("distribution", 0.9 - i / 10, measure=f"m{i}") for i in range(3)]
+    cands.append(_cand("rank_bars", 0.1, measure="m0", dimension="d"))
+    assert [c.split(":")[0] for c in pick_layout(cands)] == ["distribution", "distribution", "rank_bars"]

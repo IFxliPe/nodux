@@ -1,13 +1,14 @@
 """The parity fixtures for the browser (M14b) agree with the Python cube."""
 
 import json
+import re
 from decimal import ROUND_HALF_UP, Decimal
 
 import pytest
 
 from app.schemas.dashboard import Cube
 from app.services.dashboard_cube import combine
-from scripts.make_pack_fixtures import FIXTURE, build_output
+from scripts.make_pack_fixtures import FIXTURE, build_output, mean_text
 
 
 @pytest.fixture(scope="module")
@@ -86,3 +87,22 @@ def test_fixture_file_is_current(output):
     # every count, code and scaled sum must match exactly.
     committed = json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert _close(json.loads(json.dumps(output)), committed), "run: python scripts/make_pack_fixtures.py"
+
+
+def test_fixture_checks_carry_shares_gaps_drivers(output):
+    case = output["cases"][1]
+    check = next(c for c in case["checks"] if c["where"])
+    assert all("share" in g for g in check["group_by"]["rows"].values())
+    assert re.fullmatch(r"-?\d+\.\d{6}", check["gap"])
+    assert check["drivers"]  # {dimension: {code: "x.xxxxxx"}}
+    for codes in check["drivers"].values():
+        assert all(re.fullmatch(r"-?\d+\.\d{6}", v) and v != "-0.000000" for v in codes.values())
+
+
+def test_all_check_has_no_gap(output):
+    first = output["cases"][0]["checks"][0]
+    assert first["covers"] == ["all"] and "gap" not in first and "drivers" not in first
+
+
+def test_mean_text_has_no_negative_zero():
+    assert mean_text(-1, 6, 10) == "0.000000"

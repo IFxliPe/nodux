@@ -230,7 +230,7 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 
 ### Layout, headline, KPIs
 
-- Layout: greedy in score order, at most **6** blocks; a candidate is skipped when its dimension equals the previous block's dimension, or when it is a second `association`. The headline is the first layout block. On a weak file the layout starts with `overview`.
+- Layout: greedy in score order, at most **6** blocks; a candidate is skipped when its dimension equals the previous block's dimension, or when it is a second `association`, or when its type already has **2** blocks (variety; `rank_bars` is exempt). The headline is the first layout block. On a weak file the layout starts with `overview`.
 - KPIs: the row count, then up to 4 more in candidate order without repeats: the mean of a `rank_bars`/`trend`/`distribution` measure, or the `true` share of a boolean `share`.
 
 ### Associations and extras
@@ -244,7 +244,12 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 
 ### Parity fixtures
 
-`backend/scripts/make_pack_fixtures.py` writes `frontend/src/lib/pack/__fixtures__/packs.json`: the pack of the retail sample, the survey sample and a synthetic edge-case table (blanks, Other, a literal `__other__`, accents, negatives, more than 6 decimals), plus 56 filter checks (all rows, single and double filters, Other, missing, time ranges). Each check's rows, scaled sums, means (sum / n, half-up to 6 decimals, as a string) and per-group rows and means (keyed by code, so Other stays a flag) are computed from the pandas rows, not from the cube. `tests/test_pack_fixtures.py` checks that the cube gives the same answers and that the committed file is current. The M14b browser tests must return the same strings.
+`backend/scripts/make_pack_fixtures.py` writes `frontend/src/lib/pack/__fixtures__/packs.json`: the pack of the retail sample, the survey sample and a synthetic edge-case table (blanks, Other, a literal `__other__`, accents, negatives, more than 6 decimals), plus 56 filter checks (all rows, single and double filters, Other, missing, time ranges). Each check's rows, scaled sums, means (sum / n, half-up to 6 decimals, as a string) and per-group rows and means (keyed by code, so Other stays a flag) are computed from the pandas rows, not from the cube.
+- `group_by.rows[code].share`: group rows / check rows, half-up to 6 decimals.
+- `gap` (checks other than all rows, when the measure has values): slice mean minus all-rows mean, computed exactly as (S_S·N_R − S_R·N_S) / (N_S·N_R·10^scale), never as the difference of two rounded means; 6 decimals, half-up away from zero, no `-0`.
+- `drivers[dimension][code]`: each group's exact share of that gap, (S_i·N_R − n_i·S_R) / (N_S·N_R·10^scale), for every cube dimension the check does not fix (a filtered column is fixed; the time dimension is fixed when the check has a time range); the contributions of one dimension add up to the gap before rounding.
+
+`tests/test_pack_fixtures.py` checks that the cube gives the same answers and that the committed file is current. The M14b browser tests must return the same strings.
 
 ### Performance
 
