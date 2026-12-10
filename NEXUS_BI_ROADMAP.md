@@ -1,6 +1,6 @@
 # Nodux Studio — Roadmap
 
-> Last verified against the repository: 2026-12-10 (M13).
+> Last verified against the repository: 2026-12-10 (M14a).
 > This file separates what **exists** from what is **planned**. The repository is the source of truth; if this file and the code disagree, the code wins and this file must be fixed.
 
 Status words used below:
@@ -146,7 +146,7 @@ The product is renamed from NEXUS BI (a crowded name) to **Nodux Studio**: *nodu
 
 ### Next (planned)
 
-- **M14 — Creative dashboard**: an automatic dashboard per file that the user can rearrange, extend (KPIs, chart types, pinned Ask answers) and that "speaks" (titles that state what each chart shows). Saved in the browser until M15.
+- **M14 — Creative dashboard**: an automatic dashboard per file that the user can rearrange, extend (KPIs, chart types, pinned Ask answers) and that "speaks" (titles that state what each chart shows). Saved in the browser until M15. **M14a done 2026-12-10**: the backend dashboard pack (`POST /api/v1/datasets/dashboard`, v0.8.0, see `docs/METRICS.md` "Dashboard pack"). Next: M14b dashboard UI, M14c power tools.
 - **M15 — Accounts and saved work**: optional sign-in only when saving; several dashboards and datasets per user; retention and delete-all, as `docs/SECURITY.md` requires.
 
 ## Reasoning for the adjustments

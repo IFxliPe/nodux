@@ -188,3 +188,64 @@ Floats are rounded to 4 decimals; NaN and ±inf become `null`. Percentages are 0
 - Only section titles and column headers follow the locale. Kinds, roles and codes stay as codes.
 - Numbers: dot decimal, no grouping, up to 4 decimals without trailing zeros; a missing value is an empty cell.
 - Every text cell from the file (column names, values, filter values, file and sheet names) goes through `escape_cell` (formula injection, see "Export").
+
+## Dashboard pack
+
+`POST /api/v1/datasets/dashboard` (v0.8.0) takes the same form as `/explore` without filters: `file` (.csv/.xlsx), optional `sheet`, optional `overrides`. It returns a `DashboardPack` (`schemas/dashboard.py`), computed once per upload. The M14 dashboard combines its parts in the browser so filters, brushes and drill-downs need no network.
+
+### Number rule
+
+Python computes every base number. The browser may only combine Python's parts: add counts and sums, divide. CI tests must prove that browser and Python give the same answer for the same filter (owner OK, 2026-12-10). The pack holds codes and numbers only, no sentences. That is why the endpoint takes no `locale` field (the spec mentioned one): the frontend writes all text in en/es/fr.
+
+### Cube encoding
+
+- `cube.dimensions`: the time key first (when present), then up to 3 more key dimensions in priority order (4 at most in all). For each dimension, code `i < len(values)` is `values[i]`. Code `len(values)` is **Other**, and exists only when `has_other` is true (`other_distinct` = how many distinct values were folded). Code `-1` is a missing value. Other is a flag, never a label: a real value spelled `__other__` stays a normal value.
+- Categories, booleans (`true`/`false`) and rating scales keep their **top 12** values by row count (ties by label). The rest fold into Other. Time periods are never folded: `values` is every period from the first to the last at the grain (empty periods included), so codes are chronological.
+- `cube.measures`: up to **6** measures (fewest missing first). `scale` = the most decimals seen, capped at **6**. `rounded: true` means some value had more decimals and was rounded half-up to 6.
+- `cube.cells`: only non-empty combinations. `k` = one code per dimension, `rows` = row count, `n[j]` = non-null count of measure j, `s[j]` = exact sum of measure j as an integer string scaled by `10^scale` (each value is taken as the decimal it was written as, e.g. 42.37, not its float).
+- At most **20,000 cells**. Over the cap, the lowest-priority non-time dimension is dropped and the cube rebuilt. Dropped names are listed in `dropped_dimensions`.
+- A table with no key dimension has one cell with `k: []` holding the totals.
+
+### Key columns
+
+- Dimension options: dimension-role columns (category, boolean) with 2–30 distinct values, then integer measures with 2–11 distinct values (rating scales, kind `scale`).
+- Priority: dimension-role columns first, then scales; inside each group, the best `rank_bars` score (eta²) against the key measures. Scales come second because a scale against another scale only repeats their Spearman association.
+- The time key is the first time column at the explore grain (day ≤ 90 days, month ≤ 3 × 365 days, year beyond). It takes one of the 4 slots.
+
+### Candidates and scores
+
+Each candidate has an id `type:measure:dimension:second` (`-` when empty), sorted by score (descending), then id.
+
+| Type | When | Score |
+|---|---|---|
+| `rank_bars` | measure × key dimension, ≥ 2 groups of ≥ 5 rows (rows with both values; smaller groups left out); a scale is never paired with itself | eta² = SS_between / SS_total on those rows |
+| `trend` | measure over the time key, ≥ 3 periods with ≥ 5 values | 0.8 × min(1, \|last period mean − first period mean\| / std of the measure) |
+| `trend` (row counts) | a time key with ≥ 2 periods and no qualifying measure trend | 0.1 |
+| `distribution` | each key measure with values | 0.3 for a rating scale, 0.15 otherwise |
+| `share` | category or boolean key dimension with 2–6 values | top share − 1 / k |
+| `association` | Spearman top pair (explore relationships) with \|ρ\| ≥ 0.3, both key measures | \|ρ\| |
+| `overview` | weak file: no candidate other than `distribution` | 0, placed first |
+
+Cramér's V pairs are left out of the candidates: two dimensions that go together already show as `rank_bars` and `share` blocks. Candidates that name a column missing from the cube (a dropped dimension) are removed.
+
+### Layout, headline, KPIs
+
+- Layout: greedy in score order, at most **6** blocks; a candidate is skipped when its dimension equals the previous block's dimension, or when it is a second `association`. The headline is the first layout block. On a weak file the layout starts with `overview`.
+- KPIs: the row count, then up to 4 more in candidate order without repeats: the mean of a `rank_bars`/`trend`/`distribution` measure, or the `true` share of a boolean `share`.
+
+### Associations and extras
+
+- `associations`: one entry per `association` candidate. The Spearman ρ is computed on all rows with both values; `points` are at most **1,000** (x, y) pairs sampled with seed 14, sorted, so the same file always gives the same points.
+- `extras`: per key measure, the unfiltered numeric summary of `/profile` (min, max, mean, median, quartiles, outliers, histogram). They cannot be combined, so the browser shows them as "all rows".
+
+### Fingerprint
+
+`facts.fingerprint` = the first 32 hex characters of SHA-256(file bytes + `\0` + sheet name). The browser uses it as the storage key for the dashboard state. The sheet is the resolved one, so naming the default sheet or not gives the same key.
+
+### Parity fixtures
+
+`backend/scripts/make_pack_fixtures.py` writes `frontend/src/lib/pack/__fixtures__/packs.json`: the pack of the retail sample, the survey sample and a synthetic edge-case table (blanks, Other, a literal `__other__`, accents, negatives, more than 6 decimals), plus 56 filter checks (all rows, single and double filters, Other, missing, time ranges). Each check's rows, scaled sums, means (sum / n, half-up to 6 decimals, as a string) and per-group rows and means (keyed by code, so Other stays a flag) are computed from the pandas rows, not from the cube. `tests/test_pack_fixtures.py` checks that the cube gives the same answers and that the committed file is current. The M14b browser tests must return the same strings.
+
+### Performance
+
+50,000 rows × 20 columns (6.2 MB CSV): `/explore` 8.1 s, `/dashboard` 12.0 s locally (budget: at most 2× `/explore`).
