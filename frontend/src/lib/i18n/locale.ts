@@ -10,7 +10,7 @@ export const LOCALES: readonly Locale[] = ["es", "en", "fr"];
 
 export const DEFAULT_LOCALE: Locale = "en";
 
-export const LOCALE_STORAGE_KEY = "nexus-locale";
+export const LOCALE_STORAGE_KEY = "nodux-locale";
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
