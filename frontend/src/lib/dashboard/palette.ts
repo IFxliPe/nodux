@@ -17,10 +17,28 @@ export const GROUP_ORDER: PaletteGroup[] = ["actions", "blocks", "values", "add"
 export const PALETTE_LIMIT = 40;
 
 export function fold(text: string): string {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const WORD_EDGE = /[\s:_\-/.,·(“"«]/;
+
+/** Subsequence score with the first letter at `start`, or null. */
+function scoreFrom(q: string, t: string, start: number, letters: number): number | null {
+  let total = 0;
+  let at = start - 1;
+  let run = 0;
+  for (const ch of q) {
+    if (ch === " ") continue;
+    const next = t.indexOf(ch, at + 1);
+    if (next === -1) return null;
+    // letters scattered over a long label are noise, not a match
+    if (next - start + 1 > letters * 3) return null;
+    run = next === at + 1 ? run + 1 : 0;
+    total += 1 + run * 2 + (next === 0 || WORD_EDGE.test(t[next - 1]) ? 3 : 0) - Math.min(3, (next - at - 1) / 4);
+    at = next;
+  }
+  return total;
+}
 
 /** Higher is better; null when the query is not a subsequence of the text. */
 export function score(query: string, text: string): number | null {
@@ -29,18 +47,13 @@ export function score(query: string, text: string): number | null {
   const t = fold(text);
   const exact = t.indexOf(q);
   if (exact !== -1) return 1000 - exact + (exact === 0 || WORD_EDGE.test(t[exact - 1]) ? 200 : 0);
-  let total = 0;
-  let at = -1;
-  let run = 0;
-  for (const ch of q) {
-    if (ch === " ") continue;
-    const next = t.indexOf(ch, at + 1);
-    if (next === -1) return null;
-    run = next === at + 1 ? run + 1 : 0;
-    total += 1 + run * 2 + (next === 0 || WORD_EDGE.test(t[next - 1]) ? 3 : 0) - Math.min(3, (next - at - 1) / 4);
-    at = next;
+  const letters = q.replace(/ /g, "").length;
+  let best: number | null = null;
+  for (let start = t.indexOf(q[0]); start !== -1; start = t.indexOf(q[0], start + 1)) {
+    const s = scoreFrom(q, t, start, letters);
+    if (s !== null && (best === null || s > best)) best = s;
   }
-  return total;
+  return best;
 }
 
 /** Items for the query, best first; ties keep group order then input

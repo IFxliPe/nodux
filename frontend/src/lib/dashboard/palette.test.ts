@@ -13,6 +13,7 @@ describe("palette search", () => {
   it("matches subsequences and prefers exact and word-start hits", () => {
     expect(score("xyz", "Colombia")).toBe(null);
     expect(score("clmb", "Colombia")).not.toBe(null);
+    expect(score("north", "Go to: unit_price goes together with unit_cost")).toBe(null);
     expect(score("col", "Filter: country = Colombia")!).toBeGreaterThan(score("clmb", "Filter: country = Colombia")!);
     expect(score("present", "Present")!).toBeGreaterThan(score("present", "Representative sample")!);
   });

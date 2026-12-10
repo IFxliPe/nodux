@@ -33,7 +33,15 @@ export function NoteEditor({
   const [text, setText] = useState(initialText);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    area.current?.focus();
+    // after a bar menu closes (it returns focus to its bar on the next frame)
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => area.current?.focus());
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
   }, []);
   const submit = (event: FormEvent) => {
     event.preventDefault();

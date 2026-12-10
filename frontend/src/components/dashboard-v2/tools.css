@@ -87,8 +87,12 @@
 }
 
 .dv-palette__item[aria-selected="true"] {
-  background: var(--color-line);
+  background: color-mix(in srgb, var(--dv-bar) 12%, var(--color-surface));
   box-shadow: inset 3px 0 0 var(--dv-bar);
+}
+
+.dv-palette__item[aria-selected="true"] .dv-palette__group {
+  color: var(--color-fg-soft);
 }
 
 .dv-palette__label {
@@ -504,6 +508,11 @@
 
 .dv-present__body {
   cursor: pointer;
+}
+
+.dv-present__body .dv-block__actions,
+.dv-present__body .dv-brow__menu {
+  display: none;
 }
 
 .dv-present__nav {
