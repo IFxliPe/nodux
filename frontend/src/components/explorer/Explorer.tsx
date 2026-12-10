@@ -9,16 +9,15 @@ import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
+import { DashboardPage } from "../dashboard-v2/DashboardPage";
 import { AskPage, type AskAnswer } from "./pages/AskPage";
 import { ColumnsPage } from "./pages/ColumnsPage";
-import { OverviewPage } from "./pages/OverviewPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
 import { ExportExploreButton } from "./ExportExploreButton";
 import { TrendsPage } from "./pages/TrendsPage";
 import "./explorer.css";
 
-type Page = "overview" | "columns" | "relationships" | "trends" | "ask";
-
+type Page = "dashboard" | "columns" | "relationships" | "trends" | "ask";
 
 /** One explore request: a new object for each filter change or retry. */
 type Request = { filters: FilterClause[] };
@@ -47,7 +46,7 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
   const e = t.explorer;
   const [request, setRequest] = useState<Request>({ filters: [] });
   const [state, setState] = useState<State>({ request: null, data: null, error: null });
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>("dashboard");
   // The last Ask answer and what it was computed on. It is shown again after a
   // page switch, and dropped as soon as the file, sheet, types or filters change.
   const [askState, setAskState] = useState<{
@@ -96,10 +95,13 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
   const onClear = () => setFilters([]);
 
   const pages: Page[] = data?.time
-    ? ["overview", "columns", "relationships", "trends", "ask"]
-    : ["overview", "columns", "relationships", "ask"];
-  // A filter can remove the time series: fall back to the overview.
-  const current: Page = pages.includes(page) ? page : "overview";
+    ? ["dashboard", "columns", "relationships", "trends", "ask"]
+    : ["dashboard", "columns", "relationships", "ask"];
+  // A filter can remove the time series: fall back to the dashboard.
+  const current: Page = pages.includes(page) ? page : "dashboard";
+  // The dashboard has its own filters (Other and missing codes have no
+  // /explore clause), so the explorer chips, row line and export hide there.
+  const onDashboard = current === "dashboard";
 
   return (
     <div className="ex-shell">
@@ -133,16 +135,18 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
             {file.name}
             {sheet ? ` · ${sheet}` : ""}
           </p>
-          <div className="mt-3">
-            {/* data.filters: the file matches the figures on screen, not a filter still loading. */}
-            <ExportExploreButton
-              file={file}
-              options={{ sheet, overrides, filters: data?.filters ?? filters }}
-              disabled={!data || loading}
-            />
-          </div>
+          {!onDashboard && (
+            <div className="mt-3">
+              {/* data.filters: the file matches the figures on screen, not a filter still loading. */}
+              <ExportExploreButton
+                file={file}
+                options={{ sheet, overrides, filters: data?.filters ?? filters }}
+                disabled={!data || loading}
+              />
+            </div>
+          )}
 
-          {filters.length > 0 && (
+          {!onDashboard && filters.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {filters.map((clause, index) => {
                 const text = describeFilter(clause);
@@ -166,12 +170,12 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
           )}
 
           <div aria-live="polite" className="mt-3 min-h-5 text-small text-fg-soft tabular-nums">
-            {data && filters.length > 0 && !loading && (
+            {!onDashboard && data && filters.length > 0 && !loading && (
               <p>
                 {fill(e.rowsOf, { rows: formatCount(data.overview.rows, locale), total: formatCount(totalRows, locale) })}
               </p>
             )}
-            {loading && <p>{data ? e.updating : e.building}</p>}
+            {loading && !onDashboard && <p>{data ? e.updating : e.building}</p>}
           </div>
 
           {error && (
@@ -188,15 +192,25 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
             </div>
           )}
 
-          {data && (
+          {onDashboard && (
+            <div className="ex-page mt-2">
+              <DashboardPage
+                file={file}
+                sheet={sheet}
+                overrides={overrides}
+                explore={data && !loading ? data : null}
+                onPickExplore={onPick}
+                onClearExploreFilters={onClear}
+              />
+            </div>
+          )}
+
+          {data && !onDashboard && (
             <div
               key={current}
               aria-busy={loading}
               className={`ex-page mt-4 transition-opacity ${loading ? "opacity-60" : ""}`}
             >
-              {current === "overview" && (
-                <OverviewPage data={data} filters={filters} onPick={onPick} onClear={onClear} />
-              )}
               {current === "columns" && <ColumnsPage data={data} filters={filters} onPick={onPick} />}
               {current === "relationships" && (
                 <RelationshipsPage data={data} filters={filters} onPick={onPick} />
