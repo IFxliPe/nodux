@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     # XLSX cells become Python objects before text, hence a lower budget.
     explore_max_xlsx_cells: int = Field(default=300_000, gt=0)
 
+    # In-memory table cache (RAM only, never disk): later requests send a
+    # token instead of the file. 0 MB disables it. Render free has 512 MB.
+    table_cache_max_mb: int = Field(default=150, ge=0, le=400)
+    table_cache_idle_seconds: int = Field(default=900, gt=0, le=3600)
+    table_cache_max_age_seconds: int = Field(default=7200, gt=0, le=86400)
+    table_cache_max_entries: int = Field(default=8, ge=1, le=64)
+
     # Requests per client IP per minute on the dataset routes; 0 disables.
     rate_limit_per_minute: int = Field(default=30, ge=0)
     # Reverse proxies in front of the app that append to X-Forwarded-For.

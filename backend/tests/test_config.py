@@ -68,3 +68,25 @@ def test_trusted_proxy_hops_defaults_to_zero() -> None:
 def test_invalid_trusted_proxy_hops_stops_startup(hops: int) -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, trusted_proxy_hops=hops)
+
+
+def test_table_cache_defaults() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.table_cache_max_mb == 150
+    assert settings.table_cache_idle_seconds == 900
+    assert settings.table_cache_max_age_seconds == 7200
+    assert settings.table_cache_max_entries == 8
+
+
+def test_table_cache_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEXUS_TABLE_CACHE_MAX_MB", "0")
+
+    assert Settings(_env_file=None).table_cache_max_mb == 0
+
+
+def test_table_cache_negative_size_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEXUS_TABLE_CACHE_MAX_MB", "-1")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

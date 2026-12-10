@@ -1,0 +1,220 @@
+"""Keep recent uploads in memory so later requests skip the upload and parse.
+
+The first request with a file parses it and stores the raw bytes plus the
+parsed table under a random token. Later requests send the token instead of
+the file. Only parsed input is kept, never results, so a cached request
+returns exactly what an uncached one would.
+
+Memory only (never disk), one process: a restart or a new worker simply
+misses, and the client sends the file again. Entries expire after an idle
+time and an absolute age, and the least recently used ones are dropped when
+the byte cap or the entry cap is reached.
+"""
+
+import math
+import re
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from app.core.errors import AppError
+from app.services.tabular import LoadedTable, TableLimits, load_table
+
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
+@dataclass(frozen=True)
+class CacheLimits:
+    max_bytes: int  # 0 disables the cache
+    idle_seconds: int
+    max_age_seconds: int
+    max_entries: int
+
+
+@dataclass(frozen=True)
+class CachedLoad:
+    table: LoadedTable
+    raw: bytes
+    filename: str
+    token: str | None
+    expires_in: int | None
+
+
+@dataclass
+class _Entry:
+    raw: bytes
+    filename: str
+    created: float
+    last_used: float
+    tables: dict[str, LoadedTable] = field(default_factory=dict)
+    size: int = 0
+
+
+def table_expired() -> AppError:
+    """A new error each time: an exception instance keeps its traceback."""
+    return AppError(410, "table_expired", "This table is no longer in memory. Send the file again.")
+
+
+def _frame_bytes(table: LoadedTable) -> int:
+    return int(table.frame.memory_usage(deep=True).sum())
+
+
+def _sheet_keys(sheet: str | None, table: LoadedTable) -> list[str]:
+    """A default-sheet load is reachable by None ("") and by its real name."""
+    keys = [sheet or ""]
+    if sheet is None and table.sheet is not None:
+        keys.append(table.sheet)
+    return keys
+
+
+class TableCache:
+    def __init__(self, limits: CacheLimits, clock: Callable[[], float] = time.monotonic) -> None:
+        self.limits = limits
+        self._clock = clock
+        self._entries: dict[str, _Entry] = {}
+        self._bytes = 0
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------ public
+
+    def store(self, raw: bytes, filename: str, sheet: str | None, table: LoadedTable) -> str | None:
+        """Keep a new upload; returns its token, or None when it cannot be kept."""
+        size = len(raw) + _frame_bytes(table)
+        if self.limits.max_bytes <= 0 or size > self.limits.max_bytes:
+            return None
+        token = secrets.token_urlsafe(16)
+        with self._lock:
+            now = self._clock()
+            self._make_room(size, extra_entry=True, keep=None, now=now)
+            entry = _Entry(raw=raw, filename=filename, created=now, last_used=now, size=size)
+            for key in _sheet_keys(sheet, table):
+                entry.tables[key] = table
+            self._entries[token] = entry
+            self._bytes += size
+        return token
+
+    def lookup(self, token: str) -> tuple[bytes, str] | None:
+        with self._lock:
+            entry = self._live(token, touch=True)
+            return None if entry is None else (entry.raw, entry.filename)
+
+    def sheet(self, token: str, sheet: str | None) -> LoadedTable | None:
+        with self._lock:
+            entry = self._live(token, touch=True)
+            return None if entry is None else entry.tables.get(sheet or "")
+
+    def add_sheet(self, token: str, sheet: str | None, table: LoadedTable) -> None:
+        """Remember another sheet (or the same sheet under its other key)."""
+        with self._lock:
+            entry = self._live(token, touch=True)
+            if entry is None:
+                return
+            known = {id(t.frame) for t in entry.tables.values()}
+            extra = 0 if id(table.frame) in known else _frame_bytes(table)
+            if entry.size + extra > self.limits.max_bytes:
+                return  # this entry alone would pass the cap
+            self._make_room(extra, extra_entry=False, keep=token, now=self._clock())
+            for key in _sheet_keys(sheet, table):
+                entry.tables[key] = table
+            entry.size += extra
+            self._bytes += extra
+
+    def forget(self, token: str) -> None:
+        with self._lock:
+            self._drop(token)
+
+    def expires_in(self, token: str) -> int | None:
+        with self._lock:
+            entry = self._live(token, touch=False)
+            if entry is None:
+                return None
+            now = self._clock()
+            left = min(
+                self.limits.idle_seconds - (now - entry.last_used),
+                self.limits.max_age_seconds - (now - entry.created),
+            )
+            return math.ceil(left)
+
+    def stats(self) -> tuple[int, int]:
+        """(entries, bytes)."""
+        with self._lock:
+            return len(self._entries), self._bytes
+
+    # ------------------------------------------------------------ private (lock held)
+
+    def _expired(self, entry: _Entry, now: float) -> bool:
+        return (
+            now - entry.last_used >= self.limits.idle_seconds
+            or now - entry.created >= self.limits.max_age_seconds
+        )
+
+    def _live(self, token: str, touch: bool) -> _Entry | None:
+        if not isinstance(token, str) or not _TOKEN.match(token):
+            return None
+        entry = self._entries.get(token)
+        if entry is None:
+            return None
+        now = self._clock()
+        if self._expired(entry, now):
+            self._drop(token)
+            return None
+        if touch:
+            entry.last_used = now
+        return entry
+
+    def _drop(self, token: str) -> None:
+        entry = self._entries.pop(token, None)
+        if entry is not None:
+            self._bytes -= entry.size
+
+    def _make_room(self, size: int, extra_entry: bool, keep: str | None, now: float) -> None:
+        """Drop expired entries, then the least recently used, until `size`
+        more bytes (and one more entry when `extra_entry`) fit. Never drops `keep`."""
+        for token in [t for t, e in self._entries.items() if t != keep and self._expired(e, now)]:
+            self._drop(token)
+
+        def full() -> bool:
+            too_many = extra_entry and len(self._entries) + 1 > self.limits.max_entries
+            return too_many or self._bytes + size > self.limits.max_bytes
+
+        while full():
+            others = [(e.last_used, t) for t, e in self._entries.items() if t != keep]
+            if not others:
+                return
+            self._drop(min(others)[1])
+
+
+def load_table_cached(
+    cache: TableCache,
+    limits: TableLimits,
+    *,
+    token: str | None,
+    raw: bytes | None,
+    filename: str | None,
+    sheet: str | None,
+    store: bool = True,
+) -> CachedLoad:
+    """Load a table from the cache (token) or from the upload (raw bytes).
+
+    A token that is unknown, expired or malformed raises 410 table_expired.
+    Parsing runs outside the cache lock; a parse error (unknown sheet, ...)
+    leaves the entry as it was.
+    """
+    if token is not None:
+        found = cache.lookup(token)
+        if found is None:
+            raise table_expired()
+        cached_raw, cached_name = found
+        table = cache.sheet(token, sheet)
+        if table is None:
+            table = load_table(cached_raw, cached_name, limits, sheet)
+            cache.add_sheet(token, sheet, table)
+        return CachedLoad(table, cached_raw, cached_name, token, cache.expires_in(token))
+    if raw is None or filename is None:
+        raise AppError(422, "missing_file", "No file was sent. Choose a CSV or XLSX file to upload.")
+    table = load_table(raw, filename, limits, sheet)
+    new_token = cache.store(raw, filename, sheet, table) if store else None
+    expires = cache.expires_in(new_token) if new_token else None
+    return CachedLoad(table, raw, filename, new_token, expires)
