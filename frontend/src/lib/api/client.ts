@@ -18,6 +18,7 @@ import {
   type ProfileResponse,
 } from "./exploreTypes";
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
+import type { Locale } from "@/lib/i18n/locale";
 
 /**
  * Base URL of the NEXUS BI backend.
@@ -145,9 +146,9 @@ export async function analyzeDataset(
 const FALLBACK_REPORT_NAME = "nexus-bi-summary.csv";
 
 /** Download name from a Content-Disposition header, if it has a plain one. */
-export function reportFilename(header: string | null): string {
+export function reportFilename(header: string | null, fallback = FALLBACK_REPORT_NAME): string {
   const match = header?.match(/filename="([A-Za-z0-9_.-]+)"/);
-  return match ? match[1] : FALLBACK_REPORT_NAME;
+  return match ? match[1] : fallback;
 }
 
 /**
@@ -159,14 +160,24 @@ export async function exportSummary(
   options: AnalysisOptions = {},
   signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string }> {
+  return downloadCsv("/datasets/export", analysisForm(file, options), FALLBACK_REPORT_NAME, signal);
+}
+
+/** POST a form and return the CSV attachment the backend answers with. */
+async function downloadCsv(
+  path: string,
+  body: FormData,
+  fallbackName: string,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
   const timeout = AbortSignal.timeout(UPLOAD_TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${API_PREFIX}/datasets/export`, {
+    response = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
       method: "POST",
       headers: { Accept: "text/csv, application/json" },
-      body: analysisForm(file, options),
+      body,
       cache: "no-store",
       signal: combined,
     });
@@ -176,14 +187,14 @@ export async function exportSummary(
     throw new ApiError("unreachable", "The backend could not be reached.");
   }
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    if (isApiErrorResponse(body)) {
-      throw new ApiError(body.error.code, body.error.message, response.status);
+    const errorBody: unknown = await response.json().catch(() => null);
+    if (isApiErrorResponse(errorBody)) {
+      throw new ApiError(errorBody.error.code, errorBody.error.message, response.status);
     }
     throw new ApiError("http_error", `Unexpected status ${response.status}.`, response.status);
   }
   const blob = await response.blob();
-  return { blob, filename: reportFilename(response.headers.get("content-disposition")) };
+  return { blob, filename: reportFilename(response.headers.get("content-disposition"), fallbackName) };
 }
 
 export interface TableOptions {
@@ -260,4 +271,19 @@ export async function askDataset(
     throw new ApiError("invalid_response", "The backend answer does not match the contract.");
   }
   return body;
+}
+
+/**
+ * The explorer view (same file, sheet, overrides and filters) as a CSV
+ * report built by the backend, with headers in the given language.
+ */
+export async function exportExplore(
+  file: File,
+  options: TableOptions,
+  locale: Locale,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
+  const form = tableForm(file, options);
+  form.append("locale", locale);
+  return downloadCsv("/datasets/explore/export", form, "nexus-explore.csv", signal);
 }

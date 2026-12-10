@@ -13,6 +13,7 @@ import { AskPage, type AskAnswer } from "./pages/AskPage";
 import { ColumnsPage } from "./pages/ColumnsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
+import { ExportExploreButton } from "./ExportExploreButton";
 import { TrendsPage } from "./pages/TrendsPage";
 import "./explorer.css";
 
@@ -132,6 +133,14 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
             {file.name}
             {sheet ? ` · ${sheet}` : ""}
           </p>
+          <div className="mt-3">
+            {/* data.filters: the file matches the figures on screen, not a filter still loading. */}
+            <ExportExploreButton
+              file={file}
+              options={{ sheet, overrides, filters: data?.filters ?? filters }}
+              disabled={!data || loading}
+            />
+          </div>
 
           {filters.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-2">

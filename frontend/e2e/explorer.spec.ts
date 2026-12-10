@@ -82,6 +82,18 @@ test.describe("generic upload and explorer", () => {
     await expect(page.getByText(`${countryCount("Germany")} de 600 filas`, { exact: true })).toBeVisible();
     await nav.getByRole("button", { name: "Relaciones" }).click();
     await expect(page.getByText("Asociación, no causalidad.")).toBeVisible();
+
+    // Export: read the HTTP response, not the downloaded file (EPERM on Windows).
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/v1/datasets/explore/export")),
+      page.getByRole("button", { name: "Descargar esta vista (CSV)" }).click(),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-disposition"]).toContain("nexus-survey-sample-synthetic-explore.csv");
+    const csv = (await response.body()).toString("utf-8");
+    expect(csv).toContain("Informe del explorador NEXUS BI");
+    expect(csv).toContain(`Filas,${countryCount("Germany")}`);
+    expect(csv).toContain("Filtros,country eq Germany");
   });
 
   test("explorer has no serious accessibility violations in the dark theme", async ({ page }) => {

@@ -258,6 +258,9 @@ export const appEs: AppMessages = {
     someExcluded: "Algunas filas quedaron fuera por errores.",
   },
   explorer: {
+    exportCsv: "Descargar esta vista (CSV)",
+    exporting: "Preparando archivo…",
+    exportFailed: "No se pudo crear el archivo.",
     pages: {
       overview: "Resumen",
       columns: "Columnas",

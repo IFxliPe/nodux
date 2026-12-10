@@ -261,6 +261,9 @@ export const appEn = {
     someExcluded: "Some rows were left out because of errors.",
   },
   explorer: {
+    exportCsv: "Download this view (CSV)",
+    exporting: "Preparing file…",
+    exportFailed: "The file could not be created.",
     pages: {
       overview: "Overview",
       columns: "Columns",

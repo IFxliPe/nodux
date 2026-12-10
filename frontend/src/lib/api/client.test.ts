@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { askDataset, reportFilename, tableForm } from "./client";
+import { askDataset, exportExplore, reportFilename, tableForm } from "./client";
 
 describe("reportFilename", () => {
   it("reads the plain file name the backend sends", () => {
@@ -107,6 +107,61 @@ describe("askDataset", () => {
     stubFetch({ hello: "world" });
     await expect(askDataset(file, {}, { text: "hi" })).rejects.toMatchObject({
       code: "invalid_response",
+    });
+  });
+});
+
+describe("exportExplore", () => {
+  const file = new File(["a,b\n1,2"], "t.csv", { type: "text/csv" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch(response: Response) {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async () => response,
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("sends the locale and the filters and reads the file name", async () => {
+    const fetchMock = stubFetch(
+      new Response("\ufeffa,b", {
+        status: 200,
+        headers: { "Content-Disposition": 'attachment; filename="t-explore.csv"' },
+      }),
+    );
+    const filters = [{ column: "country", op: "eq" as const, value: "Colombia" }];
+    const { filename, blob } = await exportExplore(file, { filters, sheet: "S1" }, "es");
+    expect(filename).toBe("t-explore.csv");
+    expect(blob.size).toBeGreaterThan(0);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url.endsWith("/api/v1/datasets/explore/export")).toBe(true);
+    const form = init?.body as FormData;
+    expect(form.get("locale")).toBe("es");
+    expect(form.get("sheet")).toBe("S1");
+    expect(JSON.parse(form.get("filters") as string)).toEqual(filters);
+  });
+
+  it("falls back to a generic explorer file name", async () => {
+    stubFetch(new Response("a,b", { status: 200 }));
+    await expect(exportExplore(file, {}, "en")).resolves.toMatchObject({
+      filename: "nexus-explore.csv",
+    });
+  });
+
+  it("turns a backend error into an ApiError with its code", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({ error: { code: "invalid_locale", message: "bad", details: null } }),
+        { status: 422 },
+      ),
+    );
+    await expect(exportExplore(file, {}, "en")).rejects.toMatchObject({
+      code: "invalid_locale",
+      status: 422,
     });
   });
 });

@@ -261,6 +261,9 @@ export const appFr: AppMessages = {
     someExcluded: "Certaines lignes ont été exclues à cause d’erreurs.",
   },
   explorer: {
+    exportCsv: "Télécharger cette vue (CSV)",
+    exporting: "Préparation du fichier…",
+    exportFailed: "Le fichier n'a pas pu être créé.",
     pages: {
       overview: "Vue d’ensemble",
       columns: "Colonnes",
