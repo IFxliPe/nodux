@@ -23,7 +23,7 @@ TOP_VALUES_PER_DIMENSION = 5
 
 LABELS: dict[str, dict[str, str]] = {
     "en": {
-        "title": "NEXUS BI explorer report",
+        "title": "Nodux Studio explorer report",
         "generated_at": "Generated at (UTC)",
         "file": "Source file",
         "sheet": "Sheet",
@@ -42,7 +42,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h_code": "code", "h_params": "params",
     },
     "es": {
-        "title": "Informe del explorador NEXUS BI",
+        "title": "Informe del explorador Nodux Studio",
         "generated_at": "Generado (UTC)",
         "file": "Archivo de origen",
         "sheet": "Hoja",
@@ -61,7 +61,7 @@ LABELS: dict[str, dict[str, str]] = {
         "h_code": "código", "h_params": "parámetros",
     },
     "fr": {
-        "title": "Rapport de l'explorateur NEXUS BI",
+        "title": "Rapport de l'explorateur Nodux Studio",
         "generated_at": "Généré le (UTC)",
         "file": "Fichier source",
         "sheet": "Feuille",

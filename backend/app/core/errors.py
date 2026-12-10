@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.security import SECURITY_HEADERS
 from app.schemas.errors import ErrorBody, ErrorDetail, ErrorResponse
 
-logger = logging.getLogger("nexus.errors")
+logger = logging.getLogger("nodux.errors")
 
 
 class AppError(Exception):

@@ -80,7 +80,7 @@ def build_summary_csv(
     rows = analysis.rows
     period = analysis.period
 
-    text_row("NEXUS BI summary report")
+    text_row("Nodux Studio summary report")
     text_row("Generated at (UTC)", generated_at.strftime("%Y-%m-%dT%H:%M:%SZ"))
     text_row("Source file", source_filename)
     text_row("Date from", filters.date_from.isoformat() if filters.date_from else "Any")
@@ -92,7 +92,7 @@ def build_summary_csv(
     text_row("Rows excluded (errors)", str(rows.excluded))
     text_row("Rows used", str(rows.used))
     text_row("Amounts", "In the file's own currency. Gross margin is a ratio (0.3125 = 31.25%).")
-    text_row("Calculated by", "NEXUS BI backend (Python, Decimal, half-up rounding).")
+    text_row("Calculated by", "Nodux Studio backend (Python, Decimal, half-up rounding).")
 
     writer.writerow([])
     text_row(*METRIC_HEADER)

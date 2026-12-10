@@ -20,8 +20,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "NEXUS BI API"
-    app_version: str = "0.6.0"
+    app_name: str = "Nodux Studio API"
+    app_version: str = "0.7.0"
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     # Comma-separated list in the environment, e.g.
