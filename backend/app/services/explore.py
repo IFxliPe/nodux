@@ -50,7 +50,7 @@ def _by_fewest_missing(typed: TypedTable, columns: list[str]) -> list[str]:
     return sorted(columns, key=lambda name: (int(missing[name]), columns.index(name)))
 
 
-def _dimensions(typed: TypedTable, max_categories: int) -> list[str]:
+def dimensions_of(typed: TypedTable, max_categories: int) -> list[str]:
     result = []
     for name in _columns_with_role(typed, "dimension"):
         distinct = typed.frame[name].nunique(dropna=True)
@@ -59,7 +59,7 @@ def _dimensions(typed: TypedTable, max_categories: int) -> list[str]:
     return _by_fewest_missing(typed, result)
 
 
-def _measures(typed: TypedTable) -> list[str]:
+def measures_of(typed: TypedTable) -> list[str]:
     return _by_fewest_missing(typed, _columns_with_role(typed, "measure"))
 
 
@@ -84,17 +84,31 @@ def overview(typed: TypedTable) -> Overview:
 # ---------------------------------------------------------------- time
 
 
-def time_series(typed: TypedTable) -> TimeSeries | None:
+def time_key(typed: TypedTable) -> tuple[str, str] | None:
+    """(first time column, grain) with the grain chosen from its span, or None."""
     time_columns = _columns_with_role(typed, "time")
     if not time_columns:
         return None
     column = time_columns[0]
-    moments = typed.frame[column]
-    present = moments.dropna()
+    present = typed.frame[column].dropna()
     if present.empty:
         return None
     span = (present.max() - present.min()).days
     grain = "day" if span <= DAY_GRAIN_MAX_DAYS else ("month" if span <= MONTH_GRAIN_MAX_DAYS else "year")
+    return column, grain
+
+
+def periods_of(moments: pd.Series, grain: str) -> pd.Series:
+    """Period of each present moment at the grain (missing moments dropped)."""
+    return moments.dropna().dt.to_period(_GRAIN_CODE[grain])
+
+
+def time_series(typed: TypedTable) -> TimeSeries | None:
+    key = time_key(typed)
+    if key is None:
+        return None
+    column, grain = key
+    present = typed.frame[column].dropna()
     code = _GRAIN_CODE[grain]
 
     rows = typed.frame.loc[present.index]
@@ -138,8 +152,8 @@ def _cramers_v(a: pd.Series, b: pd.Series) -> tuple[float | None, int]:
 
 def relationships(typed: TypedTable) -> Relationships:
     frame = typed.frame
-    measures = _measures(typed)[:MAX_MATRIX_COLUMNS]
-    dimensions = _dimensions(typed, MATRIX_MAX_CATEGORIES)[:MAX_MATRIX_COLUMNS]
+    measures = measures_of(typed)[:MAX_MATRIX_COLUMNS]
+    dimensions = dimensions_of(typed, MATRIX_MAX_CATEGORIES)[:MAX_MATRIX_COLUMNS]
     candidates: list[Pair] = []
 
     spearman: list[list[float | None]] = []
@@ -180,8 +194,8 @@ def relationships(typed: TypedTable) -> Relationships:
 
 def group_comparisons(typed: TypedTable) -> list[GroupComparison]:
     frame = typed.frame
-    dimensions = _dimensions(typed, GROUP_MAX_CATEGORIES)[:GROUP_DIMENSIONS]
-    measures = _measures(typed)[:GROUP_MEASURES]
+    dimensions = dimensions_of(typed, GROUP_MAX_CATEGORIES)[:GROUP_DIMENSIONS]
+    measures = measures_of(typed)[:GROUP_MEASURES]
     result: list[GroupComparison] = []
     for dimension in dimensions:
         kind = typed.typing[dimension].kind
