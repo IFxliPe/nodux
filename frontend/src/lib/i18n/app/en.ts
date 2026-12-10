@@ -10,6 +10,13 @@ export const appEn = {
     close: "Close",
     none: "—",
   },
+  footer: {
+    note: "Portfolio project. Samples are synthetic; your files are read and not stored.",
+    source: "Source code on GitHub",
+    apiChecking: "API: checking…",
+    apiOnline: "API online · {service} v{version} · {environment}",
+    apiOffline: "API offline · {message}",
+  },
   uploadPage: {
     title: "Upload data",
     intro:

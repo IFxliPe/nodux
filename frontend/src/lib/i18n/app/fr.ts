@@ -8,6 +8,13 @@ export const appFr: AppMessages = {
     close: "Fermer",
     none: "—",
   },
+  footer: {
+    note: "Projet de portfolio. Les exemples sont synthétiques ; vos fichiers sont lus et non conservés.",
+    source: "Code source sur GitHub",
+    apiChecking: "API : vérification…",
+    apiOnline: "API en ligne · {service} v{version} · {environment}",
+    apiOffline: "API hors ligne · {message}",
+  },
   uploadPage: {
     title: "Importer des données",
     intro:
@@ -263,7 +270,7 @@ export const appFr: AppMessages = {
   explorer: {
     exportCsv: "Télécharger cette vue (CSV)",
     exporting: "Préparation du fichier…",
-    exportFailed: "Le fichier n'a pas pu être créé.",
+    exportFailed: "Le fichier n’a pas pu être créé.",
     pages: {
       overview: "Vue d’ensemble",
       columns: "Colonnes",

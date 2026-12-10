@@ -7,6 +7,13 @@ export const appEs: AppMessages = {
     close: "Cerrar",
     none: "—",
   },
+  footer: {
+    note: "Proyecto de portafolio. Los ejemplos son sintéticos; tus archivos se leen y no se guardan.",
+    source: "Código fuente en GitHub",
+    apiChecking: "API: comprobando…",
+    apiOnline: "API en línea · {service} v{version} · {environment}",
+    apiOffline: "API sin conexión · {message}",
+  },
   uploadPage: {
     title: "Subir datos",
     intro:

@@ -4,17 +4,20 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getHealth } from "@/lib/api/client";
 import type { HealthResponse } from "@/lib/api/types";
+import { errorText, fill } from "@/lib/i18n/app";
+import { useAppText } from "@/lib/i18n/app/useAppText";
 
 type State =
   | { kind: "checking" }
   | { kind: "online"; health: HealthResponse }
-  | { kind: "offline"; message: string };
+  | { kind: "offline"; code: string | null; message: string };
 
 /**
  * Small live indicator of the backend health check (GET /api/v1/health).
  * It shows the backend's own answer, or why it could not be reached.
  */
 export function BackendStatus() {
+  const { t } = useAppText();
   const [state, setState] = useState<State>({ kind: "checking" });
 
   // Only sets state from async callbacks, so it is safe to start inside an effect.
@@ -23,9 +26,12 @@ export function BackendStatus() {
       .then((health) => setState({ kind: "online", health }))
       .catch((error: unknown) => {
         if (signal?.aborted) return;
-        const message =
-          error instanceof ApiError ? error.message : "The backend could not be reached.";
-        setState({ kind: "offline", message });
+        // Translated at render, so the text follows a language switch.
+        setState(
+          error instanceof ApiError
+            ? { kind: "offline", code: error.code, message: error.message }
+            : { kind: "offline", code: null, message: "" },
+        );
       });
   }, []);
 
@@ -45,22 +51,29 @@ export function BackendStatus() {
   return (
     <p className="flex items-center gap-2 text-small text-fg-mute" role="status" aria-live="polite">
       <span aria-hidden="true" className={`inline-block size-2 rounded-full ${dot}`} />
-      {state.kind === "checking" && <span>API: checking…</span>}
+      {state.kind === "checking" && <span>{t.footer.apiChecking}</span>}
       {state.kind === "online" && (
         <span>
-          API online · {state.health.service} v{state.health.version} ·{" "}
-          {state.health.environment}
+          {fill(t.footer.apiOnline, {
+            service: state.health.service,
+            version: state.health.version,
+            environment: state.health.environment,
+          })}
         </span>
       )}
       {state.kind === "offline" && (
         <>
-          <span>API offline · {state.message}</span>
+          <span>
+            {fill(t.footer.apiOffline, {
+              message: state.code ? errorText(t, state.code, state.message) : t.errors.unreachable,
+            })}
+          </span>
           <button type="button" className="link-quiet" onClick={() => {
               setState({ kind: "checking" });
               check();
             }}
           >
-            Retry
+            {t.common.retry}
           </button>
         </>
       )}
