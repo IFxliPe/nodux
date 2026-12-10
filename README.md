@@ -1,5 +1,6 @@
 # Nodux Studio
-n> Where your data ties together. (Formerly NEXUS BI: renamed in M13, 2026-12-10.)
+
+> Where your data ties together. (Formerly NEXUS BI: renamed in M13, 2026-12-10.)
 
 **Turn business data into decisions.**
 
