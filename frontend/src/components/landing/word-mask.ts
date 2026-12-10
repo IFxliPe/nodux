@@ -1,7 +1,7 @@
 /**
- * Geometry for the NEXUS cut-out zoom.
+ * Geometry for the NODUX cut-out zoom.
  *
- * The scroll zoom flies into the deepest point of the X glyph so that the
+ * The scroll zoom flies into the deepest point of one glyph (the middle D) so that the
  * letter (and only the letter) ends up covering the whole screen. These
  * functions are pure so they can be unit tested without a canvas.
  */

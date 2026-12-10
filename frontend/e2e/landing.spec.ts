@@ -5,7 +5,7 @@ test.describe("landing", () => {
   test("renders every act without errors or sideways scroll", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "NEXUS" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "NODUX" })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
     // Scroll through the acts to the last one; its call to action must be reachable.
@@ -68,7 +68,7 @@ test.describe("landing", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.locator(".landing")).toHaveAttribute("data-static", "");
-    await expect(page.getByRole("heading", { name: "NEXUS", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "NODUX", level: 1 })).toBeVisible();
     // No WebGL in static mode: the slabs poster stands in.
     await page.locator(".ld-slabs-poster").scrollIntoViewIfNeeded();
     await expect(page.locator(".ld-slabs-poster")).toBeVisible();

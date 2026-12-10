@@ -4,12 +4,14 @@ import { useEffect } from "react";
 import { clamp } from "@/lib/motion";
 import { ACT_ANCHORS, computeFrame, type FrameState } from "./frame";
 import type { StageRefs } from "./LandingStage";
-import { findZoomOrigin, zoomScaleNeeded } from "./nexus-mask";
+import { findZoomOrigin, zoomScaleNeeded } from "./word-mask";
 import type { SlabsRenderer } from "./slabs-gl/renderer";
 
 /** Pointer smoothing per frame (mockup: 0.08). */
 const SMOOTHING = 0.08;
-const WORD = "NEXUS";
+const WORD = "NODUX";
+/** The zoom flies into this letter: the D in the middle, whose stem is the thickest stroke. */
+const ZOOM_INDEX = 2;
 
 type Geometry = {
   w: number;
@@ -34,7 +36,7 @@ function readBackground(): string {
 }
 
 /**
- * Renders NEXUS offscreen at the mask's size, finds the deepest point of the X
+ * Renders NODUX offscreen at the mask's size, finds the deepest point of the zoom letter (D)
  * and the zoom needed for that stroke to cover the screen.
  */
 function measure(mask: HTMLCanvasElement): Geometry {
@@ -73,11 +75,11 @@ function measure(mask: HTMLCanvasElement): Geometry {
   g.fillText(WORD, w / 2, baseline);
   geometry.baseline = baseline;
 
-  // The X is the middle letter: its box starts after "NE".
+  // The zoom letter box starts after the letters before it.
   const left = w / 2 - metrics.width / 2;
-  const x0 = Math.max(0, Math.round(left + g.measureText("NE").width));
+  const x0 = Math.max(0, Math.round(left + g.measureText(WORD.slice(0, ZOOM_INDEX)).width));
   const y0 = Math.max(0, Math.round(baseline - ascent));
-  const boxW = Math.min(w - x0, Math.round(g.measureText("X").width));
+  const boxW = Math.min(w - x0, Math.round(g.measureText(WORD[ZOOM_INDEX]).width));
   const boxH = Math.min(h - y0, Math.round(ascent));
   if (boxW < 1 || boxH < 1) return geometry;
 
@@ -297,7 +299,7 @@ export function useScrollEngine(
     // Keyboard focus inside a hidden act brings that act on screen.
     const onFocus = (e: FocusEvent) => {
       const act = (e.target as Element | null)?.closest?.(".ld-act");
-      if (!act || act.id === "act-nexus") return;
+      if (!act || act.id === "act-word") return;
       const p = clamp(window.scrollY / geo.maxScroll);
       const current = computeFrame(p, geo, { x: 0, y: 0 }, geo.need).activeAct;
       const wanted = Object.keys(ACT_ANCHORS).indexOf(act.id);

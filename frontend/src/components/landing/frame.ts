@@ -8,7 +8,7 @@
 import { clamp, easeInOut, easeOut, lerp, range } from "@/lib/motion";
 
 export type FrameState = {
-  // Act 1 · fly through the X
+  // Act 1 · fly through the D
   maskScale: number;
   maskOpacity: number;
   cueOpacity: number;
@@ -60,7 +60,7 @@ export type FrameState = {
 
 /** Middle of each act's p range: where a nav link or the focus lands. */
 export const ACT_ANCHORS = {
-  "act-nexus": 0,
+  "act-word": 0,
   "act-ask": 0.38,
   "act-layers": 0.75,
   "act-start": 1,
@@ -75,7 +75,7 @@ export function computeFrame(
   p = clamp(p);
   const { x: sx, y: sy } = pointer;
 
-  // Act 1: zoom the cut-out word into the X, then drop the cover.
+  // Act 1: zoom the cut-out word into the D, then drop the cover.
   const z = range(p, 0.01, 0.22);
   const cover = 1 - range(p, 0.205, 0.225);
 

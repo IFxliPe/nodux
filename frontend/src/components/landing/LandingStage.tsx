@@ -44,7 +44,7 @@ const FILL_WIDTH = 828;
 /**
  * Optimized (/_next/image) URL of a cloud photo for CSS backgrounds. 828 px is
  * the candidate the full-page <Image sizes="108vw"> picks on a typical phone,
- * so the NEXUS text fill reuses that download instead of the 450 KB original
+ * so the NODUX text fill reuses that download instead of the 450 KB original
  * (it was the LCP element on phones: 4.3 s).
  */
 function fillUrl(img: StaticImageData): string {
@@ -115,7 +115,7 @@ export function LandingStage({ isStatic, stageRef, askActive, touchMotion = fals
   }, [isStatic, stageRef]);
 
   const showLight = lightDue || theme === "light";
-  // Static mode paints the photos as CSS backgrounds (NEXUS in clipped text, act 2 behind the prompt).
+  // Static mode paints the photos as CSS backgrounds (NODUX in clipped text, act 2 behind the prompt).
   const photoVars = {
     "--ld-clouds-dark": `url(${CLOUDS_DARK_FILL})`,
     "--ld-clouds-light": `url(${CLOUDS_LIGHT_FILL})`,
@@ -139,9 +139,9 @@ export function LandingStage({ isStatic, stageRef, askActive, touchMotion = fals
         </div>
         <div className="ld-veil" data-el="veil" />
 
-        {/* Act 1 · NEXUS: the cover with the word cut out; CSS stacks it above the other acts. */}
-        <section id="act-nexus" className="ld-act ld-act--nexus" aria-label="NEXUS BI">
-          <h1 className="ld-word">NEXUS</h1>
+        {/* Act 1 · NODUX: the cover with the word cut out; CSS stacks it above the other acts. */}
+        <section id="act-word" className="ld-act ld-act--word" aria-label="Nodux Studio">
+          <h1 className="ld-word">NODUX</h1>
           {!isStatic && <canvas className="ld-mask" data-el="mask" aria-hidden="true" />}
           <div className="ld-cue" data-el="cue">
             <span>{t.cue.scroll}</span>

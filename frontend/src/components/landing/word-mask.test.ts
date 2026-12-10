@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { findZoomOrigin, zoomScaleNeeded } from "./nexus-mask";
+import { findZoomOrigin, zoomScaleNeeded } from "./word-mask";
 
 /** RGBA buffer of w x h with alpha 255 inside [x0, x1) x [y0, y1). */
 function rect(w: number, h: number, x0: number, y0: number, x1: number, y1: number) {
