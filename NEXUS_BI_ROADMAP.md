@@ -1,6 +1,6 @@
 # NEXUS BI — Roadmap
 
-> Last verified against the repository: 2026-11-30.
+> Last verified against the repository: 2026-12-10.
 > This file separates what **exists** from what is **planned**. The repository is the source of truth; if this file and the code disagree, the code wins and this file must be fixed.
 
 Status words used below:
@@ -13,18 +13,20 @@ Status words used below:
 
 | Area | State | Evidence |
 |---|---|---|
-| Backend | **Partial (Milestone 2 done).** `GET /api/v1/health`, settings from `NEXUS_*` env vars validated at startup, narrow CORS, one error format, `.env.example`. No upload, validation or calculation yet. | `backend/app/`, 18 `pytest` tests pass |
-| Frontend foundation | **Done.** Next.js 16, React 19, TypeScript (strict), Tailwind 4. Design tokens, Anybody and Geist fonts, light and dark surfaces. | `npm run lint` and `npm run build` pass |
-| Frontend to backend connection | **Done (Milestone 2).** Typed client in `frontend/src/lib/api/`; the footer shows the live health answer, or offline with Retry. | Browser verified: online, offline, and a non-allowed origin blocked by CORS |
-| Home page `/` | **Done (landing redesign, 2026-12-04).** "Sky + Layers": four scroll-driven acts, light/dark themes, four languages, static layout with reduced motion. Replaces the sphere hero, `/design` and `/lab`. | Browser verified at 390, 1440, 1887 and 2560 px, both themes, four languages |
-| Automated tests | **Partial.** Backend `pytest` (81). Frontend Vitest for pure modules (32). No component or browser tests. | `backend/tests/`, `frontend/src/**/*.test.ts` |
-| Continuous integration | **Planned.** | No `.github/workflows` |
-| Git | Milestone 1 is pushed to `origin/main` (2026-11-30). Milestone 2 is pushed (2026-12-04). Each push needs the owner's authorisation. | `git status` |
+| Live demo | **Done (M10, 2026-12-09).** Frontend on Vercel, backend on Render (free plan, deployed by hand), uptime check every 10 minutes. | https://nexus-bi-alpha.vercel.app, https://nexus-bi-api.onrender.com/api/v1/health |
+| Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.6.0. | `backend/app/`, 367 `pytest` tests, 97 % coverage, pip-audit clean |
+| Frontend | **Done.** Next.js 16, React 19, TypeScript strict, Tailwind 4. Landing "Sky + Layers" (own WebGL2 slabs), `/upload` with sales dashboard, generic explorer and Ask. | `npm run lint`, `typecheck`, `build`, `npm audit` clean |
+| Languages | **Done (M12, 2026-12-10).** en, es, fr everywhere (German removed). Numbers and dates follow the language; column names and values from the file are never translated. | `frontend/src/lib/i18n/`, `e2e/i18n.spec.ts` (English-leftover scan in es and fr) |
+| Automated tests | **Done.** pytest 367, Vitest 145, Playwright 69 + 1 skipped (desktop 1440 and mobile 390, axe accessibility). | `docs/QA.md` |
+| Continuous integration | **Done (M9).** GitHub Actions: backend tests + coverage + pip-audit, frontend lint/types/tests/build/audit, end-to-end. | `.github/workflows/ci.yml` |
+| Performance | Landing Lighthouse mobile on a local production build: performance 98, accessibility/best practices/SEO 100, LCP 2.2 s, CLS 0 (2026-12-10). | `docs/DEPLOYMENT.md` release checks |
+| Git | Every push needs the owner's authorisation. | `git status` |
 
 Known technical debt:
 
-- The landing's third-party slabs video was replaced by our own WebGL2 slabs scene in Milestone 10 (2026-12-09).
-- No `.env.example`, no backend settings module.
+- Backend notices without a code (encoding, blank lines, renamed columns) stay in English on es/fr pages.
+- The `/upload` page title (server metadata) stays in English.
+- The Render free plan sleeps without traffic; the uptime workflow keeps it awake most of the month.
 
 ## Milestones
 
@@ -96,9 +98,11 @@ Acceptance: the dashboard shows backend results only; filters change the figures
 
 Done: dashboard on `/upload` after validation. KPI cards, monthly revenue line (breaks at months with no rows), revenue and margin by category, revenue by region, a table view per chart. Date and category filters are sent to the backend. Loading, empty and error states (with retry). Charts are hand-written SVG/HTML, no chart library. Money is formatted from the backend strings without floats. Browser verified at 390 and 1440 px; figures cross-checked with an independent Python sum. No frontend tests yet.
 
-### Milestone 6 — Explainable Insights
+### Milestone 6 — Explainable Insights (done 2026-12-04)
 
 Rule-based findings computed from validated aggregates, each with evidence, baseline, filters and limitations. AI explanations only if justified, grounded in computed metrics, with a non-AI fallback.
+
+Done: six rules (month change, concentration, lowest margin, loss making, excluded rows, short history) with limitations, attached to the analyze answer and shown below the KPIs. No LLM. Thresholds in `docs/METRICS.md`, "Insights".
 
 ### Milestone 7 — Reporting and Export (done 2026-12-04)
 
@@ -112,13 +116,29 @@ Evaluate PostgreSQL where persistence is justified; authentication and authorisa
 
 Done: persistence evaluated and **not** justified yet (no feature needs stored data); the app stays stateless and any future storage must ship with auth, retention and delete (`docs/SECURITY.md`). Security headers on API and web app (CSP), per-IP rate limit on dataset routes, request body cap that also covers chunked uploads (found in the security review), production refuses non-HTTPS CORS origins. pip-audit and npm audit clean.
 
-### Milestone 9 — Quality Assurance
+### Milestone 9 — Quality Assurance (done 2026-12-05)
 
 Unit, integration, end-to-end, accessibility, responsive, performance and security testing. Includes automated browser checks of the landing (act boundaries, reduced motion, themes), and GitHub Actions running lint, type checks and tests.
 
-### Milestone 10 — Production Readiness
+Done: Playwright + axe end-to-end tests at 1440 and 390 px, pytest coverage floor 90 %, GitHub Actions CI (backend, frontend, end-to-end). See `docs/QA.md`.
+
+### Milestone 10 — Production Readiness (done 2026-12-09)
 
 Documentation, production configuration, monitoring, deployment instructions, public demo with synthetic data, case study. **Any public deployment needs the owner's explicit authorisation.**
+
+Done: live at https://nexus-bi-alpha.vercel.app (Vercel) with the API on Render; release checks, rollback and monitoring in `docs/DEPLOYMENT.md`; uptime workflow; `docs/CASE_STUDY.md`. Live Lighthouse mobile: performance 96–100, LCP 1.3–1.7 s, CLS 0.
+
+### Milestone 11 — Generic Datasets and Ask (done 2026-12-09)
+
+Any CSV or XLSX, not only sales: column profiling, roles, metrics per type, and questions in plain language.
+
+Done: `/profile` and `/explore` (types, roles, quality warnings, Spearman / Cramér's V, group comparisons, rule-based insights, filters), explorer UI with cross-filters, Ask (`/query`: rule parser for en/es/fr plus a guided builder, no LLM, `docs/ASK.md`). Deployed v0.5.0.
+
+### Milestone 12 — App Languages and Explorer Export (done 2026-12-10)
+
+Whole app in en, es and fr with locale-aware numbers and dates; explorer CSV export; deferred minors.
+
+Done: app dictionaries (`frontend/src/lib/i18n/app/`), German removed, formatting without float rounding, `POST /api/v1/datasets/explore/export` (v0.6.0), Ask answer kept across pages, failed type change restores the last good types, completeness "—" with no rows, httpx deprecation warning filtered. Verified by `e2e/i18n.spec.ts`. Not deployed yet (needs the owner's OK).
 
 ## Reasoning for the adjustments
 

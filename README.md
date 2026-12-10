@@ -13,7 +13,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | | State |
 |---|---|
 | Landing page "Sky + Layers" (`/`: four scroll-driven acts, NEXUS cut-out zoom, example AI prompt labelled synthetic; static sections with reduced motion) | Implemented |
-| Light and dark themes (no flash on load) and four languages (es, en, fr, de) in the shared header | Implemented |
+| Light and dark themes (no flash on load) and three languages (en, es, fr) for the whole site: landing, upload, sales dashboard, explorer and Ask, with locale-aware numbers and dates | Implemented |
 | Backend health endpoint `GET /api/v1/health` | Implemented |
 | Backend settings from environment, narrow CORS, consistent error format | Implemented |
 | Frontend to backend connection (live API status in the footer) | Implemented |
@@ -30,6 +30,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | Generic engine for any CSV or XLSX (`POST /api/v1/datasets/profile`: column types, roles, quality warnings, sales detection; `POST /api/v1/datasets/explore`: overview, trend, Spearman / Cramér's V relationships, group comparisons, filters, rule-based insights; rules in `docs/METRICS.md`) | Implemented (backend) |
 | Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Overview / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
 | Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented |
+| Explorer export (`POST /api/v1/datasets/explore/export`: the filtered explorer view as CSV with headers in en, es or fr, protected against formula injection; "Download this view (CSV)" in the explorer) | Implemented |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
