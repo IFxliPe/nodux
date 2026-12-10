@@ -12,6 +12,7 @@ import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
 import { formatCount, formatPct } from "@/lib/format";
 import { fill } from "@/lib/i18n/app";
 import { datasetWarningText } from "@/lib/i18n/app/backendText";
+import { noticeText } from "@/lib/i18n/app/notices";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
 type Props = {
@@ -98,7 +99,7 @@ export function ProfileView({ profile, busy, onSheet, onOverrides, onExplore, on
           ))}
           {profile.notices.map((n, i) => (
             <li key={`n-${i}`} className="text-fg-soft">
-              {n}
+              {noticeText(t, locale, n)}
             </li>
           ))}
         </ul>

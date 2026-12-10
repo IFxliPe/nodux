@@ -11,6 +11,15 @@ from pydantic import BaseModel, ConfigDict
 from app.services.typing_rules import ColumnKind, Role
 
 
+class Notice(BaseModel):
+    """Something the loader changed or could not read. `message` is English;
+    the web app rebuilds es/fr text from `code` and `params`."""
+
+    code: str
+    params: dict[str, int | str]
+    message: str
+
+
 class ValueCount(BaseModel):
     value: str
     count: int
@@ -77,7 +86,7 @@ class ProfileResponse(BaseModel):
     duplicate_rows: int
     columns: list[ColumnProfile]
     warnings: list[DatasetWarning]
-    notices: list[str]
+    notices: list[Notice]
     sales_template: SalesTemplate | None
     # Set by the API when the parsed table is kept in memory (M15a).
     table_token: str | None = None

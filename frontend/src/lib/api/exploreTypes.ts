@@ -88,6 +88,13 @@ export interface SalesTemplate {
   mapping: Record<string, string | null>;
 }
 
+/** Something the loader changed or could not read; `message` is English. */
+export interface Notice {
+  code: string;
+  params: Record<string, number | string>;
+  message: string;
+}
+
 export interface ProfileResponse {
   /** Set when the server keeps the parsed table in memory (M15a). */
   table_token?: string | null;
@@ -101,7 +108,8 @@ export interface ProfileResponse {
   duplicate_rows: number;
   columns: ColumnProfile[];
   warnings: DatasetWarning[];
-  notices: string[];
+  /** Plain strings come from a backend older than v0.10.0. */
+  notices: (Notice | string)[];
   sales_template: SalesTemplate | null;
 }
 

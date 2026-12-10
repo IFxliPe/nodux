@@ -83,6 +83,18 @@ export const appEn = {
     ambiguous_dates: "Ambiguous dates",
     duplicate_rows: "Some rows are exact copies of another row.",
   },
+  /** Loader notices: en shows the backend sentence; these templates mirror it. */
+  notices: {
+    column_unnamed: "Column {position} had no name; it is called '{name}'.",
+    column_renamed: "Column {position} repeats the name '{raw}'; it is called '{name}'.",
+    cells_truncated: "{count} cell(s) were longer than {max} characters and were cut.",
+    uncached_formulas:
+      "{count} formula cell(s) have no saved result and were read as blank. Open the file in Excel, save it, and upload it again.",
+    excel_errors: "{count} cell(s) hold an Excel error (#DIV/0!, #N/A, ...) and were read as blank.",
+    title_rows_skipped: "{count} row(s) above the header were skipped (titles or notes).",
+    total_rows_dropped: "{count} total row(s) at the bottom were dropped so they are not counted twice.",
+    empty_columns_dropped: "{count} empty column(s) without a name were dropped.",
+  },
   validation: {
     checking: "Checking {name}…",
     checkFailed: "The file could not be checked.",

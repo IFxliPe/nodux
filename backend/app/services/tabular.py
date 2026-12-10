@@ -7,6 +7,7 @@ to disk and no cell is ever evaluated.
 """
 
 import io
+import itertools
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -16,7 +17,9 @@ import pandas as pd
 import python_calamine
 
 from app.core.errors import AppError
+from app.schemas.explore import Notice
 from app.services.csv_validation import UploadLimits, decode_csv_bytes, detect_delimiter, parse_csv
+from app.services.messy import HEADER_SCAN_ROWS, drop_empty_columns, drop_total_rows, find_header
 from app.services.xlsx_parts import SheetScan, scan_sheet, sheet_paths
 
 MAX_CELL_CHARS = 1000
@@ -42,10 +45,10 @@ class LoadedTable:
     file_type: Literal["csv", "xlsx"]
     sheets: list[str] = field(default_factory=list)  # [] for csv
     sheet: str | None = None
-    notices: list[str] = field(default_factory=list)
+    notices: list[Notice] = field(default_factory=list)
 
 
-def unique_headers(header: list[str]) -> tuple[list[str], list[str]]:
+def unique_headers(header: list[str]) -> tuple[list[str], list[Notice]]:
     """Name empty headers `column_<position>` and suffix repeats `_2`, `_3`, ...
 
     Returns (names, notices). Each renamed column adds one notice.
@@ -53,7 +56,7 @@ def unique_headers(header: list[str]) -> tuple[list[str], list[str]]:
     taken = {name for name in header if name}
     seen: set[str] = set()
     names: list[str] = []
-    notices: list[str] = []
+    notices: list[Notice] = []
     for position, raw in enumerate(header, start=1):
         if not raw:
             name = f"column_{position}"
@@ -61,14 +64,20 @@ def unique_headers(header: list[str]) -> tuple[list[str], list[str]]:
             while name in taken or name in seen:
                 name = f"column_{position}_{suffix}"
                 suffix += 1
-            notices.append(f"Column {position} had no name; it is called '{name}'.")
+            notices.append(Notice(
+                code="column_unnamed", params={"position": position, "name": name},
+                message=f"Column {position} had no name; it is called '{name}'.",
+            ))
         elif raw in seen:
             suffix = 2
             name = f"{raw}_{suffix}"
             while name in taken or name in seen:
                 suffix += 1
                 name = f"{raw}_{suffix}"
-            notices.append(f"Column {position} repeats the name '{raw}'; it is called '{name}'.")
+            notices.append(Notice(
+                code="column_renamed", params={"position": position, "raw": raw, "name": name},
+                message=f"Column {position} repeats the name '{raw}'; it is called '{name}'.",
+            ))
         else:
             name = raw
         seen.add(name)
@@ -120,8 +129,28 @@ def _clean_cell(value: str | None, counter: list[int]) -> str | None:
     return text
 
 
+def _messy_notices(title_rows: int, total_rows: int, empty_columns: int) -> list[Notice]:
+    notices: list[Notice] = []
+    if title_rows:
+        notices.append(Notice(
+            code="title_rows_skipped", params={"count": title_rows},
+            message=f"{title_rows:,} row(s) above the header were skipped (titles or notes).",
+        ))
+    if total_rows:
+        notices.append(Notice(
+            code="total_rows_dropped", params={"count": total_rows},
+            message=f"{total_rows:,} total row(s) at the bottom were dropped so they are not counted twice.",
+        ))
+    if empty_columns:
+        notices.append(Notice(
+            code="empty_columns_dropped", params={"count": empty_columns},
+            message=f"{empty_columns:,} empty column(s) without a name were dropped.",
+        ))
+    return notices
+
+
 def _build_frame(
-    header: list[str], rows: list[list[str | None]], limits: TableLimits, notices: list[str]
+    header: list[str], rows: list[list[str | None]], limits: TableLimits, notices: list[Notice]
 ) -> pd.DataFrame:
     """Shared tail of the CSV and XLSX paths: names, limits, cell cleaning."""
     names, rename_notices = unique_headers([(name or "").strip() for name in header])
@@ -134,9 +163,10 @@ def _build_frame(
         for row in rows
     ]
     if truncated[0]:
-        notices.append(
-            f"{truncated[0]:,} cell(s) were longer than {MAX_CELL_CHARS} characters and were cut."
-        )
+        notices.append(Notice(
+            code="cells_truncated", params={"count": truncated[0], "max": MAX_CELL_CHARS},
+            message=f"{truncated[0]:,} cell(s) were longer than {MAX_CELL_CHARS} characters and were cut.",
+        ))
     return pd.DataFrame(cleaned, columns=names, dtype=object)
 
 
@@ -148,18 +178,28 @@ def _load_csv(raw: bytes, limits: TableLimits) -> LoadedTable:
     delimiter = detect_delimiter(text)
     upload_limits = UploadLimits(max_bytes=limits.max_bytes, max_rows=limits.max_rows, max_columns=limits.max_columns)
     parsed = parse_csv(text, delimiter, upload_limits, check_header=False)
-    width = len(parsed.header)
+    # parse_csv skips blank lines, so header + rows are the non-blank rows.
+    head = find_header([parsed.header, *parsed.rows[: HEADER_SCAN_ROWS - 1]])
+    if head == 0:
+        header, rows, lines = parsed.header, parsed.rows, parsed.lines
+    else:
+        header, rows, lines = parsed.rows[head - 1], parsed.rows[head:], parsed.lines[head:]
+        if not rows:
+            raise AppError(422, "no_data_rows", "The file has a header row but no data rows.")
+    width = len(header)
     # Check the width before touching rows, so a huge header fails fast.
     if width > limits.max_columns:
-        _check_shape(width, len(parsed.rows), limits)
-    for row, line in zip(parsed.rows, parsed.lines):
+        _check_shape(width, len(rows), limits)
+    for row, line in zip(rows, lines):
         if len(row) > width:
             raise AppError(
                 422, "ragged_row",
                 f"Line {line} has {len(row)} cells but the header has {width}.",
             )
-    notices: list[str] = []
-    frame = _build_frame(parsed.header, parsed.rows, limits, notices)
+    rows, total_rows = drop_total_rows(rows)
+    header, rows, empty_columns = drop_empty_columns(list(header), rows)
+    notices = _messy_notices(head, total_rows, empty_columns)
+    frame = _build_frame([name or "" for name in header], rows, limits, notices)
     return LoadedTable(frame=frame, file_type="csv", notices=notices)
 
 
@@ -240,7 +280,7 @@ def _default_sheet(sizes: dict[str, tuple[int, int]], data_sheets: list[str], li
     return max(pool, key=lambda t: (t[0], -data_sheets.index(t[1])))[1]
 
 
-def _blank_notices(raw: bytes, sheet: str) -> list[str]:
+def _blank_notices(raw: bytes, sheet: str) -> list[Notice]:
     """Explain blanks that are not really empty: formulas saved without a
     result and cells holding an Excel error. Both are read as blank."""
     try:
@@ -249,16 +289,20 @@ def _blank_notices(raw: bytes, sheet: str) -> list[str]:
             scan = scan_sheet(archive, path) if path else SheetScan(0, 0)
     except Exception:  # a broken part only loses the explanation, never the table
         return []
-    notices: list[str] = []
+    notices: list[Notice] = []
     if scan.uncached_formulas:
-        notices.append(
-            f"{scan.uncached_formulas:,} formula cell(s) have no saved result and were read as blank. "
-            "Open the file in Excel, save it, and upload it again."
-        )
+        notices.append(Notice(
+            code="uncached_formulas", params={"count": scan.uncached_formulas},
+            message=(
+                f"{scan.uncached_formulas:,} formula cell(s) have no saved result and were read as blank. "
+                "Open the file in Excel, save it, and upload it again."
+            ),
+        ))
     if scan.error_cells:
-        notices.append(
-            f"{scan.error_cells:,} cell(s) hold an Excel error (#DIV/0!, #N/A, ...) and were read as blank."
-        )
+        notices.append(Notice(
+            code="excel_errors", params={"count": scan.error_cells},
+            message=f"{scan.error_cells:,} cell(s) hold an Excel error (#DIV/0!, #N/A, ...) and were read as blank.",
+        ))
     return notices
 
 
@@ -306,15 +350,19 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
     except python_calamine.CalamineError:
         raise AppError(422, "invalid_xlsx", f"The sheet '{sheet}' could not be read.") from None
 
-    header: list[str | None] | None = None
+    # Blank rows are skipped everywhere (also leading rows before the header).
+    non_blank = (cells for cells in map(_trim, values) if cells)
+    first_rows: list[list[str | None]] = []
+    for cells in non_blank:
+        first_rows.append(cells)
+        if len(first_rows) >= HEADER_SCAN_ROWS:
+            break
+    if not first_rows:
+        raise AppError(422, "empty_file", "The sheet is empty.")
+    head = find_header(first_rows)
+    header: list[str | None] = first_rows[head]
     rows: list[list[str | None]] = []
-    for raw_row in values:
-        cells = _trim(raw_row)
-        if not cells:
-            continue  # blank row (also leading rows before the header)
-        if header is None:
-            header = cells
-            continue
+    for cells in itertools.chain(first_rows[head + 1 :], non_blank):
         if (len(rows) + 1) * len(header) > limits.max_xlsx_cells:
             raise AppError(
                 413, "too_many_cells",
@@ -329,19 +377,19 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
             )
         rows.append(cells)
 
-    if header is None:
-        raise AppError(422, "empty_file", "The sheet is empty.")
+    rows, total_rows = drop_total_rows(rows)
     width = max([len(header), *(len(row) for row in rows)])
+    header, rows, empty_columns = drop_empty_columns(header + [None] * (width - len(header)), rows)
+    width = len(header)
     if width < 2:
         raise AppError(
             422, "single_column_sheet",
             f"The sheet '{sheet}' has only one column. Pick a sheet with a table: a header row and several columns.",
         )
-    header = header + [None] * (width - len(header))
     if width > limits.max_columns:
         _check_shape(width, len(rows), limits)
 
-    notices: list[str] = []
+    notices = _messy_notices(head, total_rows, empty_columns)
     has_blank = any(cell is None for row in rows for cell in row) or any(len(row) < width for row in rows)
     if has_blank:
         notices.extend(_blank_notices(raw, sheet))

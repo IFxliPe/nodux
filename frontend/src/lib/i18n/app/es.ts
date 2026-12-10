@@ -79,6 +79,17 @@ export const appEs: AppMessages = {
     ambiguous_dates: "Fechas ambiguas",
     duplicate_rows: "Algunas filas son copias exactas de otra fila.",
   },
+  notices: {
+    column_unnamed: "La columna {position} no tenía nombre; se llama «{name}».",
+    column_renamed: "La columna {position} repite el nombre «{raw}»; se llama «{name}».",
+    cells_truncated: "{count} celda(s) tenían más de {max} caracteres y se recortaron.",
+    uncached_formulas:
+      "{count} celda(s) con fórmula no tienen resultado guardado y se leyeron vacías. Abre el archivo en Excel, guárdalo y súbelo de nuevo.",
+    excel_errors: "{count} celda(s) contienen un error de Excel (#DIV/0!, #N/A, …) y se leyeron vacías.",
+    title_rows_skipped: "Se omitieron {count} fila(s) sobre el encabezado (títulos o notas).",
+    total_rows_dropped: "Se quitaron {count} fila(s) de total al final para no contarlas dos veces.",
+    empty_columns_dropped: "Se quitaron {count} columna(s) vacías y sin nombre.",
+  },
   validation: {
     checking: "Revisando {name}…",
     checkFailed: "No se pudo revisar el archivo.",

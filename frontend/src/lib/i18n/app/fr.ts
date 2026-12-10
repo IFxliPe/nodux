@@ -80,6 +80,17 @@ export const appFr: AppMessages = {
     ambiguous_dates: "Dates ambiguës",
     duplicate_rows: "Certaines lignes sont des copies exactes d’une autre ligne.",
   },
+  notices: {
+    column_unnamed: "La colonne {position} n’avait pas de nom ; elle s’appelle « {name} ».",
+    column_renamed: "La colonne {position} répète le nom « {raw} » ; elle s’appelle « {name} ».",
+    cells_truncated: "{count} cellule(s) dépassaient {max} caractères et ont été coupées.",
+    uncached_formulas:
+      "{count} cellule(s) avec formule n’ont pas de résultat enregistré et ont été lues comme vides. Ouvrez le fichier dans Excel, enregistrez-le et envoyez-le à nouveau.",
+    excel_errors: "{count} cellule(s) contiennent une erreur Excel (#DIV/0!, #N/A, …) et ont été lues comme vides.",
+    title_rows_skipped: "{count} ligne(s) au-dessus de l’en-tête ont été ignorées (titres ou notes).",
+    total_rows_dropped: "{count} ligne(s) de total en bas ont été retirées pour ne pas être comptées deux fois.",
+    empty_columns_dropped: "{count} colonne(s) vides et sans nom ont été retirées.",
+  },
   validation: {
     checking: "Vérification de {name}…",
     checkFailed: "Le fichier n’a pas pu être vérifié.",

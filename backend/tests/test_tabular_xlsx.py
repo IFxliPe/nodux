@@ -74,10 +74,12 @@ def test_xlsx_type_zoo_matches_previous_reader():
     ws.append([None, 1.0, None, False, datetime(2024, 3, 2), None, None, "x", 0, 0.5])
     ws["J2"].number_format = "0%"
     table = load_table(_save(wb), "t.xlsx", LIMITS)
-    assert list(table.frame.columns)[0] == "column_1"
-    assert table.frame.iloc[0].tolist() == [None, "42", "3.5", "true", "2024-03-01",
+    # Column A has no name and no value: dropped since M15b (it was "column_1").
+    assert list(table.frame.columns)[0] == "int"
+    assert [n.code for n in table.notices] == ["empty_columns_dropped"]
+    assert table.frame.iloc[0].tolist() == ["42", "3.5", "true", "2024-03-01",
                                             "2024-03-01T13:05:00", "08:30:00", "hi", "-7", "0.25"]
-    assert table.frame.iloc[1].tolist()[:2] == [None, "1"]
+    assert table.frame.iloc[1].tolist()[:1] == ["1"]
     assert table.frame.iloc[1]["date"] == "2024-03-02"
 
 
@@ -103,7 +105,7 @@ def test_xlsx_formula_without_cached_value_is_reported():
     ws.append([2, "=A2*2"])
     table = load_table(_save(wb), "t.xlsx", LIMITS)
     assert table.frame.iloc[0, 1] is None
-    assert any("formula" in notice.lower() for notice in table.notices)
+    assert any("formula" in notice.message.lower() for notice in table.notices)
 
 
 def test_xlsx_too_many_rows():
@@ -278,7 +280,7 @@ def test_xlsx_error_cells_read_as_blank_with_notice():
     table = load_table(_save(wb), "t.xlsx", LIMITS)
     assert table.frame.iloc[0]["ratio"] is None
     assert table.frame.iloc[1]["ratio"] == "0.5"
-    assert any("1 cell(s) hold an Excel error" in notice for notice in table.notices)
+    assert any("1 cell(s) hold an Excel error" in notice.message for notice in table.notices)
 
 
 def test_xlsx_mixed_cached_formulas_counted():
@@ -290,4 +292,60 @@ def test_xlsx_mixed_cached_formulas_counted():
     table = load_table(raw, "t.xlsx", LIMITS)
     assert table.frame.iloc[0]["c"] == "2"
     assert table.frame.iloc[0]["a"] is None
-    assert any("2 formula cell(s) have no saved result" in notice for notice in table.notices)
+    assert any("2 formula cell(s) have no saved result" in notice.message for notice in table.notices)
+
+
+# ---------------------------------------------------------------- messy sheets (M15b)
+
+NEW_CODES = {"title_rows_skipped", "total_rows_dropped", "empty_columns_dropped"}
+
+
+def _messy_sheet() -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws.cell(row=1, column=2, value="Customer survey 2024")
+    ws.cell(row=2, column=2, value="Synthetic data, generated")
+    # row 3 blank; column A stays empty everywhere
+    for col, name in enumerate(["id", "age", "city"], start=2):
+        ws.cell(row=4, column=col, value=name)
+    for i in range(30):
+        ws.cell(row=5 + i, column=2, value=i + 1)
+        ws.cell(row=5 + i, column=3, value=20 + i)
+        ws.cell(row=5 + i, column=4, value="Lyon" if i % 2 else "Paris")
+    ws.cell(row=35, column=2, value="Total")
+    ws.cell(row=35, column=3, value=1035)
+    return _save(wb)
+
+
+def test_xlsx_messy_sheet():
+    table = load_table(_messy_sheet(), "messy.xlsx", LIMITS)
+    assert list(table.frame.columns) == ["id", "age", "city"]
+    assert len(table.frame) == 30
+    assert table.frame.iloc[0].tolist() == ["1", "20", "Paris"]
+    assert [n.code for n in table.notices] == ["title_rows_skipped", "total_rows_dropped", "empty_columns_dropped"]
+    assert [n.params["count"] for n in table.notices] == [2, 1, 1]
+
+
+def test_xlsx_cell_cap_uses_detected_header_width():
+    # 2 title rows then a 3-column table of 10 rows: 30 cells + header fits a cap of 40.
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Title"])
+    ws.append(["Notes"])
+    ws.append(["a", "b", "c"])
+    for i in range(10):
+        ws.append([i, i, i])
+    limits = TableLimits(max_bytes=5_000_000, max_rows=1000, max_columns=200, max_cells=1_000_000, max_xlsx_cells=33)
+    table = load_table(_save(wb), "t.xlsx", limits)
+    assert len(table.frame) == 10
+    assert [n.code for n in table.notices] == ["title_rows_skipped"]
+
+
+def test_clean_xlsx_sample_unchanged():
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-survey-sample-synthetic.xlsx"
+    table = load_table(path.read_bytes(), path.name, LIMITS)
+    assert len(table.frame) == 600 and len(table.frame.columns) == 11
+    assert not {n.code for n in table.notices} & NEW_CODES
