@@ -104,9 +104,9 @@ describe("reduce", () => {
 
   it("clears a drill with drillTo(0)", () => {
     const blockId = "share:-:country:-";
-    const drilled = run(start, { type: "drill", blockId, step: { dimension: "country", code: 3 } });
-    expect(drilled.present.drill).toEqual({ blockId, steps: [{ dimension: "country", code: 3 }] });
-    const deeper = run(drilled, { type: "drill", blockId, step: { dimension: "gender", code: 1 } });
+    const drilled = run(start, { type: "drill", blockId, step: { dimension: "country", code: 3, by: "gender" } });
+    expect(drilled.present.drill).toEqual({ blockId, steps: [{ dimension: "country", code: 3, by: "gender" }] });
+    const deeper = run(drilled, { type: "drill", blockId, step: { dimension: "gender", code: 1, by: "subscribed" } });
     expect(deeper.present.drill?.steps).toHaveLength(2);
     expect(run(deeper, { type: "drillTo", depth: 1 }).present.drill?.steps).toHaveLength(1);
     expect(run(deeper, { type: "drillTo", depth: 0 }).present.drill).toBe(null);
@@ -117,7 +117,7 @@ describe("reduce", () => {
       start,
       { type: "toggleFilter", column: "country", code: 3 },
       { type: "setTime", range: [0, 1] },
-      { type: "drill", blockId: "share:-:gender:-", step: { dimension: "gender", code: 0 } },
+      { type: "drill", blockId: "share:-:gender:-", step: { dimension: "gender", code: 0, by: "country" } },
     );
     const cleared = run(filtered, { type: "clearFilters" });
     expect(cleared.present.where).toEqual({});
@@ -135,7 +135,7 @@ describe("sliceOf", () => {
       { type: "toggleFilter", column: "country", code: 2 },
       { type: "toggleFilter", column: "gender", code: 0 },
       { type: "setTime", range: [1, 3] },
-      { type: "drill", blockId: "share:-:country:-", step: { dimension: "country", code: 4 } },
+      { type: "drill", blockId: "share:-:country:-", step: { dimension: "country", code: 4, by: "gender" } },
     ).present;
     expect(sliceOf(state)).toEqual({ where: { country: [4], gender: [0] }, time: [1, 3] });
   });

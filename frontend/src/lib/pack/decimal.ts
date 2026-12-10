@@ -58,3 +58,11 @@ export function toPlotNumber(text: string | null): number | null {
   const value = Number(text);
   return Number.isFinite(value) ? value : null;
 }
+
+/** Exact decimal text rounded to `places`, half-up away from zero. */
+export function roundText(value: string, places: number): string {
+  const negative = value.startsWith("-");
+  const [whole, fraction = ""] = value.replace(/^[-+]/, "").split(".");
+  const digits = BigInt(whole + fraction || "0");
+  return divideHalfUp(negative ? -digits : digits, TEN ** BigInt(fraction.length), places);
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Cube } from "@/lib/api/dashboardTypes";
 
-import { ALL, codeKind, groupBy, prepareCube, series, sliceKey, total } from "./cube";
+import { ALL, codeKind, groupBy, prepareCube, series, sliceKey, sliceWithout, total } from "./cube";
 import { fixtureCase } from "./fixtures";
 
 describe("cube", () => {
@@ -72,5 +72,12 @@ describe("cube", () => {
     }
     times.sort((x, y) => x - y);
     expect(times[2]).toBeLessThan(100);
+  });
+
+  it("sliceWithout keeps the other columns", () => {
+    const slice = { where: { country: [3], gender: [0, 1] }, time: [1, 2] as [number, number] };
+    expect(sliceWithout(slice, "country")).toEqual({ where: { gender: [0, 1] }, time: [1, 2] });
+    expect(slice.where.country).toEqual([3]);
+    expect(sliceWithout(slice, "region")).toEqual(slice);
   });
 });

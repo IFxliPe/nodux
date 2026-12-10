@@ -18,9 +18,11 @@ export interface BlockState {
   agg: Agg;
 }
 
+/** A drill step: keep `dimension = code`, then group the block by `by`. */
 export interface DrillStep {
   dimension: string;
   code: number;
+  by: string;
 }
 
 export interface DashboardState {

@@ -444,8 +444,9 @@
   line-height: 1.1;
 }
 
-.is-focus .dv-brow:not(.is-on) {
-  opacity: 0.45;
+/* Dim only the marks: dimmed text would fail contrast. */
+.is-focus .dv-brow:not(.is-on) .dv-brow__fill {
+  opacity: 0.35;
 }
 
 .dv-trend svg,
@@ -663,4 +664,252 @@
   .dv-headline__swap {
     animation: none;
   }
+}
+
+/* Task 7: bars as buttons, tooltip, bar menu, Why?, brush, summary words */
+.dv-brow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+}
+
+.dv-brow__btn {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(4.5rem, 7.5rem) minmax(0, 1fr) 5.25rem;
+  gap: 0.6rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.2rem 0.25rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dv-bars__axis {
+  padding-right: 2.5rem;
+}
+
+.dv-brow__menu {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-fg-mute);
+  opacity: 0;
+}
+
+.dv-brow:hover .dv-brow__menu,
+.dv-brow:focus-within .dv-brow__menu,
+.dv-brow__menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dv-brow__menu {
+    opacity: 1;
+  }
+}
+
+.dv-brow__btn:focus-visible,
+.dv-brow__menu:focus-visible,
+.dv-why__btn:focus-visible,
+.dv-why__box:focus-visible,
+.dv-word:focus-visible,
+.dv-brush:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dv-brow__btn:hover {
+    background: color-mix(in srgb, var(--color-line) 30%, transparent);
+  }
+}
+
+.dv-tip {
+  position: absolute;
+  z-index: 6;
+  top: 100%;
+  left: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  max-width: min(16rem, 100%);
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+  color: var(--color-fg-soft);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.dv-tip b {
+  color: var(--color-fg);
+  font-size: 0.8125rem;
+}
+
+.dv-tip__value {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.dv-menu--bar {
+  top: 100%;
+}
+
+.dv-menu button[aria-disabled="true"] {
+  color: var(--color-fg-mute);
+  cursor: not-allowed;
+}
+
+.dv-menu button small,
+.dv-menu__note {
+  display: block;
+  padding: 0.25rem 0;
+  color: var(--color-fg-mute);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.dv-menu__note {
+  padding: 0.5rem 0.75rem;
+}
+
+.dv-block__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dv-why {
+  display: contents;
+}
+
+.dv-why__btn {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-fg-soft);
+  font-size: 0.8125rem;
+}
+
+.dv-why__btn[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-fg);
+}
+
+.dv-why__box {
+  flex-basis: 100%;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  font-size: 0.875rem;
+}
+
+.dv-why__head {
+  font-weight: 600;
+}
+
+.dv-why__box ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.dv-why__line {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--color-fg-soft);
+}
+
+.dv-why__bar {
+  display: block;
+  height: 0.375rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-line) 70%, transparent);
+}
+
+.dv-why__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--dv-bar);
+}
+
+.dv-why__bar span.is-down {
+  background: var(--color-warn);
+}
+
+.dv-kpi .dv-why__btn {
+  margin-top: 0.5rem;
+}
+
+.dv-trend__plot {
+  position: relative;
+}
+
+.dv-brush {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.dv-brush__band {
+  fill: var(--color-accent);
+  opacity: 0.14;
+}
+
+.dv-word {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.dv-word.is-lit,
+.dv-word[aria-pressed="true"] {
+  color: var(--color-accent);
+  text-decoration-style: solid;
+}
+
+.dv-remote {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.dv-remote__caption {
+  color: var(--color-fg-soft);
+  font-size: 0.8125rem;
 }

@@ -57,10 +57,11 @@ function readDrill(raw: unknown, blocks: BlockState[], dims: Map<string, CubeDim
   if (!blocks.some((b) => b.id === raw.blockId) || raw.steps.length === 0) return null;
   const steps: DrillStep[] = [];
   for (const step of raw.steps) {
-    if (!isRecord(step) || typeof step.dimension !== "string") return null;
+    if (!isRecord(step) || typeof step.dimension !== "string" || typeof step.by !== "string") return null;
+    if (!dims.has(step.by) || step.by === step.dimension) return null;
     const dim = dims.get(step.dimension);
     if (!dim || !validCode(dim, step.code)) return null;
-    steps.push({ dimension: step.dimension, code: step.code });
+    steps.push({ dimension: step.dimension, code: step.code, by: step.by });
   }
   return { blockId: raw.blockId, steps };
 }

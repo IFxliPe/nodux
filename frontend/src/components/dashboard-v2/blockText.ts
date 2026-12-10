@@ -17,6 +17,7 @@ import {
   rankFinding,
   shareFinding,
   trendFinding,
+  type CandidateParts,
 } from "@/lib/pack/findings";
 
 export type Grain = DatasetFacts["grain"];
@@ -108,10 +109,11 @@ export function blockText(
   block: BlockState,
   slice: Slice,
   association: FilteredAssociation = null,
+  view: CandidateParts | null = null,
 ): BlockText {
   const f = t.findings;
   const grain = pack.facts.grain;
-  const parts = blockParts(pack, block.id);
+  const parts = view ?? blockParts(pack, block.id);
   const rows = total(cube, slice).rows;
   const filters = filtersText(t, locale, pack, cube, slice);
   const rowsText = formatCount(rows, locale);

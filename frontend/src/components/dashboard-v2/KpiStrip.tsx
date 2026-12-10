@@ -6,12 +6,15 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import { formatNumber, formatPercent } from "@/lib/format";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
-import { hasTime, series, type PackCube, type Slice } from "@/lib/pack/cube";
+import { ALL, hasTime, series, type PackCube, type Slice } from "@/lib/pack/cube";
 import { meanText, ratioText, toPlotNumber } from "@/lib/pack/decimal";
+import { drivers, gapText } from "@/lib/pack/drivers";
 import { kpiValues, type KpiValue } from "@/lib/pack/findings";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 
 import { labelText, numberText, signedText } from "./blockText";
+import { whyLines } from "./whyText";
+import { WhyPopover } from "./WhyPopover";
 
 const COUNT_UP_MS = 400;
 
@@ -107,6 +110,10 @@ export function KpiStrip({
   const d = t.dashboard;
   const values = kpiValues(pack, cube, slice);
   const time = hasTime(cube);
+  const labelOf = (column: string, code: number) => {
+    const index = cube.dimIndex.get(column);
+    return index === undefined ? String(code) : labelText(t, locale, cube.dims[index], code, pack.facts.grain);
+  };
   if (values.length === 0) return null;
   return (
     <section aria-label={d.kpis} className="dv-kpis">
@@ -146,6 +153,17 @@ export function KpiStrip({
             </p>
             <p className={`dv-kpi__gap ${tone}`}>{filtered && gap !== null ? fill(d.vsAll, { gap }) : " "}</p>
             {time && <Sparkline values={sparkValues(cube, slice, kpi)} label={fill(d.sparkline, { label })} />}
+            {filtered && spec.type === "mean" && spec.measure && gap !== null && tone !== "" && (
+              <WhyPopover
+                title={label}
+                head={fill(d.whyKpi, { label, gap })}
+                lines={() => {
+                  const measure = spec.measure as string;
+                  const exact = gapText(cube, slice, ALL, measure);
+                  return exact === null ? [] : whyLines(t, locale, cube, labelOf, exact, drivers(cube, slice, ALL, measure));
+                }}
+              />
+            )}
           </div>
         );
       })}

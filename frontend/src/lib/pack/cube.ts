@@ -137,3 +137,12 @@ export function sliceKey(slice: Slice): string {
     .map((column) => [column, [...slice.where[column]].sort((a, b) => a - b)]);
   return JSON.stringify([where, slice.time]);
 }
+
+/** The slice without one column's filter: the block grouped by that column
+ * keeps all its values (the picked one is highlighted instead). */
+export function sliceWithout(slice: Slice, column: string): Slice {
+  if (!(column in slice.where)) return slice;
+  const where = { ...slice.where };
+  delete where[column];
+  return { where, time: slice.time };
+}

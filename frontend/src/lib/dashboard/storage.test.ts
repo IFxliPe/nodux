@@ -40,7 +40,7 @@ function edited(): DashboardState {
     blocks: [{ ...auto.blocks[3], width: "full", view: "table", hidden: true }, ...auto.blocks.slice(0, 3), ...auto.blocks.slice(4)],
     where: { country: [3], gender: [-1, 0] },
     time: [1, 2],
-    drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 3 }] },
+    drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 3, by: "gender" }] },
   };
 }
 
@@ -87,7 +87,7 @@ describe("storage", () => {
     const auto = autoState(pack);
     memory.setItem(
       STORAGE_PREFIX + fp,
-      JSON.stringify({ ...auto, time: [2, 9], drill: { blockId: "share:-:ghost:-", steps: [{ dimension: "country", code: 1 }] } }),
+      JSON.stringify({ ...auto, time: [2, 9], drill: { blockId: "share:-:ghost:-", steps: [{ dimension: "country", code: 1, by: "gender" }] } }),
     );
     const loaded = loadState(fp, pack);
     expect(loaded?.time).toBe(null);
@@ -98,9 +98,20 @@ describe("storage", () => {
     const auto = autoState(pack);
     memory.setItem(
       STORAGE_PREFIX + fp,
-      JSON.stringify({ ...auto, drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 99 }] } }),
+      JSON.stringify({ ...auto, drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 99, by: "gender" }] } }),
     );
     expect(loadState(fp, pack)?.drill).toBe(null);
+  });
+
+  it("drops a drill step without a valid regroup dimension", () => {
+    const auto = autoState(pack);
+    for (const by of [undefined, "ghost", "country"]) {
+      memory.setItem(
+        STORAGE_PREFIX + fp,
+        JSON.stringify({ ...auto, drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 3, by }] } }),
+      );
+      expect(loadState(fp, pack)?.drill).toBe(null);
+    }
   });
 
   it("returns null on garbage", () => {

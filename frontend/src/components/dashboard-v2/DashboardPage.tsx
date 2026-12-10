@@ -17,8 +17,10 @@ import { OverviewPage } from "../explorer/pages/OverviewPage";
 import { BlockFrame } from "./BlockFrame";
 import { BlockChart } from "./charts/BlockChart";
 import { blockText } from "./blockText";
+import { blockView } from "./blockView";
 import { FilterBar } from "./FilterBar";
 import { Headline } from "./Headline";
+import { HoverProvider } from "./HoverContext";
 import { KpiStrip } from "./KpiStrip";
 import { pairRho, useAssociation, type DashboardSource } from "./useAssociation";
 import "./dashboard.css";
@@ -123,7 +125,13 @@ function Dashboard({
     const pair = pairOf(id);
     return assoc.status === "ready" && assoc.explore && pair ? pairRho(assoc.explore, pair) : null;
   };
-  const texts = new Map(visible.map((b) => [b.id, blockText(t, locale, pack, cube, b, slice, assocOf(b.id))]));
+  const views = new Map(visible.map((b) => [b.id, blockView(pack, cube, b, state)]));
+  const texts = new Map(
+    visible.map((b) => {
+      const view = views.get(b.id)!;
+      return [b.id, blockText(t, locale, pack, cube, b, view.slice, assocOf(b.id), view.parts)];
+    }),
+  );
 
   const head = headlineFinding(pack, cube, slice, visible.map((b) => b.id));
   const headline = head ? (texts.get(head.blockId)?.title ?? t.findings.empty) : t.findings.empty;
@@ -132,15 +140,21 @@ function Dashboard({
     .map((b) => texts.get(b.id)!)
     .filter((x) => !x.empty)
     .slice(0, 3)
-    .map((x) => x.title);
+    .map((x) => ({ text: x.title, words: x.words }));
   const isAuto = JSON.stringify(state) === JSON.stringify(auto);
 
   return (
-    <div className="dv-page">
+    <HoverProvider>
+      <div className="dv-page">
       <p className="text-small text-fg-mute tabular-nums">
         {fill(d.facts, { rows: formatCount(pack.facts.rows, locale), columns: formatCount(pack.facts.columns, locale) })}
       </p>
-      <Headline headline={headline} summary={summary} />
+      <Headline
+        headline={headline}
+        summary={summary}
+        selected={(column, code) => (state.where[column] ?? []).includes(code)}
+        onPick={(column, code) => dispatch({ type: "toggleFilter", column, code })}
+      />
       <FilterBar pack={pack} cube={cube} state={state} dispatch={dispatch} />
       <KpiStrip pack={pack} cube={cube} slice={slice} filtered={filtered} />
 
@@ -151,10 +165,12 @@ function Dashboard({
               pack={pack}
               cube={cube}
               block={block}
-              slice={slice}
+              view={views.get(block.id)!}
+              state={state}
               title={texts.get(block.id)!.title}
               explore={explore}
               association={{ status: assoc.status, value: assocOf(block.id) }}
+              source={source}
               dispatch={dispatch}
             />
           </BlockFrame>
@@ -203,6 +219,7 @@ function Dashboard({
           )}
         </section>
       )}
-    </div>
+      </div>
+    </HoverProvider>
   );
 }

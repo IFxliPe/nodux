@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareRatio, divideHalfUp, meanText, ratioText, scaledText, toPlotNumber } from "./decimal";
+import { compareRatio, divideHalfUp, meanText, ratioText, roundText, scaledText, toPlotNumber } from "./decimal";
 
 describe("divideHalfUp", () => {
   it("rounds half up", () => {
@@ -59,5 +59,15 @@ describe("toPlotNumber", () => {
     expect(toPlotNumber("-12.50")).toBe(-12.5);
     expect(toPlotNumber(null)).toBeNull();
     expect(toPlotNumber("abc")).toBeNull();
+  });
+});
+
+describe("roundText", () => {
+  it("rounds exact text half-up away from zero, no negative zero", () => {
+    expect(roundText("1.691692", 2)).toBe("1.69");
+    expect(roundText("0.125000", 2)).toBe("0.13");
+    expect(roundText("-0.125000", 2)).toBe("-0.13");
+    expect(roundText("-0.004000", 2)).toBe("0.00");
+    expect(roundText("12", 2)).toBe("12.00");
   });
 });
