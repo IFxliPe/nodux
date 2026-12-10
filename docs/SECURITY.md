@@ -28,6 +28,7 @@ The browser keeps the chosen file in page memory only; closing or reloading the 
 Added in M15a so a visitor does not upload and parse the same file on every click (a large Excel file took ~30 s per call on the free server).
 
 - **What:** the uploaded bytes and the parsed table (per sheet) of the generic endpoints. Never results, never anything from the sales endpoints. `/explore/export` uses a token but never creates an entry.
+- **Typed tables (M15b):** the same entry also keeps up to 4 typed copies of a sheet (one per set of type overrides, least recently used dropped first), so later calls skip type detection. They hold the same rows as the parsed table, are counted in the entry's bytes, share its limits and expiry, and go when the entry goes.
 - **Where:** the API process RAM only (`backend/app/services/table_cache.py`). Never disk. One worker, so nothing is shared between processes; a restart empties it.
 - **How long:** dropped after `NEXUS_TABLE_CACHE_IDLE_SECONDS` without use (default 900 = 15 min) or `NEXUS_TABLE_CACHE_MAX_AGE_SECONDS` after the upload (default 7200 = 2 h), whichever comes first.
 - **How much:** `NEXUS_TABLE_CACHE_MAX_MB` (default 150; `0` turns the cache off) and `NEXUS_TABLE_CACHE_MAX_ENTRIES` (default 8). When full, the least recently used entry goes first. Measured with `backend/scripts/measure_cache_rss.py`: a full cache keeps the process near 280 MB on Windows (Render free plan: 512 MB).

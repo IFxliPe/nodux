@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from app.core.errors import AppError
-from app.services.table_cache import CacheLimits, TableCache, load_table_cached
+from app.services.table_cache import CachedLoad, CacheLimits, TableCache, load_table_cached, typed_cached
 from app.services.tabular import LoadedTable, TableLimits
 
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{22}$")
@@ -323,3 +323,85 @@ def test_neither_file_nor_token_is_missing_file():
     with pytest.raises(AppError) as error:
         load_table_cached(cache, LIMITS, token=None, raw=None, filename=None, sheet=None)
     assert error.value.status == 422 and error.value.code == "missing_file"
+
+
+# ---------------------------------------------------------------- typed tables (M15b)
+
+
+def _typed_table() -> LoadedTable:
+    frame = pd.DataFrame({"age": [str(20 + i) for i in range(30)], "team": ["x", "y", "z"] * 10}, dtype=object)
+    return LoadedTable(frame=frame, file_type="csv")
+
+
+def _cached_load(cache: TableCache) -> CachedLoad:
+    table = _typed_table()
+    token = cache.store(b"raw", "t.csv", None, table)
+    assert token is not None
+    return CachedLoad(table, b"raw", "t.csv", token, cache.expires_in(token))
+
+
+def test_typed_cached_reuses_and_counts_bytes():
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    _, bytes_before = cache.stats()
+    first = typed_cached(cache, load, None)
+    assert typed_cached(cache, load, None) is first
+    assert cache.stats()[1] > bytes_before
+    other = typed_cached(cache, load, {"age": "category"})
+    assert other is not first
+    assert other.typing["age"].kind == "category"
+    assert typed_cached(cache, load, {"age": "category"}) is other
+
+
+def test_typed_cached_same_frame_as_type_table():
+    from app.services.typing_rules import type_table
+
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    pd.testing.assert_frame_equal(typed_cached(cache, load, None).frame, type_table(load.table.frame, None).frame)
+
+
+def test_typed_cached_without_token_types_fresh():
+    cache = TableCache(_limits(), clock=FakeClock())
+    table = _typed_table()
+    load = CachedLoad(table, b"raw", "t.csv", None, None)
+    a, b = typed_cached(cache, load, None), typed_cached(cache, load, None)
+    assert a is not b
+    pd.testing.assert_frame_equal(a.frame, b.frame)
+    assert cache.stats() == (0, 0)
+
+
+def test_typed_cached_keeps_four_per_entry():
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    sets = [None, {"age": "category"}, {"age": "text"}, {"team": "text"}, {"age": "number"}]
+    first = typed_cached(cache, load, sets[0])
+    for overrides in sets[1:4]:
+        typed_cached(cache, load, overrides)
+    assert typed_cached(cache, load, sets[0]) is first  # touched: now most recent
+    typed_cached(cache, load, sets[4])  # evicts sets[1], the least recently used
+    assert typed_cached(cache, load, sets[0]) is first
+    _, size_full = cache.stats()
+    again = typed_cached(cache, load, sets[1])  # recomputed, evicts another
+    assert again.typing["age"].kind == "category"
+    assert cache.stats()[1] == size_full
+
+
+def test_typed_cached_bad_override_stores_nothing():
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    before = cache.stats()
+    with pytest.raises(AppError) as error:
+        typed_cached(cache, load, {"nope": "text"})
+    assert error.value.status == 422 and error.value.code == "invalid_overrides"
+    assert cache.stats() == before
+
+
+def test_typed_cached_dropped_with_entry():
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    typed_cached(cache, load, None)
+    cache.forget(load.token)
+    assert cache.stats() == (0, 0)
+    # A forgotten token still types (the caller already holds the table).
+    assert typed_cached(cache, load, None).typing["age"].kind == "integer"

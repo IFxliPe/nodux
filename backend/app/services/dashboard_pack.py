@@ -87,8 +87,11 @@ def build_pack(
     raw: bytes,
     sheet: str | None,
     overrides: dict[str, ColumnKind] | None,
+    typed: TypedTable | None = None,
 ) -> DashboardPack:
-    typed = type_table(loaded.frame, overrides)
+    # `typed`, when given, must equal type_table(loaded.frame, overrides) (the cached copy).
+    if typed is None:
+        typed = type_table(loaded.frame, overrides)
     scorer = EtaScorer(typed)
     keys = select_keys(typed, scorer)
     cube = build_cube(typed, keys)

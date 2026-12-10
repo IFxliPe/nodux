@@ -15,7 +15,7 @@ def _typed(data: dict, overrides=None):
 
 def test_overview_completeness():
     typed = _typed({"a": ["x", None], "b": ["1", "2"]})
-    result = overview(typed)
+    result = overview(typed, 0)
     assert result.rows == 2 and result.columns == 2
     assert result.completeness_pct == 75.0
     assert result.kinds == {"constant": 1, "integer": 1}

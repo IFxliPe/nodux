@@ -124,6 +124,9 @@ def main() -> None:
     print(f"profile  {seconds:7.3f} s")
     seconds, _ = timed(repeat, lambda: explore_dataset(loaded, name, None, []))
     print(f"explore  {seconds:7.3f} s")
+    typed = type_table(loaded.frame, None)  # typing outside the timer: what a cached token call does
+    seconds, _ = timed(repeat, lambda: explore_dataset(loaded, name, None, [], typed))
+    print(f"explore* {seconds:7.3f} s  (types cached)")
     seconds, pack = timed(repeat, lambda: build_pack(loaded, name, raw, args.sheet, None))
     print(f"pack     {seconds:7.3f} s")
     if args.dump_pack is not None:

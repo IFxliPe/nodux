@@ -159,9 +159,8 @@ def duplicate_rows(typed: TypedTable) -> int:
     return int(typed.frame.duplicated().sum()) if len(typed.frame) else 0
 
 
-def dataset_warnings(typed: TypedTable, profiles: list[ColumnProfile]) -> list[DatasetWarning]:
+def dataset_warnings(typed: TypedTable, profiles: list[ColumnProfile], duplicates: int) -> list[DatasetWarning]:
     result: list[DatasetWarning] = []
-    duplicates = duplicate_rows(typed)
     if duplicates:
         result.append(
             DatasetWarning(
@@ -188,6 +187,7 @@ def _sales_template(loaded: LoadedTable) -> SalesTemplate | None:
 
 def profile_typed(loaded: LoadedTable, typed: TypedTable, filename: str) -> ProfileResponse:
     profiles = profile_columns(typed)
+    duplicates = duplicate_rows(typed)
     return ProfileResponse(
         filename=filename,
         file_type=loaded.file_type,
@@ -195,13 +195,16 @@ def profile_typed(loaded: LoadedTable, typed: TypedTable, filename: str) -> Prof
         sheet=loaded.sheet,
         rows=len(typed.frame),
         columns_count=len(typed.frame.columns),
-        duplicate_rows=duplicate_rows(typed),
+        duplicate_rows=duplicates,
         columns=profiles,
-        warnings=dataset_warnings(typed, profiles),
+        warnings=dataset_warnings(typed, profiles, duplicates),
         notices=loaded.notices,
         sales_template=_sales_template(loaded),
     )
 
 
-def build_profile(loaded: LoadedTable, filename: str, overrides: dict | None) -> ProfileResponse:
-    return profile_typed(loaded, type_table(loaded.frame, overrides), filename)
+def build_profile(
+    loaded: LoadedTable, filename: str, overrides: dict | None, typed: TypedTable | None = None
+) -> ProfileResponse:
+    """`typed`, when given, must equal `type_table(loaded.frame, overrides)` (the cached copy)."""
+    return profile_typed(loaded, typed if typed is not None else type_table(loaded.frame, overrides), filename)

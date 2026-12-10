@@ -239,3 +239,33 @@ def test_failed_first_upload_keeps_no_entry(api) -> None:
     response = upload(client, "explore", filters=json.dumps([{"column": "nope", "op": "eq", "value": "x"}]))
     assert_error(response, 422, "invalid_filter")
     assert app.state.table_cache.stats() == (0, 0)
+
+
+# ---------------------------------------------------------------- typed-table cache (M15b)
+
+
+def test_cached_typed_not_mutated(api) -> None:
+    client, _ = api
+    token = token_of(client)
+    before = with_token(client, "explore", token)
+    assert before.status_code == 200, before.text
+    for endpoint in ("explore", "dashboard", "query"):
+        response = with_token(client, endpoint, token, **EXTRA[endpoint])
+        assert response.status_code == 200, response.text
+    with_token(client, "query", token, text="count by gender", filters=EXTRA["explore"]["filters"])
+    after = with_token(client, "explore", token)
+    assert after.json() == before.json()
+
+
+@pytest.mark.parametrize("endpoint", ["explore", "dashboard", "query"])
+def test_typed_cache_same_body_with_overrides(api, endpoint: str) -> None:
+    client, _ = api
+    data = {**EXTRA[endpoint], "overrides": json.dumps({"satisfaction": "category"})}
+    token = token_of(client)
+    first = with_token(client, endpoint, token, **data)
+    second = with_token(client, endpoint, token, **data)
+    assert first.status_code == 200, first.text
+    plain_client, _ = make_client(table_cache_max_mb=0)
+    plain = upload(plain_client, endpoint, **data)
+    assert plain.status_code == 200, plain.text
+    assert strip(first.json()) == strip(second.json()) == strip(plain.json())

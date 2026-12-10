@@ -16,13 +16,18 @@ import re
 import secrets
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.core.errors import AppError
 from app.services.tabular import LoadedTable, TableLimits, load_table
+from app.services.typing_rules import ColumnKind, TypedTable, type_table
 
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+MAX_TYPED_PER_ENTRY = 4
+
+TypedKey = tuple[str, tuple[tuple[str, str], ...]]
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,8 @@ class _Entry:
     created: float
     last_used: float
     tables: dict[str, LoadedTable] = field(default_factory=dict)
+    # Typed tables per (sheet, overrides), least recently used first: (table, bytes).
+    typed: OrderedDict[TypedKey, tuple[TypedTable, int]] = field(default_factory=OrderedDict)
     size: int = 0
 
 
@@ -59,6 +66,11 @@ def table_expired() -> AppError:
 
 def _frame_bytes(table: LoadedTable) -> int:
     return int(table.frame.memory_usage(deep=True).sum())
+
+
+def _typed_bytes(typed: TypedTable) -> int:
+    # Shallow: the typed frame shares its strings with the parsed table.
+    return int(typed.frame.memory_usage(index=True, deep=False).sum())
 
 
 def _sheet_keys(sheet: str | None, table: LoadedTable) -> list[str]:
@@ -120,6 +132,32 @@ class TableCache:
                 entry.tables[key] = table
             entry.size += extra
             self._bytes += extra
+
+    def typed(self, token: str, key: TypedKey) -> TypedTable | None:
+        with self._lock:
+            entry = self._live(token, touch=True)
+            if entry is None or key not in entry.typed:
+                return None
+            entry.typed.move_to_end(key)
+            return entry.typed[key][0]
+
+    def add_typed(self, token: str, key: TypedKey, typed: TypedTable) -> None:
+        """Remember a typed table; keeps at most MAX_TYPED_PER_ENTRY per entry."""
+        extra = _typed_bytes(typed)
+        with self._lock:
+            entry = self._live(token, touch=True)
+            if entry is None or key in entry.typed:
+                return
+            if entry.size + extra > self.limits.max_bytes:
+                return  # this entry alone would pass the cap
+            entry.typed[key] = (typed, extra)
+            entry.size += extra
+            self._bytes += extra
+            while len(entry.typed) > MAX_TYPED_PER_ENTRY:
+                _, (_, size) = entry.typed.popitem(last=False)
+                entry.size -= size
+                self._bytes -= size
+            self._make_room(0, extra_entry=False, keep=token, now=self._clock())
 
     def forget(self, token: str) -> None:
         with self._lock:
@@ -218,3 +256,21 @@ def load_table_cached(
     new_token = cache.store(raw, filename, sheet, table) if store else None
     expires = cache.expires_in(new_token) if new_token else None
     return CachedLoad(table, raw, filename, new_token, expires)
+
+
+def typed_cached(cache: TableCache, load: CachedLoad, overrides: dict[str, ColumnKind] | None) -> TypedTable:
+    """`type_table(load.table.frame, overrides)`, reused while the token lives.
+
+    Typing runs outside the cache lock. A typing error (bad overrides)
+    stores nothing. Callers must not mutate the result: filters build new
+    frames, they never write into this one.
+    """
+    if load.token is None:
+        return type_table(load.table.frame, overrides)
+    key: TypedKey = (load.table.sheet or "", tuple(sorted((overrides or {}).items())))
+    found = cache.typed(load.token, key)
+    if found is not None:
+        return found
+    typed = type_table(load.table.frame, overrides)
+    cache.add_typed(load.token, key, typed)
+    return typed

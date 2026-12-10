@@ -40,9 +40,9 @@ from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explo
 from app.services.filters import apply_filters, parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
-from app.services.table_cache import CachedLoad, TableCache, load_table_cached
-from app.services.tabular import LoadedTable, TableLimits
-from app.services.typing_rules import KINDS, ColumnKind, type_table
+from app.services.table_cache import CachedLoad, TableCache, load_table_cached, typed_cached
+from app.services.tabular import TableLimits
+from app.services.typing_rules import KINDS, ColumnKind, TypedTable
 from app.services.report import build_summary_csv, report_filename
 
 router = APIRouter(tags=["datasets"])
@@ -315,8 +315,9 @@ def _cached_run(
         raise
 
 
-def _profile(load: CachedLoad, overrides) -> ProfileResponse:
-    return _with_token(build_profile(load.table, load.filename, overrides), load)
+def _profile(cache: TableCache, load: CachedLoad, overrides) -> ProfileResponse:
+    typed = typed_cached(cache, load, overrides)
+    return _with_token(build_profile(load.table, load.filename, overrides, typed), load)
 
 
 @router.post(
@@ -333,12 +334,13 @@ async def profile_upload(
     overrides = _overrides(upload)
     return await run_in_threadpool(
         _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: _profile(load, overrides),
+        lambda load: _profile(_cache(request), load, overrides),
     )
 
 
-def _explore(table: LoadedTable, filename: str, overrides, clauses) -> ExploreResponse:
-    return explore_dataset(table, filename, overrides, clauses)
+def _explore(cache: TableCache, load: CachedLoad, overrides, clauses) -> ExploreResponse:
+    typed = typed_cached(cache, load, overrides)
+    return explore_dataset(load.table, load.filename, overrides, clauses, typed)
 
 
 @router.post(
@@ -355,13 +357,14 @@ async def explore_upload(
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
         _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: _with_token(_explore(load.table, load.filename, overrides, clauses), load),
+        lambda load: _with_token(_explore(_cache(request), load, overrides, clauses), load),
     )
 
 
-def _dashboard(load: CachedLoad, sheet: str | None, overrides) -> DashboardPack:
+def _dashboard(cache: TableCache, load: CachedLoad, sheet: str | None, overrides) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
-    return _with_token(build_pack(load.table, load.filename, load.raw, sheet, overrides), load)
+    typed = typed_cached(cache, load, overrides)
+    return _with_token(build_pack(load.table, load.filename, load.raw, sheet, overrides, typed), load)
 
 
 @router.post(
@@ -378,7 +381,7 @@ async def dashboard_upload(
     overrides = _overrides(upload)
     return await run_in_threadpool(
         _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: _dashboard(load, _sheet(upload), overrides),
+        lambda load: _dashboard(_cache(request), load, _sheet(upload), overrides),
     )
 
 
@@ -417,7 +420,7 @@ async def export_explore(
     # An export uses a token when it gets one but never creates a cache entry.
     filename, result = await run_in_threadpool(
         _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: (load.filename, _explore(load.table, load.filename, overrides, clauses)),
+        lambda load: (load.filename, _explore(_cache(request), load, overrides, clauses)),
         store=False,
     )
     content = build_explore_csv(result, filename, locale, datetime.now(UTC))
@@ -443,8 +446,7 @@ def _ask_input(upload: _Upload) -> tuple[str | None, AskQuery | None]:
         raise AppError(422, "invalid_query", f"The query is not valid ({where}: {first['msg']}).") from None
 
 
-def _answer(table: LoadedTable, overrides, clauses, text: str | None, query: AskQuery | None) -> QueryResponse:
-    typed = type_table(table.frame, overrides)
+def _answer(typed: TypedTable, clauses, text: str | None, query: AskQuery | None) -> QueryResponse:
     filtered = apply_filters(typed, clauses)
     parsed = None
     if text is not None:
@@ -488,7 +490,7 @@ async def query_upload(
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
         _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: _with_token(_answer(load.table, overrides, clauses, text, query), load),
+        lambda load: _with_token(_answer(typed_cached(_cache(request), load, overrides), clauses, text, query), load),
     )
 
 

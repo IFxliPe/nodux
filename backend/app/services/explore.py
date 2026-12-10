@@ -23,7 +23,7 @@ from app.schemas.explore import (
 )
 from app.services.explore_insights import build_insights
 from app.services.filters import apply_filters
-from app.services.profiling import clean_float, duplicate_rows, profile_typed, value_label
+from app.services.profiling import clean_float, profile_typed, value_label
 from app.services.tabular import LoadedTable
 from app.services.typing_rules import ROLE_OF, ColumnKind, TypedTable, type_table
 
@@ -67,7 +67,7 @@ def measures_of(typed: TypedTable) -> list[str]:
 # ---------------------------------------------------------------- overview
 
 
-def overview(typed: TypedTable) -> Overview:
+def overview(typed: TypedTable, duplicates: int) -> Overview:
     frame = typed.frame
     cells = frame.size
     kinds: dict[str, int] = {}
@@ -77,7 +77,7 @@ def overview(typed: TypedTable) -> Overview:
         rows=len(frame),
         columns=len(frame.columns),
         completeness_pct=clean_float(int(frame.notna().sum().sum()) / cells * 100) if cells else 0.0,
-        duplicate_rows=duplicate_rows(typed),
+        duplicate_rows=duplicates,
         kinds=dict(sorted(kinds.items())),
     )
 
@@ -238,20 +238,23 @@ def explore_dataset(
     filename: str,
     overrides: dict[str, ColumnKind] | None,
     clauses: list[FilterClause],
+    typed: TypedTable | None = None,
 ) -> ExploreResponse:
     """Type the whole file, then filter, then analyse what is left.
 
     Types are inferred before filtering so a column keeps its kind whatever
-    the filters keep.
+    the filters keep. `typed`, when given, must equal
+    `type_table(loaded.frame, overrides)` (the cached copy); it is not changed.
     """
-    typed = apply_filters(type_table(loaded.frame, overrides), clauses)
+    whole = typed if typed is not None else type_table(loaded.frame, overrides)
+    typed = apply_filters(whole, clauses)
     profile = profile_typed(loaded, typed, filename)
     rel = relationships(typed)
     time = time_series(typed)
     insights, limitations = build_insights(typed, profile.columns, rel, time)
     return ExploreResponse(
         profile=profile,
-        overview=overview(typed),
+        overview=overview(typed, profile.duplicate_rows),
         time=time,
         relationships=rel,
         groups=group_comparisons(typed),

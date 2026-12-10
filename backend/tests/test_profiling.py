@@ -131,3 +131,22 @@ def test_no_nan_reaches_json():
     assert isinstance(profile, ProfileResponse)
     payload = json.loads(profile.model_dump_json())
     assert payload["columns"][0]["numeric"]["mean"] is None
+
+
+def test_duplicate_rows_counted_once(monkeypatch):
+    import app.services.explore as explore_module
+    import app.services.profiling as profiling_module
+
+    calls = []
+    real = profiling_module.duplicate_rows
+
+    def spy(typed):
+        calls.append(1)
+        return real(typed)
+
+    monkeypatch.setattr(profiling_module, "duplicate_rows", spy)
+    monkeypatch.setattr(explore_module, "duplicate_rows", spy, raising=False)
+    loaded = LoadedTable(frame=pd.DataFrame({"a": ["1", "1", "2"], "b": ["x", "x", "y"]}, dtype=object), file_type="csv")
+    result = explore_module.explore_dataset(loaded, "d.csv", None, [])
+    assert len(calls) == 1
+    assert result.overview.duplicate_rows == 1 == result.profile.duplicate_rows
