@@ -26,10 +26,22 @@ export interface FixtureCheck {
   drivers?: Record<string, Record<string, string>>;
 }
 
+/** Python's what-if answers for one group (simulate.test.ts). */
+export interface FixtureSimulation {
+  measure: string;
+  dimension: string;
+  code: number;
+  where: Record<string, number[]>;
+  now: string;
+  average: Record<string, string>;
+  size: Record<string, string>;
+}
+
 export interface FixtureCase {
   sample: string;
   pack: DashboardPack;
   checks: FixtureCheck[];
+  simulations: FixtureSimulation[];
 }
 
 export function loadFixtures(): FixtureCase[] {

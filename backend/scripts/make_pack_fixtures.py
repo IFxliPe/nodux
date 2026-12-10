@@ -197,6 +197,53 @@ def _plan(pack: DashboardPack, codes: dict[str, pd.Series]) -> list[tuple[list[s
     return plan
 
 
+SIM_VALUES = ("0", "3.25", "-1.5", "1234.5")
+SIM_PCTS = (-50, -5, 25, 100)
+
+
+def _simulations(frame, codes, pack: DashboardPack) -> list[dict]:
+    """What-if answers (M14c simulator), computed from the rows with exact
+    fractions: the overall mean if one group's mean were v, or if its size
+    changed by k % (docs/METRICS.md, "Simulator")."""
+    dims = [d for d in pack.cube.dimensions if d.kind != "time"]
+    if not dims or not pack.cube.measures:
+        return []
+    slices = [{}]
+    if len(dims) > 1:
+        slices.append({dims[1].column: {0}})
+    result = []
+    for i, measure in enumerate(pack.cube.measures):
+        dim = dims[i % len(dims)]
+        for where in slices:
+            if dim.column in where:
+                continue
+            mask = pd.Series(True, index=frame.index)
+            for column, picked in where.items():
+                mask &= codes[column].isin(picked)
+            rows = frame[mask]
+            s, n, scale = _totals_of(rows, pack, measure.column)
+            if n == 0:
+                continue
+            group_codes = codes[dim.column].loc[rows.index]
+            for code in sorted(set(group_codes))[:2]:
+                sg, ng, _ = _totals_of(rows[group_codes == code], pack, measure.column)
+                unit = 10**scale
+                average = {
+                    v: fraction_text(Fraction(s - sg, unit * n) + Fraction(v) * Fraction(ng, n)) for v in SIM_VALUES
+                }
+                size = {str(k): fraction_text(Fraction(100 * s + k * sg, unit * (100 * n + k * ng))) for k in SIM_PCTS}
+                result.append({
+                    "measure": measure.column,
+                    "dimension": dim.column,
+                    "code": int(code),
+                    "where": {column: sorted(picked) for column, picked in where.items()},
+                    "now": fraction_text(Fraction(s, unit * n)),
+                    "average": average,
+                    "size": size,
+                })
+    return result
+
+
 def build_case(name: str) -> dict:
     raw = read_sample(name)
     loaded = load_table(raw, name, LIMITS)
@@ -213,7 +260,12 @@ def build_case(name: str) -> dict:
         free = [d for d in dims if d not in where] or dims
         group = (free[i % len(free)], measures[i % len(measures)])
         checks.append({"covers": covers, **_answer(frame, codes, pack, where, time_range, group)})
-    return {"sample": name, "pack": pack.model_dump(mode="json"), "checks": checks}
+    return {
+        "sample": name,
+        "pack": pack.model_dump(mode="json"),
+        "checks": checks,
+        "simulations": _simulations(frame, codes, pack),
+    }
 
 
 def build_output() -> dict:
