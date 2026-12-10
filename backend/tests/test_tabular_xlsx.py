@@ -181,3 +181,51 @@ def test_xlsx_chart_sheet_is_skipped_or_rejected():
         load_table(raw, "t.xlsx", LIMITS, sheet="Chart")
     assert err.value.status == 422
     assert err.value.code == "not_a_data_sheet"
+
+
+def _readme_first(big_rows: int = 30) -> bytes:
+    """A real-life layout: a one-column read-me first, a small check table,
+    then the data sheet (the biggest table)."""
+    wb = Workbook()
+    readme = wb.active
+    readme.title = "Read me"
+    for line in ("Survey file, cleaned", "Prepared by the team", "", "Sheets: checks, data"):
+        readme.append([line])
+    checks = wb.create_sheet("Checks")
+    checks.append(["check", "result"])
+    checks.append(["ids unique", "OK"])
+    data = wb.create_sheet("Data")
+    data.append(["id", "age", "gender"])
+    for i in range(big_rows):
+        data.append([i, 20 + i % 40, "F" if i % 2 else "M"])
+    return _save(wb)
+
+
+def test_xlsx_one_column_first_sheet_falls_back_to_biggest_table():
+    table = load_table(_readme_first(), "book.xlsx", LIMITS)
+    assert table.sheets == ["Read me", "Checks", "Data"]
+    assert table.sheet == "Data"
+    assert list(table.frame.columns) == ["id", "age", "gender"]
+    assert len(table.frame) == 30
+
+
+def test_xlsx_fallback_skips_tables_over_the_cell_cap():
+    limits = TableLimits(max_bytes=5_000_000, max_rows=1000, max_columns=200, max_cells=1_000_000, max_xlsx_cells=50)
+    table = load_table(_readme_first(big_rows=30), "book.xlsx", limits)
+    assert table.sheet == "Checks"
+
+
+def test_xlsx_requested_one_column_sheet_names_the_sheet():
+    with pytest.raises(AppError) as error:
+        load_table(_readme_first(), "book.xlsx", LIMITS, "Read me")
+    assert error.value.code == "single_column_sheet"
+    assert "Read me" in error.value.message
+
+
+def test_xlsx_only_one_column_sheets():
+    wb = Workbook()
+    wb.active.append(["just text"])
+    wb.active.append(["more text"])
+    with pytest.raises(AppError) as error:
+        load_table(_save(wb), "book.xlsx", LIMITS)
+    assert error.value.code == "single_column_sheet"

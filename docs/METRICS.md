@@ -117,7 +117,7 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 | Field | Endpoints | Meaning |
 |---|---|---|
 | `file` | both | `.csv` (same decoding and delimiter detection as the sales path) or `.xlsx` |
-| `sheet` | both | XLSX sheet name; default the first sheet. Unknown name → 422 `unknown_sheet` |
+| `sheet` | both | XLSX sheet name; default the first table-like sheet (see below). Unknown name → 422 `unknown_sheet` |
 | `overrides` | both | JSON object `{column: kind}`, at most 200 keys; invalid → 422 `invalid_overrides` |
 | `filters` | explore | JSON array of `{column, op, value}`, at most 20; invalid → 422 `invalid_filter` |
 
@@ -126,7 +126,7 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 - Limits: `NEXUS_UPLOAD_MAX_BYTES`, `NEXUS_UPLOAD_MAX_ROWS` (as the sales path), `NEXUS_EXPLORE_MAX_COLUMNS` (200), `NEXUS_EXPLORE_MAX_CELLS` (1 000 000 rows × columns, 413 `too_many_cells`). XLSX files have their own budget, `NEXUS_EXPLORE_MAX_XLSX_CELLS` (300 000), because openpyxl reads about 100 000 cells per second; the 413 message suggests saving the sheet as CSV. Measured on the dev PC: `/explore` on a 50 000 × 20 CSV takes 2.6 s, on a 50 000 × 6 XLSX 3.9 s.
 - Header names are stripped; an empty name becomes `column_<position>` and a repeated name gets `_2`, `_3`, ... Each rename is reported in `notices`.
 - Cells are stripped text; empty cells are missing. A cell longer than 1000 characters is cut (one notice). CSV rows shorter than the header are padded with missing cells; longer rows → 422 `ragged_row`.
-- XLSX: the zip is checked before opening (at most 2000 entries, declared uncompressed size at most 10 × the upload limit, else 413 `xlsx_too_large`). Opened read-only with saved values (`data_only`); `defusedxml` guards the XML. Without `sheet`, the first sheet with cells is read (chart sheets are listed but skipped; asking for one → 422 `not_a_data_sheet`). The header is the first non-empty row; blank rows and trailing empty columns are dropped. Numbers keep their digits (`4.0` → `4`), dates become ISO (`2026-01-05`, or `2026-01-05T08:30:00` with a time), booleans `true`/`false`. Formula cells with no saved result are read as missing and counted in a notice.
+- XLSX: the zip is checked before opening (at most 2000 entries, declared uncompressed size at most 10 × the upload limit, else 413 `xlsx_too_large`). Opened read-only with saved values (`data_only`); `defusedxml` guards the XML. Without `sheet`, the first sheet with cells is read (chart sheets are listed but skipped; asking for one → 422 `not_a_data_sheet`), unless its stored dimension has a single column (a read-me or title page): then the biggest sheet with 2+ columns that fits the .xlsx cell cap is read, by stored dimension. A read sheet with one column → 422 `single_column_sheet`. The header is the first non-empty row; blank rows and trailing empty columns are dropped. Numbers keep their digits (`4.0` → `4`), dates become ISO (`2026-01-05`, or `2026-01-05T08:30:00` with a time), booleans `true`/`false`. Formula cells with no saved result are read as missing and counted in a notice.
 
 ### Column kinds and roles
 

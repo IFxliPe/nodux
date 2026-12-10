@@ -253,17 +253,44 @@ def _count_uncached_formulas(raw: bytes, sheet: str) -> int:
         values.close()
 
 
+def _declared_size(worksheet) -> tuple[int, int] | None:
+    """(rows, columns) from the sheet's stored dimension, or None when unknown."""
+    rows, columns = getattr(worksheet, "max_row", None), getattr(worksheet, "max_column", None)
+    return (rows, columns) if isinstance(rows, int) and isinstance(columns, int) else None
+
+
+def _default_sheet(workbook, data_sheets: list[str], limits: TableLimits) -> str:
+    """The first sheet with cells, unless it has a single column (a read-me
+    page, a title): then the biggest table, preferring one that fits the
+    .xlsx cell cap. Sizes come from the stored dimension, so nothing is read."""
+    first = data_sheets[0]
+    size = _declared_size(workbook[first])
+    if size is None or size[1] >= 2:
+        return first
+    tables: list[tuple[int, str]] = []
+    for name in data_sheets[1:]:
+        other = _declared_size(workbook[name])
+        if other is not None and other[1] >= 2:
+            tables.append((max(0, other[0] - 1) * other[1], name))
+    fitting = [t for t in tables if t[0] <= limits.max_xlsx_cells]
+    pool = fitting or tables
+    if not pool:
+        return first
+    # biggest first; on a tie the earlier sheet wins
+    return max(pool, key=lambda t: (t[0], -data_sheets.index(t[1])))[1]
+
+
 def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTable:
     check_xlsx_archive(raw, max_uncompressed=XLSX_EXPANSION * limits.max_bytes)
     workbook = _open_workbook(raw, data_only=True)
     try:
         sheets = list(workbook.sheetnames)
-        # Chart sheets have no cells; by default read the first sheet with cells.
+        # Chart sheets have no cells; by default read the first table-like sheet.
         data_sheets = [name for name in sheets if hasattr(workbook[name], "iter_rows")]
         if sheet is None:
             if not data_sheets:
                 raise AppError(422, "not_a_data_sheet", "The workbook has no sheet with cells, only charts.")
-            sheet = data_sheets[0]
+            sheet = _default_sheet(workbook, data_sheets, limits)
         elif sheet not in sheets:
             raise AppError(
                 422, "unknown_sheet",
@@ -299,6 +326,11 @@ def _load_xlsx(raw: bytes, limits: TableLimits, sheet: str | None) -> LoadedTabl
     if header is None:
         raise AppError(422, "empty_file", "The sheet is empty.")
     width = max([len(header), *(len(row) for row in rows)])
+    if width < 2:
+        raise AppError(
+            422, "single_column_sheet",
+            f"The sheet '{sheet}' has only one column. Pick a sheet with a table: a header row and several columns.",
+        )
     header = header + [None] * (width - len(header))
     if width > limits.max_columns:
         _check_shape(width, len(rows), limits)

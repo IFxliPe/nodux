@@ -705,6 +705,7 @@ export const appFr: AppMessages = {
     payload_too_large: "L’envoi est trop volumineux.",
     ragged_row: "Une ligne n’a pas le même nombre de cellules que l’en-tête.",
     single_column: "Le fichier n’a qu’une colonne. Vérifiez le séparateur.",
+    single_column_sheet: "Cette feuille n’a qu’une colonne. Choisissez une feuille avec un tableau : une ligne d’en-têtes et plusieurs colonnes.",
     timeout: "Le serveur n’a pas répondu à temps. Réessayez.",
     too_many_cells: "Le fichier contient trop de cellules.",
     too_many_columns: "Le fichier contient trop de colonnes.",

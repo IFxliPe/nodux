@@ -701,6 +701,7 @@ export const appEs: AppMessages = {
     payload_too_large: "El envío es demasiado grande.",
     ragged_row: "Una fila tiene un número de celdas distinto al del encabezado.",
     single_column: "El archivo tiene una sola columna. Revisa el separador.",
+    single_column_sheet: "Esta hoja tiene una sola columna. Elige una hoja con una tabla: una fila de títulos y varias columnas.",
     timeout: "El servidor no respondió a tiempo. Inténtalo de nuevo.",
     too_many_cells: "El archivo tiene demasiadas celdas.",
     too_many_columns: "El archivo tiene demasiadas columnas.",

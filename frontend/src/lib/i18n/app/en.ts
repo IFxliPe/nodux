@@ -707,6 +707,7 @@ export const appEn = {
     payload_too_large: "The upload is too large.",
     ragged_row: "A row has a different number of cells than the header.",
     single_column: "The file has only one column. Check the separator.",
+    single_column_sheet: "This sheet has only one column. Pick a sheet with a table: a header row and several columns.",
     timeout: "The server did not answer in time. Try again.",
     too_many_cells: "The file has too many cells.",
     too_many_columns: "The file has too many columns.",
