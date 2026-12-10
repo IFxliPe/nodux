@@ -4,7 +4,7 @@ Status: Milestone 8, 2026-12-05. Design: `docs/superpowers/specs/2026-12-05-m8-p
 
 ## Decision: no persistence (yet)
 
-NEXUS BI stores nothing. No database, no accounts, no saved files.
+Nodux Studio stores nothing. No database, no accounts, no saved files.
 
 - No feature needs stored data: validation, analysis and export are computed from the file sent with each request.
 - Storing uploaded business data would create a privacy liability with no benefit to the user.

@@ -1,4 +1,4 @@
-# NEXUS BI — Architecture
+# Nodux Studio — Architecture
 
 > Describes what exists today. Planned parts are marked **Planned**. See `NEXUS_BI_ROADMAP.md` for the plan.
 > Last verified: 2026-11-30.
@@ -62,10 +62,10 @@ Server components are the default. Client components: the landing, the header co
 | File | Role |
 |---|---|
 | `Landing.tsx` | Client entry. Static layout when the visitor prefers reduced motion; otherwise starts the scroll engine. |
-| `LandingStage.tsx` | Markup of the four acts (`act-nexus`, `act-ask`, `act-layers`, `act-start`) and `StageRefs`, the elements the engine moves. |
+| `LandingStage.tsx` | Markup of the four acts (`act-word`, `act-ask`, `act-layers`, `act-start`) and `StageRefs`, the elements the engine moves. |
 | `frame.ts` | Pure `computeFrame(p, view, pointer, zoomNeed)`: every layer's opacity, transform and flags for scroll progress `p`. Unit tested. |
-| `useScrollEngine.ts` | One `requestAnimationFrame` loop that runs only when scroll, pointer, size or theme changed. Writes only transform, opacity, visibility and pointer-events. Draws the NEXUS cover on a canvas, loads the slabs video near act 3 and pauses it when hidden. |
-| `nexus-mask.ts` | Pure geometry: deepest point of the X glyph (distance transform) and the zoom needed for that stroke to cover the screen. Unit tested. |
+| `useScrollEngine.ts` | One `requestAnimationFrame` loop that runs only when scroll, pointer, size or theme changed. Writes only transform, opacity, visibility and pointer-events. Draws the NODUX cover on a canvas, loads the slabs video near act 3 and pauses it when hidden. |
+| `word-mask.ts` | Pure geometry: deepest point of the zoom glyph (the middle D) (distance transform) and the zoom needed for that stroke to cover the screen. Unit tested. |
 | `AskDemo.tsx` | The example AI prompt: types the question, then shows a synthetic answer card. Resets when the act leaves. |
 | `assets.ts` | Cloud photos (Unsplash licence, `public/landing/`) and the slabs video URLs. |
 | `landing.css` | Resting states, mobile layout (max-width 820px) and the static (reduced-motion) layout. |

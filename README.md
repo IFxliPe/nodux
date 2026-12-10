@@ -1,8 +1,9 @@
-# NEXUS BI
+# Nodux Studio
+n> Where your data ties together. (Formerly NEXUS BI: renamed in M13, 2026-12-10.)
 
 **Turn business data into decisions.**
 
-NEXUS BI is a web application for exploring business data. The goal: upload a CSV file, validate it, calculate KPIs with deterministic code, and explore them in an interactive dashboard.
+Nodux Studio is a web application for exploring business data. The goal: upload a CSV file, validate it, calculate KPIs with deterministic code, and explore them in an interactive dashboard.
 
 **Live demo:** <https://nexus-bi-alpha.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
 
@@ -12,7 +13,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 
 | | State |
 |---|---|
-| Landing page "Sky + Layers" (`/`: four scroll-driven acts, NEXUS cut-out zoom, example AI prompt labelled synthetic; static sections with reduced motion) | Implemented |
+| Landing page "Sky + Layers" (`/`: four scroll-driven acts, NODUX cut-out zoom, example AI prompt labelled synthetic; static sections with reduced motion) | Implemented |
 | Light and dark themes (no flash on load) and three languages (en, es, fr) for the whole site: landing, upload, sales dashboard, explorer and Ask, with locale-aware numbers and dates | Implemented |
 | Backend health endpoint `GET /api/v1/health` | Implemented |
 | Backend settings from environment, narrow CORS, consistent error format | Implemented |
@@ -23,7 +24,7 @@ NEXUS BI is a web application for exploring business data. The goal: upload a CS
 | Rule-based insights with evidence and limitations (in the analyze answer, shown below the KPIs) | Implemented |
 | Report export (`POST /api/v1/datasets/export`: filtered summary as CSV, protected against spreadsheet formula injection; "Download summary" on the dashboard) | Implemented |
 | Backend API tests (`pytest`) | Implemented |
-| Frontend unit tests (Vitest: motion math, NEXUS mask geometry, scroll frame, theme, i18n, API client) | Implemented |
+| Frontend unit tests (Vitest: motion math, NODUX mask geometry, scroll frame, theme, i18n, API client) | Implemented |
 | End-to-end and accessibility tests (Playwright + axe at 1440 and 390 px; see `docs/QA.md`) | Implemented |
 | CI (GitHub Actions: tests, coverage, lint, types, build, audits, end-to-end) | Implemented |
 | Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |

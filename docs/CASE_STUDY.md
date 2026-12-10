@@ -1,10 +1,10 @@
-# Case study: NEXUS BI
+# Case study: Nodux Studio
 
-Live: <https://nexus-bi-alpha.vercel.app> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/NEXUS-BI>
+Live: <https://nexus-bi-alpha.vercel.app> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
 ## The problem
 
-Small teams keep their sales in spreadsheets. To see revenue, margin and trends they either build pivot tables by hand or pay for a BI tool that needs setup. NEXUS BI takes one CSV file and, in a few seconds, returns checked numbers, a dashboard and plain-language findings, without an account and without keeping the file.
+Small teams keep their sales in spreadsheets. To see revenue, margin and trends they either build pivot tables by hand or pay for a BI tool that needs setup. Nodux Studio takes one CSV file and, in a few seconds, returns checked numbers, a dashboard and plain-language findings, without an account and without keeping the file.
 
 ## What it does
 

@@ -1,6 +1,6 @@
 # Deployment
 
-NEXUS BI runs as two services:
+Nodux Studio runs as two services:
 
 | Part | Host | Plan | Config |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Live since 2026-12-09:
 - Frontend: https://nexus-bi-alpha.vercel.app (Vercel project `nexus-bi`, Git-connected: every push to `main` deploys to production).
 - Backend: https://nexus-bi-api.onrender.com (Render service `nexus-bi-api`, `autoDeploy: false`: deploy by hand after backend changes).
 
-No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nexus-retail-sample-synthetic.csv`.
+No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nodux-retail-sample-synthetic.csv`.
 
 **Every public deployment needs the owner's explicit approval.** Nothing in this repository deploys by itself: `render.yaml` has `autoDeploy: false`, and the Vercel project is created by hand.
 
@@ -93,7 +93,7 @@ Lighthouse mobile emulates a touch device, so it measures the touch landing (sta
 The first live run scored performance 64: CLS 1 and LCP 3.9 s. Two causes, both fixed in `9ac4bd0`:
 
 - The touch/static mode came from React hooks, which only run after hydration, so phones first painted the desktop stage and then rebuilt the page. `LANDING_MODE_SCRIPT` (`frontend/src/lib/landingMode.ts`) now sets `data-ld-static` and `data-ld-touch` on `<html>` before the first paint, and the CSS keys on them.
-- The NEXUS text fill used the 450 KB original photo. It now uses the optimized 828 px `/_next/image` URL that the full-page sky already downloads.
+- The landing word text fill used the 450 KB original photo. It now uses the optimized 828 px `/_next/image` URL that the full-page sky already downloads.
 
 After the fix, three runs on https://nexus-bi-alpha.vercel.app:
 

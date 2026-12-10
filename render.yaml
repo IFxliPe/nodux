@@ -1,4 +1,4 @@
-# Render Blueprint for the NEXUS BI API (backend only).
+# Render Blueprint for the Nodux Studio API (backend only). Service name and NEXUS_* keys kept on purpose.
 # The frontend is deployed on Vercel; see docs/DEPLOYMENT.md.
 # Applying this file creates a service: do it only with the owner's approval.
 services:

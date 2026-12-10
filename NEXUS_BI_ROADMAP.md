@@ -1,6 +1,6 @@
-# NEXUS BI — Roadmap
+# Nodux Studio — Roadmap
 
-> Last verified against the repository: 2026-12-10.
+> Last verified against the repository: 2026-12-10 (M13).
 > This file separates what **exists** from what is **planned**. The repository is the source of truth; if this file and the code disagree, the code wins and this file must be fixed.
 
 Status words used below:
@@ -14,7 +14,7 @@ Status words used below:
 | Area | State | Evidence |
 |---|---|---|
 | Live demo | **Done (M10, 2026-12-09).** Frontend on Vercel, backend on Render (free plan, deployed by hand), uptime check every 10 minutes. | https://nexus-bi-alpha.vercel.app, https://nexus-bi-api.onrender.com/api/v1/health |
-| Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.6.0. | `backend/app/`, 367 `pytest` tests, 97 % coverage, pip-audit clean |
+| Backend | **Done.** FastAPI: health, CSV validation, sales metrics (Decimal), insights, CSV export, generic profile/explore for CSV and XLSX, Ask (`/query`), explorer export. Security headers, rate limit, body cap. Version 0.7.0. | `backend/app/`, 367 `pytest` tests, 97 % coverage, pip-audit clean |
 | Frontend | **Done.** Next.js 16, React 19, TypeScript strict, Tailwind 4. Landing "Sky + Layers" (own WebGL2 slabs), `/upload` with sales dashboard, generic explorer and Ask. | `npm run lint`, `typecheck`, `build`, `npm audit` clean |
 | Languages | **Done (M12, 2026-12-10).** en, es, fr everywhere (German removed). Numbers and dates follow the language; column names and values from the file are never translated. | `frontend/src/lib/i18n/`, `e2e/i18n.spec.ts` (English-leftover scan in es and fr) |
 | Automated tests | **Done.** pytest 367, Vitest 145, Playwright 69 + 1 skipped (desktop 1440 and mobile 390, axe accessibility). | `docs/QA.md` |
@@ -138,7 +138,16 @@ Done: `/profile` and `/explore` (types, roles, quality warnings, Spearman / Cram
 
 Whole app in en, es and fr with locale-aware numbers and dates; explorer CSV export; deferred minors.
 
-Done: app dictionaries (`frontend/src/lib/i18n/app/`), German removed, formatting without float rounding, `POST /api/v1/datasets/explore/export` (v0.6.0), Ask answer kept across pages, failed type change restores the last good types, completeness "—" with no rows, httpx deprecation warning filtered. Verified by `e2e/i18n.spec.ts`. Not deployed yet (needs the owner's OK).
+Done: app dictionaries (`frontend/src/lib/i18n/app/`), German removed, formatting without float rounding, `POST /api/v1/datasets/explore/export` (v0.6.0), Ask answer kept across pages, failed type change restores the last good types, completeness "—" with no rows, httpx deprecation warning filtered. Verified by `e2e/i18n.spec.ts`. Deployed 2026-12-10 (v0.6.0).
+
+### Milestone 13 — New Identity: Nodux Studio (done 2026-12-10)
+
+The product is renamed from NEXUS BI (a crowded name) to **Nodux Studio**: *nodus*, Latin for knot or node, the point where data is tied together. Logo "Eslabón" (two interlocked rings), favicon, Apple icon and share image; landing cut-out NODUX (zoom into the middle D); copy in en/es/fr; sample and download file names `nodux-*`; stored theme and language migrated from the old keys; backend names and v0.7.0. Kept on purpose: `NEXUS_*` env prefix, Render service name, dated specs and plans. Spec: `docs/superpowers/specs/2026-12-10-m13-nodux-identity-design.md`.
+
+### Next (planned)
+
+- **M14 — Creative dashboard**: an automatic dashboard per file that the user can rearrange, extend (KPIs, chart types, pinned Ask answers) and that "speaks" (titles that state what each chart shows). Saved in the browser until M15.
+- **M15 — Accounts and saved work**: optional sign-in only when saving; several dashboards and datasets per user; retention and delete-all, as `docs/SECURITY.md` requires.
 
 ## Reasoning for the adjustments
 
