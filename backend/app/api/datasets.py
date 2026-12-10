@@ -22,6 +22,7 @@ from starlette.datastructures import UploadFile
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft, QueryResponse
+from app.schemas.dashboard import DashboardPack
 from app.schemas.datasets import DatasetValidationResponse
 from app.schemas.errors import ErrorResponse
 from app.schemas.explore import ExploreResponse, ProfileResponse
@@ -29,6 +30,7 @@ from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_question
 from app.services.ask_query import describe_query, execute_query
 from app.services.csv_validation import UploadLimits, validate_dataset
+from app.services.dashboard_pack import build_pack
 from app.services.explore import explore_dataset
 from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explore_report_filename
 from app.services.filters import apply_filters, parse_filters
@@ -302,6 +304,26 @@ async def explore_upload(
     return await run_in_threadpool(
         _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
         _overrides(upload), parse_filters(upload.fields.get("filters")),
+    )
+
+
+def _dashboard(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides) -> DashboardPack:
+    return build_pack(load_table(raw, filename, limits, sheet), filename, raw, sheet, overrides)
+
+
+@router.post(
+    "/datasets/dashboard",
+    response_model=DashboardPack,
+    responses=_ERRORS,
+    summary="Dashboard pack of any CSV or XLSX file: exact cube, ranked findings, layout",
+)
+async def dashboard_upload(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DashboardPack:
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    return await run_in_threadpool(
+        _dashboard, upload.raw, upload.filename, _table_limits(settings), _sheet(upload), _overrides(upload),
     )
 
 
