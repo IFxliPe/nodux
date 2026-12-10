@@ -67,5 +67,5 @@ def test_dashboard_bad_overrides(client: TestClient) -> None:
     assert_error(response, 422, "invalid_overrides")
 
 
-def test_health_reports_080(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.8.0"
+def test_health_reports_090(client: TestClient) -> None:
+    assert client.get("/api/v1/health").json()["version"] == "0.9.0"

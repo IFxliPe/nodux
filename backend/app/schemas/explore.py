@@ -79,6 +79,9 @@ class ProfileResponse(BaseModel):
     warnings: list[DatasetWarning]
     notices: list[str]
     sales_template: SalesTemplate | None
+    # Set by the API when the parsed table is kept in memory (M15a).
+    table_token: str | None = None
+    table_expires_in: int | None = None
 
 
 class Overview(BaseModel):
@@ -156,3 +159,6 @@ class ExploreResponse(BaseModel):
     insights: list[GenericInsight]
     limitations: list[GenericInsight]
     filters: list[FilterClause]
+    # Set by the API when the parsed table is kept in memory (M15a).
+    table_token: str | None = None
+    table_expires_in: int | None = None

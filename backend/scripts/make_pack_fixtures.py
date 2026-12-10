@@ -262,7 +262,7 @@ def build_case(name: str) -> dict:
         checks.append({"covers": covers, **_answer(frame, codes, pack, where, time_range, group)})
     return {
         "sample": name,
-        "pack": pack.model_dump(mode="json"),
+        "pack": pack.model_dump(mode="json", exclude={"table_token", "table_expires_in"}),
         "checks": checks,
         "simulations": _simulations(frame, codes, pack),
     }

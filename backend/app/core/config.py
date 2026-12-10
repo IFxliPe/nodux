@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Nodux Studio API"
-    app_version: str = "0.8.0"
+    app_version: str = "0.9.0"
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     # Comma-separated list in the environment, e.g.

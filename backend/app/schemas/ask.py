@@ -96,3 +96,6 @@ class QueryResponse(BaseModel):
     unknown: list[str]
     result: QueryResult | None
     chart_hint: ChartHint | None
+    # Set by the API when the parsed table is kept in memory (M15a).
+    table_token: str | None = None
+    table_expires_in: int | None = None

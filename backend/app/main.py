@@ -10,6 +10,7 @@ from app.api.health import router as health_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.security import BodySizeLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
+from app.services.table_cache import CacheLimits, TableCache
 
 
 def create_app(settings: Settings | None = None, *, clock: Callable[[], float] = time.monotonic) -> FastAPI:
@@ -24,6 +25,16 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], float] =
         openapi_url=None if settings.environment == "production" else "/openapi.json",
     )
     app.dependency_overrides[get_settings] = lambda: settings
+    # Parsed uploads kept in memory for a while (docs/SECURITY.md, "Table cache").
+    app.state.table_cache = TableCache(
+        CacheLimits(
+            max_bytes=settings.table_cache_max_mb * 1024 * 1024,
+            idle_seconds=settings.table_cache_idle_seconds,
+            max_age_seconds=settings.table_cache_max_age_seconds,
+            max_entries=settings.table_cache_max_entries,
+        ),
+        clock=clock,
+    )
 
     datasets_prefix = f"{settings.api_prefix}/datasets"
     # Middleware added later wraps the earlier ones. Order, outermost first:

@@ -1,9 +1,12 @@
 """Dataset upload, validation and analysis.
 
-The upload is processed in memory and discarded: nothing is stored yet
-(persistence is Milestone 8). To change the column mapping or the filters,
-the client sends the same file again with the matching form fields.
-The export endpoint runs the same analysis and returns it as a CSV report.
+Sales endpoints (validate, analyze, export) process the upload in memory and
+discard it: to change the mapping or the filters, the client sends the same
+file again. Generic endpoints (profile, explore, dashboard, query,
+explore/export) keep the parsed table for a short while in RAM and answer
+with a random `table_token`; later calls send the token instead of the file.
+Nothing is written to disk. Retention rules: docs/SECURITY.md,
+"Short-lived processing cache".
 """
 
 import json
@@ -11,6 +14,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import PurePath
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -36,7 +40,8 @@ from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explo
 from app.services.filters import apply_filters, parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
-from app.services.tabular import TableLimits, load_table
+from app.services.table_cache import CachedLoad, TableCache, load_table_cached
+from app.services.tabular import LoadedTable, TableLimits
 from app.services.typing_rules import KINDS, ColumnKind, type_table
 from app.services.report import build_summary_csv, report_filename
 
@@ -61,9 +66,13 @@ FORM_OVERHEAD_BYTES = 64 * 1024
 MAX_FILENAME_LENGTH = 255
 MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-FORM_FIELDS = ("mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale")
+FORM_FIELDS = (
+    "mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale",
+    "table_token",
+)
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
+_TABLE_ERRORS = {status: {"model": ErrorResponse} for status in (400, 410, 413, 415, 422)}
 
 
 def _parse_mapping(value: str) -> dict[str, str | None]:
@@ -108,15 +117,22 @@ def _parse_categories(value: str | None) -> list[str]:
 
 @dataclass(frozen=True)
 class _Upload:
-    raw: bytes
-    filename: str
+    raw: bytes | None
+    filename: str | None
     fields: dict[str, str]
+    token: str | None = None
 
 
-async def _read_upload(request: Request, settings: Settings, extensions: tuple[str, ...] = (".csv",)) -> _Upload:
-    """Read the multipart form: one file plus the small text fields.
+async def _read_upload(
+    request: Request,
+    settings: Settings,
+    extensions: tuple[str, ...] = (".csv",),
+    allow_token: bool = False,
+) -> _Upload:
+    """Read the multipart form: one file (or a table token) plus the small text fields.
 
-    The sales endpoints accept .csv only; the generic explorer also .xlsx.
+    The sales endpoints accept .csv only and ignore `table_token`; the generic
+    explorer also accepts .xlsx and, with `allow_token`, a token instead of the file.
     """
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise AppError(
@@ -136,6 +152,12 @@ async def _read_upload(request: Request, settings: Settings, extensions: tuple[s
         max_files=1, max_fields=len(FORM_FIELDS), max_part_size=FORM_OVERHEAD_BYTES,
     ) as form:
         upload = form.get("file")
+        fields = {name: value for name in FORM_FIELDS if isinstance(value := form.get(name), str)}
+        token = (fields.get("table_token") or None) if allow_token else None
+        if token is not None:
+            if isinstance(upload, UploadFile):
+                raise AppError(422, "file_and_token", "Send either the file or table_token, not both.")
+            return _Upload(raw=None, filename=None, fields=fields, token=token)
         if not isinstance(upload, UploadFile):
             raise AppError(422, "missing_file", "No file was sent. Choose a CSV file to upload.")
         filename = PurePath(upload.filename or "").name[:MAX_FILENAME_LENGTH]
@@ -154,8 +176,6 @@ async def _read_upload(request: Request, settings: Settings, extensions: tuple[s
         raw = await upload.read(settings.upload_max_bytes + 1)
         if len(raw) > settings.upload_max_bytes:
             raise too_large
-
-        fields = {name: value for name in FORM_FIELDS if isinstance(value := form.get(name), str)}
     return _Upload(raw=raw, filename=filename, fields=fields)
 
 
@@ -266,64 +286,99 @@ async def export_summary(
     return _csv_response(content, report_filename(upload.filename))
 
 
-def _profile(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides) -> ProfileResponse:
-    return build_profile(load_table(raw, filename, limits, sheet), filename, overrides)
+def _cache(request: Request) -> TableCache:
+    return request.app.state.table_cache
+
+
+def _with_token(model, load: CachedLoad):
+    return model.model_copy(update={"table_token": load.token, "table_expires_in": load.expires_in})
+
+
+def _cached_run(
+    cache: TableCache, limits: TableLimits, upload: _Upload, build: Callable[[CachedLoad], object],
+    *, store: bool = True,
+):
+    """Load the table (token or file) and run `build` on it.
+
+    When this request created the entry and `build` fails, the entry is
+    dropped: the client never received its token.
+    """
+    load = load_table_cached(
+        cache, limits, token=upload.token, raw=upload.raw, filename=upload.filename,
+        sheet=_sheet(upload), store=store,
+    )
+    try:
+        return build(load)
+    except BaseException:
+        if upload.token is None and load.token is not None:
+            cache.forget(load.token)
+        raise
+
+
+def _profile(load: CachedLoad, overrides) -> ProfileResponse:
+    return _with_token(build_profile(load.table, load.filename, overrides), load)
 
 
 @router.post(
     "/datasets/profile",
     response_model=ProfileResponse,
-    responses=_ERRORS,
+    responses=_TABLE_ERRORS,
     summary="Profile every column of any CSV or XLSX file",
 )
 async def profile_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProfileResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    overrides = _overrides(upload)
     return await run_in_threadpool(
-        _profile, upload.raw, upload.filename, _table_limits(settings), _sheet(upload), _overrides(upload),
+        _cached_run, _cache(request), _table_limits(settings), upload,
+        lambda load: _profile(load, overrides),
     )
 
 
-def _explore(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides, clauses) -> ExploreResponse:
-    return explore_dataset(load_table(raw, filename, limits, sheet), filename, overrides, clauses)
+def _explore(table: LoadedTable, filename: str, overrides, clauses) -> ExploreResponse:
+    return explore_dataset(table, filename, overrides, clauses)
 
 
 @router.post(
     "/datasets/explore",
     response_model=ExploreResponse,
-    responses=_ERRORS,
+    responses=_TABLE_ERRORS,
     summary="Automatic analysis of any CSV or XLSX file, with optional filters",
 )
 async def explore_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ExploreResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
-        _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
-        _overrides(upload), parse_filters(upload.fields.get("filters")),
+        _cached_run, _cache(request), _table_limits(settings), upload,
+        lambda load: _with_token(_explore(load.table, load.filename, overrides, clauses), load),
     )
 
 
-def _dashboard(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides) -> DashboardPack:
-    return build_pack(load_table(raw, filename, limits, sheet), filename, raw, sheet, overrides)
+def _dashboard(load: CachedLoad, sheet: str | None, overrides) -> DashboardPack:
+    # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
+    return _with_token(build_pack(load.table, load.filename, load.raw, sheet, overrides), load)
 
 
 @router.post(
     "/datasets/dashboard",
     response_model=DashboardPack,
-    responses=_ERRORS,
+    responses=_TABLE_ERRORS,
     summary="Dashboard pack of any CSV or XLSX file: exact cube, ranked findings, layout",
 )
 async def dashboard_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DashboardPack:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    overrides = _overrides(upload)
     return await run_in_threadpool(
-        _dashboard, upload.raw, upload.filename, _table_limits(settings), _sheet(upload), _overrides(upload),
+        _cached_run, _cache(request), _table_limits(settings), upload,
+        lambda load: _dashboard(load, _sheet(upload), overrides),
     )
 
 
@@ -349,21 +404,24 @@ def _csv_response(content: bytes, filename: str) -> Response:
 @router.post(
     "/datasets/explore/export",
     response_class=Response,
-    responses={200: {"content": {"text/csv": {}}}, **_ERRORS},
+    responses={200: {"content": {"text/csv": {}}}, **_TABLE_ERRORS},
     summary="Download the filtered explorer view as a CSV report (en/es/fr headers)",
 )
 async def export_explore(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     locale = _locale(upload)
-    result = await run_in_threadpool(
-        _explore, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
-        _overrides(upload), parse_filters(upload.fields.get("filters")),
+    overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
+    # An export uses a token when it gets one but never creates a cache entry.
+    filename, result = await run_in_threadpool(
+        _cached_run, _cache(request), _table_limits(settings), upload,
+        lambda load: (load.filename, _explore(load.table, load.filename, overrides, clauses)),
+        store=False,
     )
-    content = build_explore_csv(result, upload.filename, locale, datetime.now(UTC))
-    return _csv_response(content, explore_report_filename(upload.filename))
+    content = build_explore_csv(result, filename, locale, datetime.now(UTC))
+    return _csv_response(content, explore_report_filename(filename))
 
 
 def _ask_input(upload: _Upload) -> tuple[str | None, AskQuery | None]:
@@ -385,9 +443,8 @@ def _ask_input(upload: _Upload) -> tuple[str | None, AskQuery | None]:
         raise AppError(422, "invalid_query", f"The query is not valid ({where}: {first['msg']}).") from None
 
 
-def _answer(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, overrides, clauses,
-            text: str | None, query: AskQuery | None) -> QueryResponse:
-    typed = type_table(load_table(raw, filename, limits, sheet).frame, overrides)
+def _answer(table: LoadedTable, overrides, clauses, text: str | None, query: AskQuery | None) -> QueryResponse:
+    typed = type_table(table.frame, overrides)
     filtered = apply_filters(typed, clauses)
     parsed = None
     if text is not None:
@@ -419,16 +476,39 @@ def _answer(raw: bytes, filename: str, limits: TableLimits, sheet: str | None, o
 @router.post(
     "/datasets/query",
     response_model=QueryResponse,
-    responses=_ERRORS,
+    responses=_TABLE_ERRORS,
     summary="Answer a question about any CSV or XLSX file",
 )
 async def query_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> QueryResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"))
+    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     text, query = _ask_input(upload)
+    overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
-        _answer, upload.raw, upload.filename, _table_limits(settings), _sheet(upload),
-        _overrides(upload), parse_filters(upload.fields.get("filters")), text, query,
+        _cached_run, _cache(request), _table_limits(settings), upload,
+        lambda load: _with_token(_answer(load.table, overrides, clauses, text, query), load),
     )
+
+
+FORGET_CONTENT_TYPES = ("multipart/form-data", "application/x-www-form-urlencoded")
+
+
+@router.post(
+    "/datasets/table/forget",
+    status_code=204,
+    response_class=Response,
+    summary="Drop a cached table now (best effort, always 204)",
+)
+async def forget_table(request: Request) -> Response:
+    """Always 204, whatever is sent: the answer never says whether a token existed."""
+    if request.headers.get("content-type", "").startswith(FORGET_CONTENT_TYPES):
+        try:
+            async with request.form(max_files=0, max_fields=4, max_part_size=1024) as form:
+                token = form.get("table_token")
+                if isinstance(token, str):
+                    _cache(request).forget(token)
+        except Exception:  # noqa: BLE001 - a malformed form is answered like any other input
+            pass
+    return Response(status_code=204)
