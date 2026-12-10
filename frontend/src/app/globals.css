@@ -243,17 +243,14 @@
     border-radius: 10px;
   }
 
-  .site-header__wordmark i {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-style: normal;
-    color: #ffffff;
-    background: var(--primary-grad);
-    box-shadow: 0 0 18px rgb(111 90 220 / 0.5);
+  .site-header__wordmark svg {
+    flex: none;
+    filter: drop-shadow(0 0 10px rgb(111 90 220 / 0.45));
+  }
+
+  .site-header__suffix {
+    font-weight: 500;
+    opacity: 0.7;
   }
 
   .site-header__nav {

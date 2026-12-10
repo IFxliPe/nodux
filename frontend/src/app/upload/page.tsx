@@ -6,9 +6,9 @@ import { UploadIntro } from "@/components/upload/UploadIntro";
 import { UploadWorkspace } from "@/components/upload/UploadWorkspace";
 
 export const metadata: Metadata = {
-  title: "Upload data · NEXUS BI",
+  title: "Upload data · Nodux Studio",
   description:
-    "Upload any table, a CSV or an Excel sheet: NEXUS BI profiles every column and builds an explorer you can filter.",
+    "Upload any table, a CSV or an Excel sheet: Nodux Studio profiles every column and builds an explorer you can filter.",
 };
 
 export default function UploadPage() {

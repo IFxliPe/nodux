@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <!-- Nodux Studio mark. Same geometry as src/components/brand/NoduxLogo.tsx. -->
+  <defs>
+    <linearGradient id="g" x1="6" y1="12" x2="42" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b7bff"/>
+      <stop offset="1" stop-color="#5b3fd6"/>
+    </linearGradient>
+    <mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+      <rect width="48" height="48" fill="#fff"/>
+      <path d="M20.99 17.69 A11 11 0 0 1 28.09 13.17" stroke="#000" stroke-width="9"/>
+    </mask>
+    <mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+      <rect width="48" height="48" fill="#fff"/>
+      <path d="M27.01 30.31 A11 11 0 0 1 19.91 34.83" stroke="#000" stroke-width="9"/>
+    </mask>
+  </defs>
+  <circle cx="18" cy="24" r="11" stroke="url(#g)" stroke-width="4.5" mask="url(#a)"/>
+  <circle cx="30" cy="24" r="11" stroke="url(#g)" stroke-width="4.5" mask="url(#b)"/>
+</svg>

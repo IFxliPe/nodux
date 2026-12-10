@@ -11,7 +11,7 @@ const interTight = Inter_Tight({
   display: "swap",
 });
 
-// Only for the word NEXUS on the landing. The optical-size axis lets the
+// Only for the word NODUX on the landing. The optical-size axis lets the
 // browser pick the Display cut at large sizes. `block` avoids measuring the
 // mask with a fallback font.
 const bigShoulders = Big_Shoulders({
@@ -21,10 +21,12 @@ const bigShoulders = Big_Shoulders({
   display: "block",
 });
 
+// Next.js resolves the share image against VERCEL_PROJECT_PRODUCTION_URL on
+// Vercel (and localhost in development), so no metadataBase is hard-coded.
 export const metadata: Metadata = {
-  title: "NEXUS BI",
+  title: "Nodux Studio",
   description:
-    "Turn business data into decisions. NEXUS BI is a business intelligence platform in early development.",
+    "Nodux Studio, where your data ties together. Upload a CSV or Excel file and explore it: every number is computed in Python.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

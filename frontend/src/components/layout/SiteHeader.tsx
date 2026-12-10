@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId } from "react";
+import { NoduxLogo } from "@/components/brand/NoduxLogo";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { LanguageMenu } from "./LanguageMenu";
 import { ThemeToggle } from "./ThemeToggle";
@@ -26,8 +27,10 @@ export function SiteHeader({ variant = "page", ref }: Props) {
   return (
     <header ref={ref} className="site-header" data-variant={variant}>
       <Link href="/" className="site-header__wordmark">
-        <i aria-hidden="true">N</i>
-        <span>NEXUS BI</span>
+        <NoduxLogo size={30} />
+        <span>
+          Nodux <span className="site-header__suffix">Studio</span>
+        </span>
       </Link>
 
       <nav className="site-header__nav glass" aria-label={t.header.nav}>
