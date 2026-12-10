@@ -254,3 +254,14 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 ### Performance
 
 50,000 rows × 20 columns (6.2 MB CSV): `/explore` 8.1 s, `/dashboard` 12.0 s locally (budget: at most 2× `/explore`).
+
+## Dashboard UI
+
+The first explorer page (M14b) draws the dashboard pack. The browser only adds the cube's counts and sums and divides them (`frontend/src/lib/pack`, BigInt, half-up), with parity tests against Python.
+
+- **Follows the filters:** KPIs, headline, summary, rank, share, trend and distribution blocks from the cube (`where` codes and the time brush), with no network call. A bar block ignores only its own column's filter (all its values stay, the picked one is highlighted); the trend block ignores the time range (the brush band shows it).
+- **All rows:** the histogram of a measure that is not in the cube, the scatter dots (a sample), and the KPI "vs all rows" reference. Their source line says "all rows".
+- **Network:** the association block's ρ under filters (`/explore` with the filters as clauses) and a drill-down into Other or by a dimension the cube cap dropped (`/query`; "inside Other" = one `ne` clause per kept value, which drops blanks like the cube). Filters on Other or missing values cannot be sent: those items say so.
+- **Why?:** exact driver contributions (`lib/pack/drivers.ts`): a mean KPI under filters vs all rows, a rank block's top group vs the block's slice (Mean only), a mean trend's last vs first period. Contributions add up to the gap; the popover shows the two biggest that push the same way.
+- **Empty:** filters that leave no rows give "No rows match these filters.", KPIs "—", and empty blocks; nothing reads as 0.
+- **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 1`: block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by). Never rows. A bad, old or foreign entry is ignored. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).

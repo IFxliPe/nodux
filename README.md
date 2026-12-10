@@ -30,10 +30,11 @@ Nodux Studio is a web application for exploring business data. The goal: upload 
 | CI (GitHub Actions: tests, coverage, lint, types, build, audits, end-to-end) | Implemented |
 | Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |
 | Generic engine for any CSV or XLSX (`POST /api/v1/datasets/profile`: column types, roles, quality warnings, sales detection; `POST /api/v1/datasets/explore`: overview, trend, Spearman / Cramér's V relationships, group comparisons, filters, rule-based insights; rules in `docs/METRICS.md`) | Implemented (backend) |
-| Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Overview / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
+| Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Dashboard / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
 | Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented |
 | Explorer export (`POST /api/v1/datasets/explore/export`: the filtered explorer view as CSV with headers in en, es or fr, protected against formula injection; "Download this view (CSV)" in the explorer) | Implemented |
 | Dashboard pack (`POST /api/v1/datasets/dashboard`: exact cube of counts and scaled sums over up to 4 key dimensions, ranked findings, automatic layout, KPIs; the browser only adds and divides its parts; rules in `docs/METRICS.md`) | Implemented (backend, M14a) |
+| Dashboard page, the first explorer page (a headline and summary that change with the filters, KPIs, six finding blocks; click a bar or a word to cross-filter, time brush, drill-down, "Why?" with exact drivers, tooltips, block menu, drag to reorder, undo/redo, layout remembered per file; all figures combined exactly from the pack) | Implemented (M14b) |
 
 Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
