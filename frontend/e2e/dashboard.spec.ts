@@ -139,6 +139,25 @@ test.describe("dashboard", () => {
     await expect(crumbs).toHaveCount(0);
   });
 
+  test("the bar menu keeps focus while the pointer moves over other bars", async ({ page }) => {
+    test.skip(test.info().project.name !== "desktop", "hover needs a mouse");
+    await openSample(page, "Retail sales");
+    const rank = page.locator('[data-block="rank_bars:unit_cost:category:-"]');
+    await rank.locator(".dv-brow__btn").first().focus();
+    await page.keyboard.press("m");
+    const items = page.getByRole("menuitem");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.nth(1)).toBeFocused();
+    // linked hover re-renders every block; the open menu must not jump back
+    const other = page.locator('[data-block="rank_bars:unit_cost:product:-"] .dv-brow__btn').nth(2);
+    await other.scrollIntoViewIfNeeded();
+    const box = (await other.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 4 });
+    await expect(page.locator(".dv-tip")).toHaveCount(1);
+    await expect(items.nth(1)).toBeFocused();
+  });
+
   test("weak file", async ({ page }) => {
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(WEAK);

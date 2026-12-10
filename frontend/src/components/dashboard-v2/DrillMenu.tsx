@@ -24,6 +24,12 @@ export function DrillMenu({
   onClose(): void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Parents re-render on every linked hover with a new onClose: keep the
+  // latest one in a ref so focus is set once, when the menu opens.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     ref.current
       ?.querySelector<HTMLButtonElement>(
@@ -31,11 +37,11 @@ export function DrillMenu({
       )
       ?.focus();
     const away = (event: PointerEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
+      if (ref.current && !ref.current.contains(event.target as Node)) closeRef.current();
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
-  }, [onClose]);
+  }, []);
   const move = (event: React.KeyboardEvent) => {
     const buttons = [
       ...(ref.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ??
