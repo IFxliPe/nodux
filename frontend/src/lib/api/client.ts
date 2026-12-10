@@ -18,6 +18,7 @@ import {
   type ProfileResponse,
 } from "./exploreTypes";
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
+import { isDashboardPack, type DashboardPack } from "./dashboardTypes";
 import type { Locale } from "@/lib/i18n/locale";
 
 /**
@@ -286,4 +287,21 @@ export async function exportExplore(
   const form = tableForm(file, options);
   form.append("locale", locale);
   return downloadCsv("/datasets/explore/export", form, "nodux-explore.csv", signal);
+}
+
+/** The dashboard pack (M14a): exact cube, layout and KPIs for one file. */
+export async function dashboardPack(
+  file: File,
+  options: { sheet: string | null; overrides: KindOverrides },
+  signal?: AbortSignal,
+): Promise<DashboardPack> {
+  const body = await requestJson(
+    "/datasets/dashboard",
+    { method: "POST", body: tableForm(file, { sheet: options.sheet, overrides: options.overrides }), timeoutMs: UPLOAD_TIMEOUT_MS },
+    signal,
+  );
+  if (!isDashboardPack(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
 }

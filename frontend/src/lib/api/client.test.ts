@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { askDataset, exportExplore, reportFilename, tableForm } from "./client";
+import { askDataset, dashboardPack, exportExplore, reportFilename, tableForm } from "./client";
+import { fixtureCase } from "@/lib/pack/fixtures";
 
 describe("reportFilename", () => {
   it("reads the plain file name the backend sends", () => {
@@ -162,6 +163,43 @@ describe("exportExplore", () => {
     await expect(exportExplore(file, {}, "en")).rejects.toMatchObject({
       code: "invalid_locale",
       status: 422,
+    });
+  });
+});
+
+describe("dashboardPack", () => {
+  const file = new File(["a,b\n1,2"], "t.csv", { type: "text/csv" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch(body: unknown) {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async () => new Response(JSON.stringify(body), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("posts the file, sheet and overrides and returns the pack", async () => {
+    const pack = fixtureCase("survey").pack;
+    const fetchMock = stubFetch(pack);
+    const result = await dashboardPack(file, { sheet: "Data", overrides: { age: "category" } });
+    expect(result.facts.fingerprint).toBe(pack.facts.fingerprint);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url.endsWith("/api/v1/datasets/dashboard")).toBe(true);
+    const form = (init as RequestInit).body as FormData;
+    expect(form.get("file")).toBeInstanceOf(File);
+    expect(form.get("sheet")).toBe("Data");
+    expect(JSON.parse(form.get("overrides") as string)).toEqual({ age: "category" });
+    expect(form.get("filters")).toBe(null);
+  });
+
+  it("rejects a body that is not a pack", async () => {
+    stubFetch({ facts: {} });
+    await expect(dashboardPack(file, { sheet: null, overrides: {} })).rejects.toMatchObject({
+      code: "invalid_response",
     });
   });
 });
