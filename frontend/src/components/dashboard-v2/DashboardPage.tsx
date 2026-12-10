@@ -11,14 +11,16 @@ import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { prepareCube } from "@/lib/pack/cube";
-import { headlineFinding } from "@/lib/pack/findings";
+import { blockParts, headlineFinding } from "@/lib/pack/findings";
 
 import { OverviewPage } from "../explorer/pages/OverviewPage";
 import { BlockFrame } from "./BlockFrame";
+import { BlockChart } from "./charts/BlockChart";
 import { blockText } from "./blockText";
 import { FilterBar } from "./FilterBar";
 import { Headline } from "./Headline";
 import { KpiStrip } from "./KpiStrip";
+import { pairRho, useAssociation, type DashboardSource } from "./useAssociation";
 import "./dashboard.css";
 
 type Props = {
@@ -82,6 +84,7 @@ export function DashboardPage({ file, sheet, overrides, explore, onPickExplore, 
   return (
     <Dashboard
       pack={current.pack}
+      source={{ file, sheet, overrides }}
       explore={explore}
       onPickExplore={onPickExplore}
       onClearExploreFilters={onClearExploreFilters}
@@ -91,11 +94,13 @@ export function DashboardPage({ file, sheet, overrides, explore, onPickExplore, 
 
 function Dashboard({
   pack,
+  source,
   explore,
   onPickExplore,
   onClearExploreFilters,
 }: {
   pack: DashboardPack;
+  source: DashboardSource;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
@@ -108,7 +113,17 @@ function Dashboard({
   const filtered = Object.keys(slice.where).length > 0 || slice.time !== null;
   const visible = state.blocks.filter((b) => !b.hidden);
   const hidden = state.blocks.filter((b) => b.hidden);
-  const texts = new Map(visible.map((b) => [b.id, blockText(t, locale, pack, cube, b, slice)]));
+  const pairOf = (id: string) => {
+    const parts = blockParts(pack, id);
+    return parts.type === "association" ? pack.associations.find((a) => a.a === parts.measure && a.b === parts.second) : undefined;
+  };
+  const hasAssociation = visible.some((b) => pairOf(b.id) !== undefined);
+  const assoc = useAssociation(source, cube, slice, pack.facts.grain, hasAssociation);
+  const assocOf = (id: string) => {
+    const pair = pairOf(id);
+    return assoc.status === "ready" && assoc.explore && pair ? pairRho(assoc.explore, pair) : null;
+  };
+  const texts = new Map(visible.map((b) => [b.id, blockText(t, locale, pack, cube, b, slice, assocOf(b.id))]));
 
   const head = headlineFinding(pack, cube, slice, visible.map((b) => b.id));
   const headline = head ? (texts.get(head.blockId)?.title ?? t.findings.empty) : t.findings.empty;
@@ -132,7 +147,16 @@ function Dashboard({
       <div className="dv-grid" aria-label={d.blocks} role="region">
         {visible.map((block) => (
           <BlockFrame key={block.id} block={block} text={texts.get(block.id)!} dispatch={dispatch}>
-            {null}
+            <BlockChart
+              pack={pack}
+              cube={cube}
+              block={block}
+              slice={slice}
+              title={texts.get(block.id)!.title}
+              explore={explore}
+              association={{ status: assoc.status, value: assocOf(block.id) }}
+              dispatch={dispatch}
+            />
           </BlockFrame>
         ))}
       </div>
