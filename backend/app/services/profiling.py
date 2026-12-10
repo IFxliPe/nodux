@@ -72,7 +72,7 @@ def _top_values(present: pd.Series, kind: ColumnKind) -> list[ValueCount]:
     return [ValueCount(value=value, count=int(count)) for value, count in ordered[:TOP_VALUES]]
 
 
-def _numeric(values: pd.Series) -> NumericSummary:
+def numeric_summary(values: pd.Series) -> NumericSummary:
     values = values.dropna().astype("float64")
     if values.empty:
         return NumericSummary(
@@ -140,7 +140,7 @@ def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
                 missing_pct=missing_pct or 0.0,
                 distinct=int(present.nunique()),
                 top_values=_top_values(present, kind) if kind != "empty" else [],
-                numeric=_numeric(series) if kind in ("number", "integer") else None,
+                numeric=numeric_summary(series) if kind in ("number", "integer") else None,
                 temporal=_temporal(series, kind) if kind in ("date", "datetime") else None,
                 avg_length=(
                     clean_float(present.astype(str).str.len().mean())

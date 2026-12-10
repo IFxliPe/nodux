@@ -1,0 +1,124 @@
+"""Assemble the dashboard pack: facts, cube, ranked candidates, layout, KPIs.
+
+The pack is computed once per upload; the browser then only combines its
+parts (docs/METRICS.md, "Dashboard pack").
+"""
+
+import hashlib
+
+from app.schemas.dashboard import (
+    AssociationData,
+    BlockCandidate,
+    DashboardPack,
+    DatasetFacts,
+    KpiSpec,
+)
+from app.services.dashboard_candidates import KeyColumns, score_candidates, select_keys
+from app.services.dashboard_cube import build_cube
+from app.services.profiling import clean_float, numeric_summary
+from app.services.tabular import LoadedTable
+from app.services.typing_rules import ColumnKind, TypedTable, type_table
+
+LAYOUT_SIZE = 6
+MAX_KPIS = 5
+MAX_POINTS = 1000
+POINT_SEED = 14
+OVERVIEW_ID = "overview:-:-:-"
+
+
+def pick_layout(candidates: list[BlockCandidate]) -> list[str]:
+    """Greedy in score order: no dimension twice in a row, one association at most."""
+    layout: list[str] = []
+    previous: str | None = None
+    association = False
+    for candidate in candidates:
+        if len(layout) == LAYOUT_SIZE:
+            break
+        if candidate.dimension is not None and candidate.dimension == previous:
+            continue
+        if candidate.type == "association":
+            if association:
+                continue
+            association = True
+        layout.append(candidate.id)
+        previous = candidate.dimension
+    return layout
+
+
+def pick_kpis(candidates: list[BlockCandidate], keys: KeyColumns) -> list[KpiSpec]:
+    """Row count, then up to 4 figures from the best-ranked candidates."""
+    booleans = {name for name, kind in keys.dimensions if kind == "boolean"}
+    kpis = [KpiSpec(type="rows")]
+    for candidate in candidates:
+        if len(kpis) == MAX_KPIS:
+            break
+        if candidate.type in ("rank_bars", "trend", "distribution") and candidate.measure:
+            kpi = KpiSpec(type="mean", measure=candidate.measure)
+        elif candidate.type == "share" and candidate.dimension in booleans:
+            kpi = KpiSpec(type="share", dimension=candidate.dimension, value="true")
+        else:
+            continue
+        if kpi not in kpis:
+            kpis.append(kpi)
+    return kpis
+
+
+def _association(typed: TypedTable, candidate: BlockCandidate) -> AssociationData:
+    a, b = candidate.measure or "", candidate.second or ""
+    pairs = typed.frame[[a, b]].dropna().astype("float64")
+    # DataFrame.corr ranks in pandas; Series.corr(spearman) would need scipy.
+    value = clean_float(pairs.corr(method="spearman").iloc[0, 1]) or 0.0
+    sample = pairs.sample(n=min(MAX_POINTS, len(pairs)), random_state=POINT_SEED)
+    points = sorted(zip(sample[a].tolist(), sample[b].tolist(), strict=True))
+    return AssociationData(a=a, b=b, method="spearman", value=value, n=len(pairs), points=points)
+
+
+def _fingerprint(raw: bytes, sheet: str | None) -> str:
+    return hashlib.sha256(raw + b"\0" + (sheet or "").encode()).hexdigest()[:32]
+
+
+def build_pack(
+    loaded: LoadedTable,
+    filename: str,
+    raw: bytes,
+    sheet: str | None,
+    overrides: dict[str, ColumnKind] | None,
+) -> DashboardPack:
+    typed = type_table(loaded.frame, overrides)
+    keys = select_keys(typed)
+    cube = build_cube(typed, keys)
+
+    known = {d.column for d in cube.dimensions} | set(keys.measures)
+    candidates = [
+        c
+        for c in score_candidates(typed, keys)
+        if all(name in known for name in (c.measure, c.dimension, c.second) if name is not None)
+    ]
+    layout = pick_layout(candidates)
+    if all(c.type == "distribution" for c in candidates):
+        # Weak file: nothing to compare or follow over time. The headline
+        # describes the table; distributions follow.
+        overview = BlockCandidate(id=OVERVIEW_ID, type="overview", measure=None, dimension=None, second=None, score=0)
+        candidates.append(overview)
+        layout = [OVERVIEW_ID] + layout[: LAYOUT_SIZE - 1]
+
+    resolved_sheet = loaded.sheet if loaded.sheet is not None else sheet
+    facts = DatasetFacts(
+        filename=filename,
+        sheet=resolved_sheet,
+        rows=len(typed.frame),
+        columns=len(typed.frame.columns),
+        fingerprint=_fingerprint(raw, resolved_sheet),
+        time_column=keys.time[0] if keys.time else None,
+        grain=keys.time[1] if keys.time else None,
+    )
+    return DashboardPack(
+        facts=facts,
+        cube=cube,
+        candidates=candidates,
+        layout=layout,
+        headline=layout[0] if layout else None,
+        kpis=pick_kpis(candidates, keys),
+        associations=[_association(typed, c) for c in candidates if c.type == "association"],
+        extras={m.column: numeric_summary(typed.frame[m.column]) for m in cube.measures},
+    )
