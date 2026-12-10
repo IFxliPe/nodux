@@ -8,13 +8,14 @@ documented in docs/METRICS.md, section "Generic explorer".
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 import numpy as np
 import pandas as pd
 
 from app.core.errors import AppError
+from app.services.derived import DerivedColumns, find_derived
 
 ColumnKind = Literal["number", "integer", "date", "datetime", "boolean", "category", "text", "id", "empty", "constant"]
 Role = Literal["measure", "dimension", "time", "identifier", "free_text", "ignored"]
@@ -59,7 +60,12 @@ DATE_FORMATS = (
     "%d/%m/%Y %H:%M",
 )
 _DATE_SHAPE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
-_ID_NAME = re.compile(r"(^|_)(id|code|key|no|num|number)($|_)")
+# Names are folded, "°" reads as "o" and every other non-alphanumeric run becomes "_"
+# ("N°" -> "no", "Código cliente" -> "codigo_cliente"). A bare "n" stays a count.
+_ID_NAME = re.compile(
+    r"(^|_)(id|ids|identifier|identifiant|identificador|code|codigo|key|cle|clave"
+    r"|no|nro|num|numero|number|ref|reference)($|_)"
+)
 _CURRENCY = re.compile(r"[$€£¥\s  ]")
 _PLAIN = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 _GROUPED = {
@@ -82,6 +88,8 @@ class TypedTable:
     frame: pd.DataFrame  # number/integer→float64, date/datetime→datetime64, boolean→object, others→object str/None
     typing: dict[str, ColumnTyping]
     overridden: list[str]
+    # Whole-file answer (found before any filter): brackets and code/label pairs.
+    derived: DerivedColumns = field(default_factory=DerivedColumns)
 
 
 # ---------------------------------------------------------------- helpers
@@ -222,7 +230,7 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
     numeric = len(parsed) / count >= PARSE_RATE
     integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
 
-    normalised_name = re.sub(r"[^a-z0-9]+", "_", _fold(name)).strip("_")
+    normalised_name = re.sub(r"[^a-z0-9]+", "_", _fold(name).replace("°", "o")).strip("_")
     unique_ratio = distinct / count
     if unique_ratio >= ID_UNIQUE_RATIO and count >= ID_MIN_PRESENT:
         if integral and _ID_NAME.search(normalised_name):
@@ -292,4 +300,14 @@ def type_table(frame: pd.DataFrame, overrides: dict[str, ColumnKind] | None = No
             typing[column] = infer_column(column, values)
         columns[column] = _convert(values, typing[column])
     typed = pd.DataFrame(columns, index=frame.index)
-    return TypedTable(frame=typed, typing=typing, overridden=[c for c in frame.columns if c in overrides])
+    dimensions = [
+        c for c in frame.columns
+        if ROLE_OF[typing[c].kind] == "dimension" and typed[c].nunique(dropna=True) >= 2
+    ]
+    measures = [c for c in frame.columns if ROLE_OF[typing[c].kind] == "measure"]
+    return TypedTable(
+        frame=typed,
+        typing=typing,
+        overridden=[c for c in frame.columns if c in overrides],
+        derived=find_derived(typed, dimensions, measures),
+    )

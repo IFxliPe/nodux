@@ -172,3 +172,51 @@ def test_typed_frame_dtypes():
     assert typed.frame["n"].dtype == "float64"
     assert str(typed.frame["d"].dtype).startswith("datetime64")
     assert typed.frame["c"].tolist() == ["a", None]
+
+
+# ---------------------------------------------------------------- id names + derived (M15b)
+
+
+@pytest.mark.parametrize("name", ["Identifiant", "identificador", "Numéro", "N°", "ref", "Código cliente"])
+def test_id_names(name):
+    values = pd.Series([str(1000 + i) for i in range(100)], dtype=object)
+    assert infer_column(name, values).kind == "id"
+
+
+@pytest.mark.parametrize("name", ["Nombre de vigilances", "Numéro de semaine"])
+def test_id_near_misses(name):
+    values = pd.Series([str(i % 7) for i in range(100)], dtype=object)
+    assert infer_column(name, values).kind == "integer"
+
+
+def test_unique_integers_without_id_name_stay_integer():
+    values = pd.Series([str(1000 + i) for i in range(100)], dtype=object)
+    assert infer_column("Budget annuel (€)", values).kind == "integer"
+
+
+def _bracketed():
+    ages = [18 + (i * 7) % 70 for i in range(100)]
+    return pd.DataFrame({
+        "age": [str(a) for a in ages],
+        "bracket": ["young" if a < 40 else "old" for a in ages],
+    }, dtype=object)
+
+
+def test_type_table_sets_derived():
+    typed = type_table(_bracketed())
+    assert typed.derived.brackets == frozenset({("age", "bracket")})
+
+
+def test_apply_filters_keeps_derived():
+    from app.schemas.explore import FilterClause
+    from app.services.filters import apply_filters
+
+    typed = type_table(_bracketed())
+    filtered = apply_filters(typed, [FilterClause(column="bracket", op="eq", value="young")])
+    assert len(filtered.frame) < len(typed.frame)
+    assert filtered.derived == typed.derived
+
+
+def test_bare_n_is_a_count_not_an_id():
+    values = pd.Series([str(i) for i in range(100)], dtype=object)
+    assert infer_column("n", values).kind == "integer"
