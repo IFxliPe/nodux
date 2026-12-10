@@ -1,6 +1,6 @@
 import io
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import pytest
 from openpyxl import Workbook
@@ -62,6 +62,23 @@ def test_xlsx_cell_conversion():
     ws.append([1, 1, 1, 1, 1, 1, 1, 1])
     row = load_table(_save(wb), "t.xlsx", LIMITS).frame.iloc[0].tolist()
     assert row == ["3", "2.5", "2026-01-05", "2026-01-05T08:30:00", "true", None, "4", "2026-02-01"]
+
+
+def test_xlsx_type_zoo_matches_previous_reader():
+    """Pins how each cell type becomes text, so a reader switch changes nothing."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws.append([None, "int", "float", "bool", "date", "datetime", "time", "text", "neg", "pct"])
+    ws.append([None, 42, 3.5, True, date(2024, 3, 1), datetime(2024, 3, 1, 13, 5), time(8, 30), " hi ", -7, 0.25])
+    ws.append([None, 1.0, None, False, datetime(2024, 3, 2), None, None, "x", 0, 0.5])
+    ws["J2"].number_format = "0%"
+    table = load_table(_save(wb), "t.xlsx", LIMITS)
+    assert list(table.frame.columns)[0] == "column_1"
+    assert table.frame.iloc[0].tolist() == [None, "42", "3.5", "true", "2024-03-01",
+                                            "2024-03-01T13:05:00", "08:30:00", "hi", "-7", "0.25"]
+    assert table.frame.iloc[1].tolist()[:2] == [None, "1"]
+    assert table.frame.iloc[1]["date"] == "2024-03-02"
 
 
 def test_xlsx_trims_leading_rows_and_trailing_empty_columns():
