@@ -74,6 +74,9 @@ export interface DatasetFacts {
 }
 
 export interface DashboardPack {
+  /** Set when the server keeps the parsed table in memory (M15a). */
+  table_token?: string | null;
+  table_expires_in?: number | null;
   facts: DatasetFacts;
   cube: Cube;
   candidates: BlockCandidate[];

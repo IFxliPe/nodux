@@ -46,6 +46,9 @@ export interface QueryResult {
 }
 
 export interface QueryResponse {
+  /** Set when the server keeps the parsed table in memory (M15a). */
+  table_token?: string | null;
+  table_expires_in?: number | null;
   status: "answered" | "needs_builder";
   query: AskQuery | null;
   draft: QueryDraft;

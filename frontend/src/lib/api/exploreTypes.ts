@@ -89,6 +89,9 @@ export interface SalesTemplate {
 }
 
 export interface ProfileResponse {
+  /** Set when the server keeps the parsed table in memory (M15a). */
+  table_token?: string | null;
+  table_expires_in?: number | null;
   filename: string;
   file_type: "csv" | "xlsx";
   sheets: string[];
@@ -166,6 +169,9 @@ export interface GenericInsight {
 }
 
 export interface ExploreResponse {
+  /** Set when the server keeps the parsed table in memory (M15a). */
+  table_token?: string | null;
+  table_expires_in?: number | null;
   profile: ProfileResponse;
   overview: Overview;
   time: TimeSeries | null;

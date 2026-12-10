@@ -8,7 +8,7 @@ export const appEs: AppMessages = {
     none: "—",
   },
   footer: {
-    note: "Proyecto de portafolio. Los ejemplos son sintéticos; tus archivos se leen y no se guardan.",
+    note: "Proyecto de portafolio. Los ejemplos son sintéticos; tus archivos nunca se guardan, solo se mantienen en memoria mientras trabajas.",
     source: "Código fuente en GitHub",
     apiChecking: "API: comprobando…",
     apiOnline: "API en línea · {service} v{version} · {environment}",
@@ -22,12 +22,13 @@ export const appEs: AppMessages = {
   upload: {
     dropHere: "Suelta un archivo aquí, o",
     choose: "Elige un archivo",
-    limits: "CSV o Excel (.xlsx), hasta 5 MB, 50.000 filas y 200 columnas. El archivo se lee y no se guarda.",
+    limits: "CSV o Excel (.xlsx), hasta 5 MB, 50.000 filas y 200 columnas. El archivo nunca se guarda: el servidor lo mantiene en memoria mientras trabajas (15 min de inactividad como máximo).",
     samplesIntro: "O prueba un ejemplo (datos sintéticos):",
     trySample: "Probar {label}",
     download: "Descargar",
     downloadSr: "ejemplo {label}",
     reading: "Leyendo {name}…",
+    slowHint: "Los archivos de Excel grandes pueden tardar hasta ~20 s en el servidor gratuito.",
     notAccepted: "{name} no fue aceptado",
     readFailed: "No se pudo leer el archivo.",
     sampleFailed: "No se pudo cargar el ejemplo.",

@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { askDataset, dashboardPack, exportExplore, reportFilename, tableForm } from "./client";
+import {
+  askDataset,
+  dashboardPack,
+  exploreDataset,
+  exportExplore,
+  forgetTable,
+  profileDataset,
+  reportFilename,
+  tableForm,
+} from "./client";
+import { rememberToken, tokenFor } from "./tableTokens";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 describe("reportFilename", () => {
@@ -201,5 +211,173 @@ describe("dashboardPack", () => {
     await expect(dashboardPack(file, { sheet: null, overrides: {} })).rejects.toMatchObject({
       code: "invalid_response",
     });
+  });
+});
+
+describe("table token", () => {
+  const TOKEN = "tok_aaaaaaaaaaaaaaaaaa";
+  const NEW_TOKEN = "tok_bbbbbbbbbbbbbbbbbb";
+  const profile = { filename: "t.csv", rows: 1, columns: [], sheets: [] };
+  const explore = {
+    profile,
+    overview: {},
+    relationships: {},
+    insights: [],
+    limitations: [],
+  };
+  const answer = {
+    status: "needs_builder",
+    query: null,
+    draft: { agg: null, column: null, group_by: [], time_grain: null, filters: [], sort: null, limit: null },
+    interpretation: null,
+    confidence: 0,
+    language: "en",
+    recognised: [],
+    unknown: [],
+    result: null,
+    chart_hint: null,
+  };
+  const expired = { error: { code: "table_expired", message: "Send the file again.", details: null } };
+  const options = {
+    sheet: "Data",
+    overrides: { age: "category" as const },
+    filters: [{ column: "country", op: "eq" as const, value: "Germany" }],
+  };
+
+  function newFile() {
+    return new File(["a,b\n1,2"], "t.csv", { type: "text/csv" });
+  }
+
+  function stubSequence(...replies: Array<{ status: number; body: unknown; csv?: boolean }>) {
+    let call = 0;
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
+      const reply = replies[Math.min(call++, replies.length - 1)];
+      if (reply.csv && reply.status === 200) {
+        return new Response("a,b\n", {
+          status: 200,
+          headers: { "content-disposition": 'attachment; filename="t-explore.csv"' },
+        });
+      }
+      return new Response(JSON.stringify(reply.body), { status: reply.status });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  function formOf(fetchMock: ReturnType<typeof stubSequence>, index: number): FormData {
+    return (fetchMock.mock.calls[index][1] as RequestInit).body as FormData;
+  }
+
+  function otherFields(form: FormData): Array<[string, FormDataEntryValue]> {
+    return [...form.entries()].filter(([key]) => key !== "file" && key !== "table_token");
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends table_token instead of the file once a token is known", async () => {
+    const file = newFile();
+    const fetchMock = stubSequence(
+      { status: 200, body: { ...profile, table_token: TOKEN, table_expires_in: 900 } },
+      { status: 200, body: { ...explore, table_token: TOKEN, table_expires_in: 900 } },
+    );
+    await profileDataset(file);
+    expect(tokenFor(file)).toBe(TOKEN);
+    await exploreDataset(file, options);
+    const form = formOf(fetchMock, 1);
+    expect(form.get("table_token")).toBe(TOKEN);
+    expect(form.get("file")).toBe(null);
+    expect(form.get("sheet")).toBe("Data");
+    expect(form.get("overrides")).not.toBe(null);
+    expect(form.get("filters")).not.toBe(null);
+    expect(fetchMock.mock.calls[1][0]).not.toContain("table_token");
+  });
+
+  it("retry keeps every form field", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    const fetchMock = stubSequence(
+      { status: 410, body: expired },
+      { status: 200, body: { ...answer, table_token: NEW_TOKEN, table_expires_in: 900 } },
+    );
+    await askDataset(file, options, { text: "average age" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = formOf(fetchMock, 0);
+    const second = formOf(fetchMock, 1);
+    expect(first.get("table_token")).toBe(TOKEN);
+    expect(second.get("table_token")).toBe(null);
+    expect(second.get("file")).toBeInstanceOf(File);
+    expect(otherFields(second)).toEqual(otherFields(first));
+    expect(otherFields(second).map(([key]) => key)).toEqual(["sheet", "overrides", "filters", "text"]);
+    expect(tokenFor(file)).toBe(NEW_TOKEN);
+  });
+
+  it("no retry on other errors", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    const fetchMock = stubSequence({
+      status: 422,
+      body: { error: { code: "invalid_filter", message: "Bad filter.", details: null } },
+    });
+    await expect(exploreDataset(file, options)).rejects.toMatchObject({ code: "invalid_filter" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(tokenFor(file)).toBe(TOKEN);
+  });
+
+  it("aborted request does not retry or store a token", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = new AbortController();
+    const pending = profileDataset(file, {}, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(tokenFor(file)).toBe(TOKEN);
+  });
+
+  it("null table_token drops the stored token", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    stubSequence({ status: 200, body: { ...profile, table_token: null, table_expires_in: null } });
+    await profileDataset(file);
+    expect(tokenFor(file)).toBe(undefined);
+  });
+
+  it("export uses the token and retries with the file on 410", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    const fetchMock = stubSequence({ status: 410, body: expired }, { status: 200, body: null, csv: true });
+    const result = await exportExplore(file, options, "fr");
+    expect(result.filename).toBe("t-explore.csv");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(formOf(fetchMock, 0).get("table_token")).toBe(TOKEN);
+    expect(formOf(fetchMock, 0).get("locale")).toBe("fr");
+    expect(formOf(fetchMock, 1).get("file")).toBeInstanceOf(File);
+    expect(formOf(fetchMock, 1).get("locale")).toBe("fr");
+    // An export never creates a server entry, so no token is stored.
+    expect(tokenFor(file)).toBe(undefined);
+  });
+
+  it("forgetTable posts the token with keepalive and drops it", () => {
+    const file = newFile();
+    const fetchMock = stubSequence({ status: 204, body: null });
+    forgetTable(file);
+    expect(fetchMock).not.toHaveBeenCalled();
+    rememberToken(file, TOKEN);
+    forgetTable(file);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url.endsWith("/api/v1/datasets/table/forget")).toBe(true);
+    expect((init as RequestInit).keepalive).toBe(true);
+    expect(((init as RequestInit).body as FormData).get("table_token")).toBe(TOKEN);
+    expect(tokenFor(file)).toBe(undefined);
   });
 });

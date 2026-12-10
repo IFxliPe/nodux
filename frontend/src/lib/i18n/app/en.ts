@@ -11,7 +11,7 @@ export const appEn = {
     none: "—",
   },
   footer: {
-    note: "Portfolio project. Samples are synthetic; your files are read and not stored.",
+    note: "Portfolio project. Samples are synthetic; your files are never saved, only held in memory while you work.",
     source: "Source code on GitHub",
     apiChecking: "API: checking…",
     apiOnline: "API online · {service} v{version} · {environment}",
@@ -25,12 +25,13 @@ export const appEn = {
   upload: {
     dropHere: "Drop a file here, or",
     choose: "Choose a file",
-    limits: "CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is read and not stored.",
+    limits: "CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is never saved: the server holds it in memory while you work (15 min idle at most).",
     samplesIntro: "Or try a sample (synthetic data):",
     trySample: "Try {label}",
     download: "Download",
     downloadSr: "{label} sample",
     reading: "Reading {name}…",
+    slowHint: "Large Excel files can take up to ~20 s on the free server.",
     notAccepted: "{name} was not accepted",
     readFailed: "The file could not be read.",
     sampleFailed: "The sample could not be loaded.",

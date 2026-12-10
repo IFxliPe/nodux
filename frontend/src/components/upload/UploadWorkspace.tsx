@@ -2,11 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { ApiError, profileDataset } from "@/lib/api/client";
+import { ApiError, forgetTable, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import { SAMPLES, loadSample } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
+import { useDelayedFlag } from "@/lib/useDelayedFlag";
 
 import { Explorer } from "@/components/explorer/Explorer";
 
@@ -26,8 +27,9 @@ type ProfileInput = { sheet: string | null; overrides: KindOverrides };
 /**
  * Upload any table (CSV or XLSX). The backend profiles every column; the
  * user can change column types, then open the explorer or, for sales files,
- * the sales dashboard. The browser keeps the file and re-sends it on every
- * request: nothing is stored on the server.
+ * the sales dashboard. The server keeps the parsed table in memory for a
+ * while and later calls send its token instead of the file (lib/api); the
+ * browser keeps the file to send it again when the server no longer has it.
  */
 export function UploadWorkspace() {
   const { t } = useAppText();
@@ -42,9 +44,19 @@ export function UploadWorkspace() {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
+  // The file the server may hold a table for: forgotten when replaced or when the page is left.
+  const fileRef = useRef<File | null>(null);
   const inputId = useId();
 
   useEffect(() => () => requestRef.current?.abort(), []);
+
+  useEffect(() => {
+    const onPageHide = () => {
+      if (fileRef.current) forgetTable(fileRef.current);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, []);
 
   async function runProfile(
     next: File,
@@ -55,6 +67,8 @@ export function UploadWorkspace() {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
+    if (fileRef.current && fileRef.current !== next) forgetTable(fileRef.current);
+    fileRef.current = next;
     setFile(next);
     setSheet(nextSheet);
     setOverrides(nextOverrides);
@@ -104,6 +118,7 @@ export function UploadWorkspace() {
   }
 
   const busy = status.kind === "loading";
+  const slow = useDelayedFlag(busy, 4000);
 
   if (file && profile && view === "sales") {
     return (
@@ -188,7 +203,12 @@ export function UploadWorkspace() {
       </div>
 
       <div aria-live="polite" className="mt-6 min-h-6">
-        {status.kind === "loading" && <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>}
+        {status.kind === "loading" && (
+          <>
+            <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>
+            {slow && <p className="mt-1 text-small text-fg-mute">{t.upload.slowHint}</p>}
+          </>
+        )}
         {status.kind === "error" && (
           <div role="alert" className="border border-warn/60 px-4 py-3">
             <p className="font-medium text-warn">{fill(t.upload.notAccepted, { name: status.name })}</p>

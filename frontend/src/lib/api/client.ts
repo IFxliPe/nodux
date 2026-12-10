@@ -20,6 +20,7 @@ import {
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 import { isDashboardPack, type DashboardPack } from "./dashboardTypes";
 import type { Locale } from "@/lib/i18n/locale";
+import { dropToken, rememberToken, tokenFor } from "./tableTokens";
 
 /**
  * Base URL of the Nodux Studio backend.
@@ -204,10 +205,14 @@ export interface TableOptions {
   filters?: FilterClause[];
 }
 
-/** Multipart form for /profile and /explore. Empty options are left out. */
-export function tableForm(file: File, { sheet, overrides, filters }: TableOptions): FormData {
+/**
+ * Multipart form for the generic endpoints. With a server table token the
+ * token replaces the file. Empty options are left out.
+ */
+export function tableForm(file: File, { sheet, overrides, filters }: TableOptions, token?: string): FormData {
   const form = new FormData();
-  form.append("file", file);
+  if (token) form.append("table_token", token);
+  else form.append("file", file);
   if (sheet) form.append("sheet", sheet);
   if (overrides && Object.keys(overrides).length > 0) {
     form.append("overrides", JSON.stringify(overrides));
@@ -216,21 +221,77 @@ export function tableForm(file: File, { sheet, overrides, filters }: TableOption
   return form;
 }
 
-/** Column profile of any CSV or XLSX table. Nothing is stored on the server. */
+/**
+ * Send a generic-endpoint form, with the file's table token when one is
+ * known. If the server no longer has the table (410 table_expired), drop the
+ * token and send the same form with the file, once. Any other error, or an
+ * abort, is rethrown as is.
+ */
+async function sendWithTable<T>(
+  file: File,
+  build: (token: string | undefined) => FormData,
+  send: (form: FormData) => Promise<T>,
+): Promise<T> {
+  const token = tokenFor(file);
+  try {
+    return await send(build(token));
+  } catch (error) {
+    const expired = error instanceof ApiError && error.status === 410 && error.code === "table_expired";
+    if (!token || !expired) throw error;
+    dropToken(file);
+    return send(build(undefined));
+  }
+}
+
+/** POST a generic-endpoint form, check the JSON answer and keep its table token. */
+async function tableJson<T extends { table_token?: string | null }>(
+  path: string,
+  file: File,
+  build: (token: string | undefined) => FormData,
+  isValid: (value: unknown) => value is T,
+  signal?: AbortSignal,
+): Promise<T> {
+  const body = await sendWithTable(file, build, (form) =>
+    requestJson(path, { method: "POST", body: form, timeoutMs: UPLOAD_TIMEOUT_MS }, signal),
+  );
+  if (!isValid(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  rememberToken(file, body.table_token);
+  return body;
+}
+
+/**
+ * Tell the server it can drop this file's table now (new file chosen, page
+ * left). Best effort: errors are ignored, and the server forgets it anyway
+ * after a while.
+ */
+export function forgetTable(file: File): void {
+  const token = tokenFor(file);
+  if (!token) return;
+  dropToken(file);
+  const form = new FormData();
+  form.append("table_token", token);
+  try {
+    // keepalive lets the request finish while the page unloads.
+    void fetch(`${API_BASE_URL}${API_PREFIX}/datasets/table/forget`, {
+      method: "POST",
+      body: form,
+      cache: "no-store",
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    // fetch itself can throw synchronously (keepalive quota): nothing to do.
+  }
+}
+
+/** Column profile of any CSV or XLSX table. The server keeps it in memory for a while. */
 export async function profileDataset(
   file: File,
   options: TableOptions = {},
   signal?: AbortSignal,
 ): Promise<ProfileResponse> {
-  const body = await requestJson(
-    "/datasets/profile",
-    { method: "POST", body: tableForm(file, options), timeoutMs: UPLOAD_TIMEOUT_MS },
-    signal,
-  );
-  if (!isProfileResponse(body)) {
-    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
-  }
-  return body;
+  return tableJson("/datasets/profile", file, (token) => tableForm(file, options, token), isProfileResponse, signal);
 }
 
 /** Profile plus overview, relationships, groups, time series and insights. */
@@ -239,15 +300,7 @@ export async function exploreDataset(
   options: TableOptions = {},
   signal?: AbortSignal,
 ): Promise<ExploreResponse> {
-  const body = await requestJson(
-    "/datasets/explore",
-    { method: "POST", body: tableForm(file, options), timeoutMs: UPLOAD_TIMEOUT_MS },
-    signal,
-  );
-  if (!isExploreResponse(body)) {
-    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
-  }
-  return body;
+  return tableJson("/datasets/explore", file, (token) => tableForm(file, options, token), isExploreResponse, signal);
 }
 
 /** A typed question, or a query from the guided builder. */
@@ -260,18 +313,13 @@ export async function askDataset(
   ask: AskInput,
   signal?: AbortSignal,
 ): Promise<QueryResponse> {
-  const form = tableForm(file, options);
-  if ("text" in ask) form.append("text", ask.text);
-  else form.append("query", JSON.stringify(ask.query));
-  const body = await requestJson(
-    "/datasets/query",
-    { method: "POST", body: form, timeoutMs: UPLOAD_TIMEOUT_MS },
-    signal,
-  );
-  if (!isQueryResponse(body)) {
-    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
-  }
-  return body;
+  const build = (token: string | undefined) => {
+    const form = tableForm(file, options, token);
+    if ("text" in ask) form.append("text", ask.text);
+    else form.append("query", JSON.stringify(ask.query));
+    return form;
+  };
+  return tableJson("/datasets/query", file, build, isQueryResponse, signal);
 }
 
 /**
@@ -284,9 +332,15 @@ export async function exportExplore(
   locale: Locale,
   signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string }> {
-  const form = tableForm(file, options);
-  form.append("locale", locale);
-  return downloadCsv("/datasets/explore/export", form, "nodux-explore.csv", signal);
+  // The export uses a known token but never creates one on the server.
+  const build = (token: string | undefined) => {
+    const form = tableForm(file, options, token);
+    form.append("locale", locale);
+    return form;
+  };
+  return sendWithTable(file, build, (form) =>
+    downloadCsv("/datasets/explore/export", form, "nodux-explore.csv", signal),
+  );
 }
 
 /** The dashboard pack (M14a): exact cube, layout and KPIs for one file. */
@@ -295,13 +349,12 @@ export async function dashboardPack(
   options: { sheet: string | null; overrides: KindOverrides },
   signal?: AbortSignal,
 ): Promise<DashboardPack> {
-  const body = await requestJson(
+  const tableOptions = { sheet: options.sheet, overrides: options.overrides };
+  return tableJson(
     "/datasets/dashboard",
-    { method: "POST", body: tableForm(file, { sheet: options.sheet, overrides: options.overrides }), timeoutMs: UPLOAD_TIMEOUT_MS },
+    file,
+    (token) => tableForm(file, tableOptions, token),
+    isDashboardPack,
     signal,
   );
-  if (!isDashboardPack(body)) {
-    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
-  }
-  return body;
 }
