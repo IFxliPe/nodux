@@ -9,9 +9,11 @@ sent as strings; the browser adds them with BigInt. See docs/METRICS.md,
 
 import math
 from collections.abc import Iterable
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal
 
 MAX_SCALE = 6
+# Wide enough for the largest float (~1.8e308) times 10**MAX_SCALE.
+_EXACT = Context(prec=400, Emax=999_999, Emin=-999_999)
 
 
 def decimal_of(value: float) -> Decimal:
@@ -36,7 +38,8 @@ def scale_of(values: Iterable[float]) -> tuple[int, bool]:
 def scaled(value: float, scale: int) -> int:
     """value rounded half-up to ``scale`` decimals, times 10**scale."""
     quantum = Decimal(1).scaleb(-scale)
-    return int(decimal_of(value).quantize(quantum, rounding=ROUND_HALF_UP).scaleb(scale))
+    rounded = decimal_of(value).quantize(quantum, rounding=ROUND_HALF_UP, context=_EXACT)
+    return int(rounded.scaleb(scale, context=_EXACT))
 
 
 def scaled_sum(values: Iterable[float], scale: int) -> str:

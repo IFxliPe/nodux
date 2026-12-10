@@ -52,3 +52,8 @@ def test_scaled_sum_of_nothing_is_zero():
 def test_pack_schema_round_trips():
     cell = CubeCell(k=[0, -1], rows=3, n=[2], s=["15"])
     assert CubeCell.model_validate(cell.model_dump()) == cell
+
+
+def test_scaled_handles_the_largest_floats():
+    assert scaled(1e300, 1) == 10**301
+    assert scaled(-1.7976931348623157e308, 6) == -17976931348623157 * 10**298
