@@ -125,7 +125,7 @@ export function BarList({
               aria-keyshortcuts={menu ? "m" : undefined}
               onClick={() => links.onPick(stat.code)}
               onDoubleClick={() => {
-                const first = menu?.(stat.code).find((i) => !i.reason);
+                const first = menu?.(stat.code).find((i) => !i.reason && i.key !== "note");
                 first?.onSelect();
               }}
               onFocus={() => {
@@ -137,6 +137,9 @@ export function BarList({
             >
               <span className="dv-brow__name" title={label}>
                 {label}
+                {links.noted?.has(stat.code) && (
+                  <span className="dv-note-mark" role="img" aria-label={fill(t.tools.noteMarker, { label })} />
+                )}
               </span>
               {item.track}
               {item.num}

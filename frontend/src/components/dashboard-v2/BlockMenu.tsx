@@ -6,7 +6,7 @@ import type { Action, BlockState } from "@/lib/dashboard/state";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
-type Item = { key: string; label: string; disabled?: boolean; run(): void };
+export type MenuItem = { key: string; label: string; disabled?: boolean; run(): void };
 
 /** The block's menu: move, width, table/chart, mean/sum, hide. Each item
  * dispatches one action. Arrow keys move, Escape closes and returns focus
@@ -19,6 +19,8 @@ export function BlockMenu({
   aggOk,
   dispatch,
   onMove,
+  extra = [],
+  removable = false,
 }: {
   block: BlockState;
   title: string;
@@ -27,6 +29,10 @@ export function BlockMenu({
   aggOk: boolean;
   dispatch(action: Action): void;
   onMove(delta: -1 | 1): void;
+  /** M14c tools: zoom, PNG, note, simulate. */
+  extra?: MenuItem[];
+  /** Custom blocks and pins are removed, not hidden. */
+  removable?: boolean;
 }) {
   const { t } = useAppText();
   const d = t.dashboard;
@@ -50,7 +56,7 @@ export function BlockMenu({
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
 
-  const items: Item[] = [
+  const items: MenuItem[] = [
     { key: "up", label: d.moveUp, disabled: first, run: () => onMove(-1) },
     { key: "down", label: d.moveDown, disabled: last, run: () => onMove(1) },
     {
@@ -72,7 +78,10 @@ export function BlockMenu({
           },
         ]
       : []),
-    { key: "hide", label: d.hide, run: () => dispatch({ type: "hide", id: block.id }) },
+    ...extra,
+    removable
+      ? { key: "remove", label: t.tools.remove, run: () => dispatch({ type: "removeBlock", id: block.id }) }
+      : { key: "hide", label: d.hide, run: () => dispatch({ type: "hide", id: block.id }) },
   ];
 
   const onKey = (event: React.KeyboardEvent) => {

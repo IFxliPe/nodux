@@ -1,11 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { ApiError, dashboardPack } from "@/lib/api/client";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
-import { isAutoLayout, sliceOf } from "@/lib/dashboard/state";
+import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
+import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
+import type { PaletteItem } from "@/lib/dashboard/palette";
+import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
+import { describeFilter } from "@/lib/explore/filters";
+import { LOCALE_NAMES } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n/locale";
+import { useLocale } from "@/lib/i18n/useLocale";
+import { toClauses } from "@/lib/pack/clauses";
+import type { PackCube } from "@/lib/pack/cube";
+import { parseCandidate, rankFinding } from "@/lib/pack/findings";
+import { useTheme } from "@/lib/useTheme";
 import { useDashboardState } from "@/lib/dashboard/useDashboardState";
 import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
@@ -15,9 +27,15 @@ import { prepareCube } from "@/lib/pack/cube";
 import { blockParts, headlineFinding } from "@/lib/pack/findings";
 
 import { OverviewPage } from "../explorer/pages/OverviewPage";
+import { AskDock, PinBody } from "./AskDock";
 import { BlockFrame } from "./BlockFrame";
+import type { MenuItem } from "./BlockMenu";
 import { BlockChart } from "./charts/BlockChart";
-import { blockText } from "./blockText";
+import { blockText, labelText, type BlockText } from "./blockText";
+import { CommandPalette } from "./CommandPalette";
+import { NoteEditor, NoteList, type NoteTarget } from "./Notes";
+import { Presentation, type Slide } from "./Presentation";
+import { Simulator } from "./Simulator";
 import { blockView } from "./blockView";
 import { visibleToFull } from "./dropIndex";
 import { FilterBar } from "./FilterBar";
@@ -28,6 +46,7 @@ import { pairRho, useAssociation, type DashboardSource } from "./useAssociation"
 import { useDragReorder } from "./useDragReorder";
 import { useFlip } from "./useFlip";
 import "./dashboard.css";
+import "./tools.css";
 
 type Props = {
   file: File;
@@ -36,6 +55,7 @@ type Props = {
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
+  onOpenAsk(): void;
 };
 
 type Load = {
@@ -46,7 +66,15 @@ type Load = {
 
 /** The dashboard page: one /dashboard request per file, sheet and types;
  * every filter, drill and edit after that is answered from the cube. */
-export function DashboardPage({ file, sheet, overrides, explore, onPickExplore, onClearExploreFilters }: Props) {
+export function DashboardPage({
+  file,
+  sheet,
+  overrides,
+  explore,
+  onPickExplore,
+  onClearExploreFilters,
+  onOpenAsk,
+}: Props) {
   const { t } = useAppText();
   const d = t.dashboard;
   // A new object per file/sheet/types or retry, so a late answer never wins.
@@ -68,6 +96,7 @@ export function DashboardPage({ file, sheet, overrides, explore, onPickExplore, 
   }, [file, sheet, overrides, key]);
 
   const current = load && load.key === key ? load : null;
+  const source = useMemo(() => ({ file, sheet, overrides }), [file, sheet, overrides]);
   if (current?.error) {
     const message =
       current.error.code === null ? d.buildFailed : errorText(t, current.error.code, current.error.message);
@@ -91,12 +120,29 @@ export function DashboardPage({ file, sheet, overrides, explore, onPickExplore, 
   return (
     <Dashboard
       pack={current.pack}
-      source={{ file, sheet, overrides }}
+      source={source}
       explore={explore}
       onPickExplore={onPickExplore}
       onClearExploreFilters={onClearExploreFilters}
+      onOpenAsk={onOpenAsk}
     />
   );
+}
+
+type NoteDraft = { blockId: string; column: string | null; code: number | null; id: string | null; text: string };
+
+function newId(prefix: string): string {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Every code of a dimension a note or filter can point at (values, then Other). */
+function codesOf(cube: PackCube, column: string): number[] {
+  const index = cube.dimIndex.get(column);
+  if (index === undefined) return [];
+  const dim = cube.dims[index];
+  const codes = dim.values.map((_, i) => i);
+  if (dim.has_other) codes.push(dim.values.length);
+  return codes;
 }
 
 function Dashboard({
@@ -105,51 +151,86 @@ function Dashboard({
   explore,
   onPickExplore,
   onClearExploreFilters,
+  onOpenAsk,
 }: {
   pack: DashboardPack;
   source: DashboardSource;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
+  onOpenAsk(): void;
 }) {
   const { t, locale } = useAppText();
   const d = t.dashboard;
+  const tools = t.tools;
   const cube = useMemo(() => prepareCube(pack.cube), [pack]);
   const { state, auto, dispatch, canUndo, canRedo, announcement } = useDashboardState(pack);
   const reduced = usePrefersReducedMotion();
+  const [theme, setTheme] = useTheme();
+  const { setLocale } = useLocale();
   const grid = useRef<HTMLDivElement>(null);
+  const askInput = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [presenting, setPresenting] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null);
+  const [simFor, setSimFor] = useState<string | null>(null);
+  const [ghost, setGhost] = useState<{ code: number; value: string } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<{ text: string; n: number } | null>(null);
+  const [toolMessage, setToolMessage] = useState("");
+
   const slice = sliceOf(state);
   const filtered = Object.keys(slice.where).length > 0 || slice.time !== null;
   const visible = state.blocks.filter((b) => !b.hidden);
   const hidden = state.blocks.filter((b) => b.hidden);
+  const cubeBlocks = visible.filter((b) => !isPinId(b.id));
+  const pins = new Map(state.pins.map((p) => [p.id, p]));
   const pairOf = (id: string) => {
     const parts = blockParts(pack, id);
     return parts.type === "association"
       ? pack.associations.find((a) => a.a === parts.measure && a.b === parts.second)
       : undefined;
   };
-  const hasAssociation = visible.some((b) => pairOf(b.id) !== undefined);
+  const hasAssociation = cubeBlocks.some((b) => pairOf(b.id) !== undefined);
   const assoc = useAssociation(source, cube, slice, pack.facts.grain, hasAssociation);
   const assocOf = (id: string) => {
     const pair = pairOf(id);
     return assoc.status === "ready" && assoc.explore && pair ? pairRho(assoc.explore, pair) : null;
   };
-  const views = new Map(visible.map((b) => [b.id, blockView(pack, cube, b, state)]));
+  const views = new Map(cubeBlocks.map((b) => [b.id, blockView(pack, cube, b, state)]));
   const texts = new Map(
-    visible.map((b) => {
+    cubeBlocks.map((b) => {
       const view = views.get(b.id)!;
       return [b.id, blockText(t, locale, pack, cube, b, view.slice, assocOf(b.id), view.parts)];
     }),
   );
+  const clauses = toClauses(cube, slice, pack.facts.grain);
+  const pinText = (pin: Pin): BlockText => ({
+    title: pin.question,
+    why: "",
+    source: fill(tools.pinSource, {
+      filters: pin.clauses.length > 0 ? pin.clauses.map(describeFilter).join(" · ") : tools.allRows,
+    }),
+    words: [],
+    empty: false,
+    allRows: false,
+  });
+  const textOf = (block: BlockState): BlockText => {
+    const pin = pins.get(block.id);
+    if (pin) return pinText(pin);
+    return texts.get(block.id) ?? blockText(t, locale, pack, cube, block, slice);
+  };
 
   const head = headlineFinding(
     pack,
     cube,
     slice,
-    visible.map((b) => b.id),
+    cubeBlocks.map((b) => b.id),
   );
   const headline = head ? (texts.get(head.blockId)?.title ?? t.findings.empty) : t.findings.empty;
-  const summary = visible
+  const summary = cubeBlocks
     .filter((b) => b.id !== head?.blockId)
     .map((b) => texts.get(b.id)!)
     .filter((x) => !x.empty)
@@ -167,9 +248,273 @@ function Dashboard({
     ? fill(announcement.redo ? d.redone : d.undone, { action: d.changes[announcement.kind] })
     : "";
 
+  const labelOf = useCallback(
+    (column: string, code: number) => {
+      const index = cube.dimIndex.get(column);
+      return index === undefined ? String(code) : labelText(t, locale, cube.dims[index], code, pack.facts.grain);
+    },
+    [cube, t, locale, pack.facts.grain],
+  );
+
+  // notes: anchored to a block and, optionally, one code of a column
+  const blockIds = new Set(state.blocks.map((b) => b.id));
+  const anchored = (note: Note) =>
+    blockIds.has(note.blockId) &&
+    (note.code === null ||
+      (note.column !== null && cube.dimIndex.has(note.column) && codesOf(cube, note.column).concat(-1).includes(note.code)));
+  const looseNotes = state.notes.filter((n) => !anchored(n));
+  const notesOf = (blockId: string) => state.notes.filter((n) => n.blockId === blockId && anchored(n));
+  const noteAbout = (note: Note) =>
+    note.code === null || note.column === null ? null : `${note.column} = ${labelOf(note.column, note.code)}`;
+  const notedFor = (blockId: string) => (column: string) =>
+    new Set(notesOf(blockId).filter((n) => n.column === column && n.code !== null).map((n) => n.code as number));
+  const noteTargets = (blockId: string, column: string | null): NoteTarget[] => [
+    { code: null, label: tools.noteWhole },
+    ...(column === null ? [] : codesOf(cube, column).map((code) => ({ code, label: labelOf(column, code) }))),
+  ];
+  const startNote = (blockId: string, column: string | null, code: number | null) =>
+    setNoteDraft({ blockId, column, code, id: null, text: "" });
+  const saveNote = (draft: NoteDraft, code: number | null, text: string) => {
+    if (draft.id === null)
+      dispatch({
+        type: "addNote",
+        note: { id: newId("n"), blockId: draft.blockId, column: code === null ? null : draft.column, code, text },
+      });
+    else dispatch({ type: "editNote", id: draft.id, text });
+    setNoteDraft(null);
+  };
+
+  const sectionOf = (id: string) =>
+    grid.current?.querySelector<HTMLElement>(`[data-block="${CSS.escape(id)}"]`) ?? null;
+  const goToBlock = (id: string) => {
+    requestAnimationFrame(() => {
+      const el = sectionOf(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      el.focus({ preventScroll: true });
+      setFlash(id);
+      window.setTimeout(() => setFlash((f) => (f === id ? null : f)), 1200);
+    });
+  };
+  const withTransition = (update: () => void) => {
+    if (!reduced && typeof document.startViewTransition === "function") document.startViewTransition(() => flushSync(update));
+    else update();
+  };
+  const openZoom = (id: string) => withTransition(() => setZoom(id));
+  const closeZoom = () => {
+    const id = zoom;
+    withTransition(() => setZoom(null));
+    if (id) requestAnimationFrame(() => sectionOf(id)?.focus());
+  };
+  const savePng = (id: string, title: string) => {
+    const el = sectionOf(id);
+    if (!el) return;
+    setToolMessage("");
+    downloadBlockPng(el, pngFilename(pack.facts.filename, title)).catch(() => setToolMessage(tools.pngFailed));
+  };
+  const askFrom = (text: string) => {
+    setIncoming((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+    requestAnimationFrame(() => {
+      askInput.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      askInput.current?.focus({ preventScroll: true });
+    });
+  };
+  const onPin = (pin: Omit<Pin, "id">) => {
+    const block = queryToBlock(pack, pin.query);
+    if (block) {
+      dispatch({ type: "addBlock", id: block.id, agg: block.agg });
+      setToolMessage(tools.pinFollows);
+      goToBlock(block.id);
+    } else {
+      const id = newId(PIN_PREFIX);
+      dispatch({ type: "addPin", pin: { ...pin, id } });
+      setToolMessage(tools.pinFixed);
+      goToBlock(id);
+    }
+  };
+  const openPalette = () => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPaletteOpen(true);
+  };
+  const closePalette = () => {
+    setPaletteOpen(false);
+    opener.current?.focus();
+  };
+  const closePresentation = useCallback(() => setPresenting(false), []);
+  const latestOpen = useRef(openPalette);
+  useEffect(() => {
+    latestOpen.current = openPalette;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        latestOpen.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // a zoomed block or the presentation covers the page: no page scroll behind it
+  useEffect(() => {
+    if (zoom === null && !presenting) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [zoom, presenting]);
+
+  const simOk = (block: BlockState) => {
+    const view = views.get(block.id);
+    return (
+      view !== undefined &&
+      view.parts.type === "rank_bars" &&
+      block.agg === "mean" &&
+      view.parts.measure !== null &&
+      view.parts.dimension !== null &&
+      !texts.get(block.id)?.empty
+    );
+  };
+
+  const paletteItems = (query: string): PaletteItem[] => {
+    const items: PaletteItem[] = [
+      { id: "a:present", group: "actions", label: tools.present, run: () => setPresenting(true) },
+      { id: "a:pdf", group: "actions", label: tools.pdf, run: () => window.print() },
+      { id: "a:theme", group: "actions", label: tools.theme, run: () => setTheme(theme === "dark" ? "light" : "dark") },
+      ...(["en", "es", "fr"] as Locale[])
+        .filter((l) => l !== locale)
+        .map((l) => ({
+          id: `a:lang:${l}`,
+          group: "actions" as const,
+          label: fill(tools.language, { language: LOCALE_NAMES[l] }),
+          run: () => setLocale(l),
+        })),
+    ];
+    if (canUndo) items.push({ id: "a:undo", group: "actions", label: d.undo, run: () => dispatch({ type: "undo" }) });
+    if (canRedo) items.push({ id: "a:redo", group: "actions", label: d.redo, run: () => dispatch({ type: "redo" }) });
+    if (!isAuto) items.push({ id: "a:restore", group: "actions", label: d.restore, run: () => dispatch({ type: "restore" }) });
+    if (filtered || state.drill)
+      items.push({ id: "a:clear", group: "actions", label: tools.clearAll, run: () => dispatch({ type: "clearFilters" }) });
+    for (const block of cubeBlocks)
+      if (simOk(block))
+        items.push({
+          id: `a:sim:${block.id}`,
+          group: "actions",
+          label: fill(tools.simulateFor, { title: textOf(block).title }),
+          run: () => {
+            setSimFor(block.id);
+            goToBlock(block.id);
+          },
+        });
+    for (const block of visible)
+      items.push({
+        id: `b:${block.id}`,
+        group: "blocks",
+        label: fill(tools.goTo, { title: textOf(block).title }),
+        run: () => goToBlock(block.id),
+      });
+    for (const block of hidden)
+      items.push({
+        id: `b:${block.id}`,
+        group: "blocks",
+        label: fill(tools.goTo, { title: textOf(block).title }),
+        run: () => {
+          dispatch({ type: "addBlock", id: block.id });
+          goToBlock(block.id);
+        },
+      });
+    const time = cube.dims[0]?.kind === "time" ? cube.dims[0].column : null;
+    for (const dim of cube.dims) {
+      if (dim.column === time) continue;
+      for (const code of codesOf(cube, dim.column)) {
+        const on = (state.where[dim.column] ?? []).includes(code);
+        items.push({
+          id: `v:${dim.column}:${code}`,
+          group: "values",
+          label: fill(on ? tools.unfilterBy : tools.filterBy, { column: dim.column, value: labelOf(dim.column, code) }),
+          run: () => dispatch({ type: "toggleFilter", column: dim.column, code }),
+        });
+      }
+    }
+    const shown = new Set(visibleIds);
+    for (const id of addableBlocks(pack)) {
+      if (shown.has(id)) continue;
+      const parts = parseCandidate(id);
+      const label =
+        parts.type === "rank_bars"
+          ? fill(tools.addRank, { measure: parts.measure ?? "", dimension: parts.dimension ?? "" })
+          : parts.type === "share"
+            ? fill(tools.addShare, { dimension: parts.dimension ?? "" })
+            : parts.measure === null
+              ? tools.addTrendRows
+              : fill(tools.addTrend, { measure: parts.measure });
+      items.push({
+        id: `add:${id}`,
+        group: "add",
+        label,
+        run: () => {
+          dispatch({ type: "addBlock", id });
+          goToBlock(id);
+        },
+      });
+    }
+    const question = query.trim();
+    if (question !== "")
+      items.push({ id: "ask", group: "ask", label: fill(tools.askThis, { question }), run: () => askFrom(question) });
+    return items;
+  };
+
+  const chartFor = (block: BlockState) => {
+    const pin = pins.get(block.id);
+    if (pin) return <PinBody pin={pin} source={source} onOpenAsk={onOpenAsk} />;
+    const view = views.get(block.id)!;
+    return (
+      <BlockChart
+        pack={pack}
+        cube={cube}
+        block={block}
+        view={view}
+        state={state}
+        title={texts.get(block.id)!.title}
+        explore={explore}
+        association={{ status: assoc.status, value: assocOf(block.id) }}
+        source={source}
+        dispatch={dispatch}
+        notedFor={notedFor(block.id)}
+        onNote={(column, code) => startNote(block.id, column, code)}
+        ghost={simFor === block.id ? ghost : null}
+      />
+    );
+  };
+
+  const slides: Slide[] = presenting
+    ? [
+        {
+          key: "intro",
+          title: headline,
+          why: summary.map((x) => x.text).join(" "),
+          body: <KpiStrip pack={pack} cube={cube} slice={slice} filtered={filtered} />,
+        },
+        ...visible.map((block) => {
+          const text = textOf(block);
+          return {
+            key: block.id,
+            title: text.title,
+            why: text.why,
+            body: text.empty ? <p className="dv-block__empty">{d.emptyBlock}</p> : chartFor(block),
+            notes: <NoteList notes={notesOf(block.id)} about={noteAbout} />,
+            source: text.source,
+          };
+        }),
+      ]
+    : [];
+
   return (
     <HoverProvider>
       <div className="dv-page">
+        <p className="dv-print-only">{fill(tools.printTitle, { file: pack.facts.filename })}</p>
         <p className="text-small text-fg-mute tabular-nums">
           {fill(d.facts, {
             rows: formatCount(pack.facts.rows, locale),
@@ -182,7 +527,23 @@ function Dashboard({
           selected={(column, code) => (state.where[column] ?? []).includes(code)}
           onPick={(column, code) => dispatch({ type: "toggleFilter", column, code })}
         />
-        <div className="dv-toolbar">
+        <div className="dv-toolbar" data-no-print>
+          <button
+            type="button"
+            className="btn-secondary dv-toolbtn dv-toolbtn--search"
+            aria-keyshortcuts="Control+K"
+            aria-haspopup="dialog"
+            onClick={openPalette}
+          >
+            {tools.paletteButton}
+            <kbd aria-hidden="true">Ctrl K</kbd>
+          </button>
+          <button type="button" className="btn-secondary dv-toolbtn" onClick={() => setPresenting(true)}>
+            {tools.present}
+          </button>
+          <button type="button" className="btn-secondary dv-toolbtn" onClick={() => window.print()}>
+            {tools.pdf}
+          </button>
           <button
             type="button"
             className="btn-secondary dv-toolbtn"
@@ -203,6 +564,7 @@ function Dashboard({
           </button>
           <p className="dv-toolbar__said" aria-live="polite">
             <span key={announcement?.n}>{said}</span>
+            {toolMessage && <span className="dv-toolbar__msg">{toolMessage}</span>}
           </p>
         </div>
         <FilterBar pack={pack} cube={cube} state={state} dispatch={dispatch} />
@@ -210,7 +572,9 @@ function Dashboard({
 
         <div ref={grid} className="dv-grid" aria-label={d.blocks} role="region">
           {visible.map((block, index) => {
-            const type = views.get(block.id)!.parts.type;
+            const pin = pins.get(block.id);
+            const view = views.get(block.id);
+            const text = textOf(block);
             const drag = dnd.drag;
             const rest = drag ? visibleIds.filter((id) => id !== drag.id) : [];
             const dragClass = !drag
@@ -222,45 +586,101 @@ function Dashboard({
                   : drag.slot !== drag.from && drag.slot === rest.length && rest[rest.length - 1] === block.id
                     ? "is-drop-after"
                     : "";
+            const type = view?.parts.type;
+            const column = view?.column ?? null;
+            const extra: MenuItem[] = [
+              ...(zoom === block.id ? [] : [{ key: "zoom", label: tools.zoom, run: () => openZoom(block.id) }]),
+              { key: "png", label: tools.png, run: () => savePng(block.id, text.title) },
+              { key: "note", label: tools.addNote, run: () => startNote(block.id, column, null) },
+              ...(simOk(block) && simFor !== block.id
+                ? [{ key: "sim", label: tools.simulate, run: () => setSimFor(block.id) }]
+                : []),
+            ];
+            const draft = noteDraft?.blockId === block.id ? noteDraft : null;
+            const sim = simFor === block.id && simOk(block) && view ? view : null;
             return (
               <BlockFrame
                 key={block.id}
                 block={block}
-                text={texts.get(block.id)!}
+                text={text}
                 dispatch={dispatch}
                 first={index === 0}
                 last={index === visible.length - 1}
-                aggOk={type === "rank_bars" || (type === "trend" && views.get(block.id)!.parts.measure !== null)}
+                aggOk={!pin && (type === "rank_bars" || (type === "trend" && view?.parts.measure !== null))}
                 onMove={(delta) => moveTo(block.id, index + delta)}
                 handle={dnd.enabled ? dnd.handle(block.id) : null}
                 dragClass={dragClass}
+                extra={extra}
+                removable={state.custom.includes(block.id) || pin !== undefined}
+                zoomed={zoom === block.id}
+                onCloseZoom={closeZoom}
+                flash={flash === block.id}
+                after={
+                  <>
+                    {sim && sim.parts.measure && sim.parts.dimension && (
+                      <Simulator
+                        cube={cube}
+                        slice={sim.slice}
+                        measure={sim.parts.measure}
+                        dimension={sim.parts.dimension}
+                        groups={rankFinding(cube, sim.slice, sim.parts.measure, sim.parts.dimension, "mean").groups}
+                        bounds={{
+                          min: pack.extras[sim.parts.measure]?.min ?? null,
+                          max: pack.extras[sim.parts.measure]?.max ?? null,
+                        }}
+                        label={(code) => labelOf(sim.parts.dimension!, code)}
+                        onGhost={setGhost}
+                        onClose={() => setSimFor(null)}
+                      />
+                    )}
+                    <NoteList
+                      notes={notesOf(block.id)}
+                      about={noteAbout}
+                      onEdit={(note) =>
+                        setNoteDraft({ blockId: block.id, column: note.column, code: note.code, id: note.id, text: note.text })
+                      }
+                      onDelete={(note) => dispatch({ type: "deleteNote", id: note.id })}
+                    />
+                    {draft && (
+                      <NoteEditor
+                        key={`${draft.id ?? "new"}:${draft.code ?? "all"}`}
+                        targets={draft.id === null ? noteTargets(block.id, draft.column) : []}
+                        initialCode={draft.code}
+                        initialText={draft.text}
+                        onSave={(code, text) => saveNote(draft, draft.id === null ? code : draft.code, text)}
+                        onCancel={() => setNoteDraft(null)}
+                      />
+                    )}
+                  </>
+                }
               >
-                <BlockChart
-                  pack={pack}
-                  cube={cube}
-                  block={block}
-                  view={views.get(block.id)!}
-                  state={state}
-                  title={texts.get(block.id)!.title}
-                  explore={explore}
-                  association={{ status: assoc.status, value: assocOf(block.id) }}
-                  source={source}
-                  dispatch={dispatch}
-                />
+                {chartFor(block)}
               </BlockFrame>
             );
           })}
         </div>
 
+        {looseNotes.length > 0 && (
+          <section className="dv-hidden" aria-labelledby="dv-loose-title">
+            <h3 id="dv-loose-title" className="text-small font-semibold text-fg-soft">
+              {tools.looseNotes}
+            </h3>
+            <p className="text-small text-fg-mute">{tools.looseHint}</p>
+            <NoteList
+              notes={looseNotes}
+              about={() => null}
+              title={tools.looseNotes}
+              onDelete={(note) => dispatch({ type: "deleteNote", id: note.id })}
+            />
+          </section>
+        )}
         {hidden.length > 0 && (
-          <section className="dv-hidden" aria-label={d.hiddenBlocks}>
+          <section className="dv-hidden" aria-label={d.hiddenBlocks} data-no-print>
             <h3 className="text-small font-semibold text-fg-soft">{d.hiddenBlocks}</h3>
             <ul className="mt-2 flex flex-col gap-1">
               {hidden.map((block) => (
                 <li key={block.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate text-small text-fg-soft">
-                    {blockText(t, locale, pack, cube, block, slice).title}
-                  </span>
+                  <span className="min-w-0 truncate text-small text-fg-soft">{textOf(block).title}</span>
                   <button
                     type="button"
                     className="link-quiet text-small"
@@ -274,13 +694,28 @@ function Dashboard({
           </section>
         )}
         {!isAuto && (
-          <button type="button" className="link-quiet mt-4 text-small" onClick={() => dispatch({ type: "restore" })}>
+          <button
+            type="button"
+            className="link-quiet mt-4 text-small"
+            data-no-print
+            onClick={() => dispatch({ type: "restore" })}
+          >
             {d.restore}
           </button>
         )}
 
+        <AskDock
+          ref={askInput}
+          source={source}
+          clauses={clauses}
+          columns={explore?.profile.columns ?? null}
+          incoming={incoming}
+          onPin={onPin}
+          onOpenAsk={onOpenAsk}
+        />
+
         {explore && (
-          <section className="dv-about" aria-labelledby="dv-about-title">
+          <section className="dv-about" aria-labelledby="dv-about-title" data-no-print>
             <h3 id="dv-about-title" className="text-lg font-semibold">
               {d.about}
             </h3>
@@ -298,6 +733,8 @@ function Dashboard({
             )}
           </section>
         )}
+        {paletteOpen && <CommandPalette items={paletteItems} onAsk={askFrom} onClose={closePalette} />}
+        {presenting && <Presentation slides={slides} onClose={closePresentation} />}
       </div>
     </HoverProvider>
   );

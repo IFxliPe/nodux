@@ -201,6 +201,7 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
                 explore={data && !loading ? data : null}
                 onPickExplore={onPick}
                 onClearExploreFilters={onClear}
+                onOpenAsk={() => setPage("ask")}
               />
             </div>
           )}

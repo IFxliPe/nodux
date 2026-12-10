@@ -10,6 +10,8 @@ export interface ChartLinks {
   selected: number[];
   onHover(target: HoverTarget | null): void;
   onPick(code: number): void;
+  /** Codes that carry a note (a small marker on the bar or point). */
+  noted?: ReadonlySet<number>;
 }
 
 export const NO_LINKS: Omit<ChartLinks, "labels"> = {

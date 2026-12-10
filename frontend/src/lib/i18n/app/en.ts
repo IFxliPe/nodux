@@ -629,6 +629,7 @@ export const appEn = {
     openAsk: "Open the Ask page",
     askAllRows: "Asked on all rows: these filters can't be sent with a question.",
     askUnder: "Asked under: {filters}",
+    pinned: "Pinned",
     pin: "Pin to dashboard",
     pinSource: "Ask answer · {filters}",
     allRows: "all rows",

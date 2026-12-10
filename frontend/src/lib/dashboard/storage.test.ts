@@ -143,8 +143,8 @@ describe("storage", () => {
   });
 
   it("reads an M14b (v1) entry with no notes, custom blocks or pins", () => {
-    const { notes: _n, custom: _c, pins: _p, ...v1 } = edited();
-    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...v1, version: 1 }));
+    const { blocks, where, time, drill } = edited();
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ version: 1, blocks, where, time, drill }));
     expect(loadState(fp, pack)).toEqual({ ...edited(), notes: [], custom: [], pins: [] });
   });
 

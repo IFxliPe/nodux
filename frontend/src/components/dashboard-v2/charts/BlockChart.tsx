@@ -55,6 +55,12 @@ type Props = {
   association: { status: AssociationStatus; value: FilteredAssociation };
   source: DashboardSource;
   dispatch(action: Action): void;
+  /** Codes of `column` that carry a note in this block. */
+  notedFor?(column: string): ReadonlySet<number> | undefined;
+  /** "Add note" from a bar menu. */
+  onNote?(column: string, code: number): void;
+  /** Simulator ghost bar for rank blocks. */
+  ghost?: { code: number; value: string } | null;
 };
 
 /** The chart (or its table view) for one block type, wired to the linked
@@ -70,6 +76,9 @@ export function BlockChart({
   association,
   source,
   dispatch,
+  notedFor,
+  onNote,
+  ghost,
 }: Props) {
   const { t, locale } = useAppText();
   const d = t.dashboard;
@@ -94,6 +103,7 @@ export function BlockChart({
     onPick: (code) => {
       if (column !== null) dispatch({ type: "toggleFilter", column, code });
     },
+    noted: column === null ? undefined : notedFor?.(column),
   });
   const table = block.view === "table";
   const onAgg = (agg: "mean" | "sum") =>
@@ -106,7 +116,9 @@ export function BlockChart({
     (column: string, measure: Measure) =>
     (code: number): DrillItem[] => {
       const dim = dimOf(column);
-      if (!dim || codeKind(dim, code) === "missing") return [];
+      if (!dim) return [];
+      if (codeKind(dim, code) === "missing")
+        return onNote ? [{ key: "note", label: t.tools.addNote, onSelect: () => onNote(column, code) }] : [];
       const used = new Set([
         column,
         ...steps.flatMap((s) => [s.dimension, s.by]),
@@ -169,6 +181,7 @@ export function BlockChart({
       for (const dropped of pack.cube.dropped_dimensions) {
         if (!used.has(dropped)) items.push(remoteItem(dropped));
       }
+      if (onNote) items.push({ key: "note", label: t.tools.addNote, onSelect: () => onNote(column, code) });
       return items;
     };
   const remoteBox = remote && (
@@ -241,6 +254,7 @@ export function BlockChart({
               column={column}
               links={links}
               menu={menuFor(column, { agg: block.agg, column: measure })}
+              ghost={ghost}
             />
           )}
           {remoteBox}

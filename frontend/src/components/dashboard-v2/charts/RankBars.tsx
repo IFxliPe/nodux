@@ -24,21 +24,34 @@ export function AggToggle({ agg, onAgg }: { agg: Agg; onAgg(agg: Agg): void }) {
   );
 }
 
+const GHOST_CODE = -1000;
+
 /** Groups as bars diverging from the average line (below / average / above). */
 export function RankBars({
   finding,
   column,
   links,
   menu,
+  ghost,
 }: {
   finding: RankResult;
   column: string;
   links: ChartLinks;
   menu?: (code: number) => DrillItem[];
+  /** Simulator: a group's simulated value, drawn as a dashed ghost bar. */
+  ghost?: { code: number; value: string } | null;
 }) {
   const { t, locale } = useAppText();
   const c = t.dashboard.chart;
-  const bars = new Map(divergingBars(finding.groups, finding.average, 100).map((b) => [b.code, b]));
+  const ghostOf = ghost ? finding.groups.find((g) => g.code === ghost.code) : undefined;
+  // the ghost shares the real bars' scale, so both can be compared
+  const geometry = divergingBars(
+    ghostOf && ghost ? [...finding.groups, { ...ghostOf, code: GHOST_CODE, value: ghost.value }] : finding.groups,
+    finding.average,
+    100,
+  );
+  const bars = new Map(geometry.map((b) => [b.code, b]));
+  const ghostBar = bars.get(GHOST_CODE);
   const topCode = finding.top?.code;
   const bottomCode = finding.bottom?.code;
   const focus = links.selected.length > 0 || links.highlight?.column === column;
@@ -73,6 +86,12 @@ export function RankBars({
             track: (
               <span className="dv-brow__track">
                 {bar && bar.w > 0 && <span className="dv-brow__fill" style={{ left: `${bar.x}%`, width: `${bar.w}%` }} />}
+                {ghostBar && ghost?.code === g.code && (
+                  <span
+                    className="dv-brow__ghost"
+                    style={{ left: `${ghostBar.x}%`, width: `${Math.max(0.6, ghostBar.w)}%` }}
+                  />
+                )}
               </span>
             ),
             num: (

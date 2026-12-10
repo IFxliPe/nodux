@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import type { QueryResponse, QueryResult } from "@/lib/api/askTypes";
 import type { FilterClause } from "@/lib/api/exploreTypes";
 import { describeFilter } from "@/lib/explore/filters";
@@ -17,6 +19,12 @@ type Props = {
   response: QueryResponse & { status: "answered"; result: QueryResult; interpretation: string };
   explorerFilters: FilterClause[];
   onEdit(): void;
+  /** Unique heading id when several answers share a page (dashboard pins). */
+  titleId?: string;
+  /** Heading level: the dashboard nests answers under block titles. */
+  heading?: "h3" | "h4";
+  /** Extra buttons next to "Edit" (e.g. "Pin to dashboard"). */
+  actions?: ReactNode;
 };
 
 function cellText(value: string | number | null, locale: Locale): string {
@@ -70,7 +78,14 @@ function ResultTable({ result, caption }: { result: QueryResult; caption: string
 }
 
 /** An answered question: what was computed, the figure or chart, and its table. */
-export function AnswerCard({ response, explorerFilters, onEdit }: Props) {
+export function AnswerCard({
+  response,
+  explorerFilters,
+  onEdit,
+  titleId = "ask-answer-title",
+  heading: Heading = "h3",
+  actions,
+}: Props) {
   const { t, locale } = useAppText();
   const { result, chart_hint: hint } = response;
   const interpretation = interpretationText(response, t, locale);
@@ -81,10 +96,10 @@ export function AnswerCard({ response, explorerFilters, onEdit }: Props) {
   const values = result.rows.map((row) => asNumber(row[row.length - 1]));
 
   return (
-    <section aria-labelledby="ask-answer-title" className="border border-line bg-surface px-4 py-4 sm:px-5">
-      <h3 id="ask-answer-title" className="font-semibold">
+    <section aria-labelledby={titleId} className="border border-line bg-surface px-4 py-4 sm:px-5">
+      <Heading id={titleId} className="font-semibold">
         {interpretation}
-      </h3>
+      </Heading>
       {(explorerFilters.length > 0 || queryFilters.length > 0) && (
         <ul className="mt-2 flex flex-wrap gap-2 text-small">
           {explorerFilters.map((clause, i) => (
@@ -133,9 +148,12 @@ export function AnswerCard({ response, explorerFilters, onEdit }: Props) {
         <p className="text-small text-fg-mute tabular-nums">
           {fill(t.ask.computedOn, { n: formatCount(result.rows_used, locale) })}
         </p>
-        <button type="button" className="btn-secondary" onClick={onEdit}>
-          {t.ask.edit}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {actions}
+          <button type="button" className="btn-secondary" onClick={onEdit}>
+            {t.ask.edit}
+          </button>
+        </div>
       </div>
     </section>
   );

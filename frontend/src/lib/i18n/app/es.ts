@@ -623,6 +623,7 @@ export const appEs: AppMessages = {
     openAsk: "Abrir la página Preguntar",
     askAllRows: "Preguntado sobre todas las filas: estos filtros no se pueden enviar con una pregunta.",
     askUnder: "Preguntado con: {filters}",
+    pinned: "Fijada",
     pin: "Fijar en el dashboard",
     pinSource: "Respuesta de Preguntar · {filters}",
     allRows: "todas las filas",

@@ -106,6 +106,20 @@ export function TrendLine({
               />
             );
           })}
+          {points.map((p, i) => {
+            const v = toPlotNumber(p.value);
+            if (v === null || !links.noted?.has(p.code)) return null;
+            return (
+              <circle
+                key={`note-${p.code}`}
+                cx={x(i)}
+                cy={y(v)}
+                r={8}
+                className="dv-note-ring"
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          })}
         </svg>
         {brush && (
           <Brush

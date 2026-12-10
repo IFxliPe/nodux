@@ -627,6 +627,7 @@ export const appFr: AppMessages = {
     openAsk: "Ouvrir la page Demander",
     askAllRows: "Posée sur toutes les lignes\u202f: ces filtres ne peuvent pas accompagner une question.",
     askUnder: "Posée avec\u202f: {filters}",
+    pinned: "Épinglée",
     pin: "Épingler au tableau de bord",
     pinSource: "Réponse de Demander · {filters}",
     allRows: "toutes les lignes",
