@@ -1,27 +1,39 @@
 # Security and data handling
 
-Status: Milestone 8, 2026-12-05. Design: `docs/superpowers/specs/2026-12-05-m8-persistence-security-design.md`.
+Status: Milestone 8, 2026-12-05; short-lived processing cache added in M15a, 2026-12-10. Designs: `docs/superpowers/specs/2026-12-05-m8-persistence-security-design.md`, `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` (Part 1).
 
 ## Decision: no persistence (yet)
 
-Nodux Studio stores nothing. No database, no accounts, no saved files.
+Nodux Studio stores nothing. No database, no accounts, no saved files. The only exception is a working-memory cache of parsed tables (RAM only, minutes; see "Short-lived processing cache").
 
-- No feature needs stored data: validation, analysis and export are computed from the file sent with each request.
+- No feature needs stored data: every answer is computed from the file sent with the request, or from its parsed copy in the short-lived cache.
 - Storing uploaded business data would create a privacy liability with no benefit to the user.
 - PostgreSQL plus login would need an external service and credentials, which the project only adds with the owner's approval.
 
-**Rule:** before any feature stores user data (saved analyses, sharing, history), the same change must add authentication, per-user authorisation, a retention period and a working delete. Persistence never ships alone.
+**Rule:** before any feature keeps user data beyond the working-memory cache below (saved analyses, sharing, history, anything on disk or kept longer), the same change must add authentication, per-user authorisation, a retention period and a working delete. Persistence never ships alone.
 
 ## What happens to an uploaded file
 
-1. The browser sends the CSV in the request body (`multipart/form-data`) to `/api/v1/datasets/{validate,analyze,export}`.
+1. The browser sends the file in the request body (`multipart/form-data`): CSV to the sales endpoints `/api/v1/datasets/{validate,analyze,export}`, CSV or XLSX to the generic ones `/api/v1/datasets/{profile,explore,dashboard,query,explore/export}`.
 2. The API reads at most `NEXUS_UPLOAD_MAX_BYTES` (default 5 MB). Starlette keeps a file part up to 1 MB in memory and spills larger ones to a temporary file, which is closed and deleted when the request ends.
-3. The file is parsed and computed in memory. The answer is sent with `Cache-Control: no-store`.
-4. Nothing is written to a database, a log or a permanent file. Logs record only unexpected errors (type and stack trace), never file content or rows.
+3. The file is parsed and computed in memory. The answer is sent with `Cache-Control: no-store`. Sales endpoints then drop everything. Generic endpoints keep the raw bytes and the parsed table in the processing cache (next section) and answer with a `table_token`.
+4. Nothing is written to a database, a log or a permanent file. Logs record only unexpected errors (type and stack trace), never file content, rows or tokens.
 
 The browser keeps the chosen file in page memory only; closing or reloading the tab drops it.
 
-**Retention:** none. **Deletion:** nothing to delete, since nothing is kept.
+**Retention:** sales endpoints none; generic endpoints at most 15 minutes idle and 2 hours in all, in RAM. **Deletion:** automatic at expiry, on a new file, on leaving the page, or on restart.
+
+## Short-lived processing cache
+
+Added in M15a so a visitor does not upload and parse the same file on every click (a large Excel file took ~30 s per call on the free server).
+
+- **What:** the uploaded bytes and the parsed table (per sheet) of the generic endpoints. Never results, never anything from the sales endpoints. `/explore/export` uses a token but never creates an entry.
+- **Where:** the API process RAM only (`backend/app/services/table_cache.py`). Never disk. One worker, so nothing is shared between processes; a restart empties it.
+- **How long:** dropped after `NEXUS_TABLE_CACHE_IDLE_SECONDS` without use (default 900 = 15 min) or `NEXUS_TABLE_CACHE_MAX_AGE_SECONDS` after the upload (default 7200 = 2 h), whichever comes first.
+- **How much:** `NEXUS_TABLE_CACHE_MAX_MB` (default 150; `0` turns the cache off) and `NEXUS_TABLE_CACHE_MAX_ENTRIES` (default 8). When full, the least recently used entry goes first. Measured with `backend/scripts/measure_cache_rss.py`: a full cache keeps the process near 280 MB on Windows (Render free plan: 512 MB).
+- **Who can read it:** only the holder of the token: `secrets.token_urlsafe(16)`, 128 random bits, not a hash of the content (a content hash would let anyone with the same file address another visitor's entry) and not tied to the IP (mobile networks change IP). The token travels only in the form body, never in a URL, so access logs never see it. An unknown, expired or malformed token answers `410 table_expired`; the web app then sends the file again once.
+- **Early delete:** the web app calls `POST /api/v1/datasets/table/forget` when another file replaces the current one and on `pagehide` (fetch with `keepalive`). The route answers 204 whatever it gets, so it never tells whether a token existed.
+- Cached calls count for the rate limit like any other.
 
 ## Threat model
 

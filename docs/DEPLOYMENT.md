@@ -38,6 +38,10 @@ Backend (all prefixed `NEXUS_`; full list in [`backend/.env.example`](../backend
 | `NEXUS_CORS_ORIGINS` | Vercel URL(s) | Only the frontend may call the API from a browser |
 | `NEXUS_TRUSTED_PROXY_HOPS` | `3` | Rate limit per real client IP behind Cloudflare and Render's proxy (measured, see below) |
 | `NEXUS_RATE_LIMIT_PER_MINUTE` | `30` | Per IP, per process (one worker) |
+| `NEXUS_TABLE_CACHE_MAX_MB` | default `150` (not set) | RAM cap of the processing cache (M15a, docs/SECURITY.md); `0` turns it off |
+| `NEXUS_TABLE_CACHE_IDLE_SECONDS` | default `900` (not set) | An entry is dropped after 15 min without use |
+| `NEXUS_TABLE_CACHE_MAX_AGE_SECONDS` | default `7200` (not set) | ... and 2 h after the upload in any case |
+| `NEXUS_TABLE_CACHE_MAX_ENTRIES` | default `8` (not set) | Least recently used entries go first |
 | `PYTHON_VERSION` | `3.15.2` | Same as CI. If Render does not offer it yet, use the newest 3.x it offers and run the tests on that version |
 
 Frontend: `NEXT_PUBLIC_API_BASE_URL` only. It holds no secrets.
@@ -57,10 +61,31 @@ Run them on the deployed URLs before sharing the link.
 - [ ] Response headers: `Strict-Transport-Security` (set by the hosts), `Content-Security-Policy`, `X-Frame-Options: DENY`.
 - [ ] Lighthouse mobile on the Vercel URL (`npx.cmd --yes lighthouse <url>`). Record the scores in the status.
 
+### M15a release checks (table cache, v0.9.0)
+
+- [ ] Health reports `0.9.0`.
+- [ ] `/profile` with a file answers a 22-character `table_token` and `table_expires_in` 900.
+- [ ] `/explore`, `/dashboard`, `/query` with only `table_token` (no file) answer 200 with the same numbers as with the file.
+- [ ] An unknown token answers 410 `table_expired`; `/table/forget` answers 204; the forgotten token then answers 410.
+- [ ] In the browser, after the upload, the Network tab shows `table_token` and no file part on later calls.
+
+### M15a timings
+
+Local bench (`backend/scripts/bench_tables.py`, median of 3; timings vary 2-3x with PC load):
+
+| File | Step | Before M15a | After M15a |
+|---|---|---|---|
+| ADEME xlsx (4000 x 40, 6 sheets) | load | 4.2 s | 0.3-1.1 s |
+| ADEME xlsx | dashboard pack | 5.9 s | 1.0 s |
+| Synthetic xlsx (4000 x 40) | dashboard pack | 8.7 s (under load) | 1.7 s |
+| Any file, later calls | upload + parse | every call | none (token) |
+
+Live (Render free, after the v0.9.0 deploy): to be measured.
+
 ## Known trade-offs of the free plans
 
 - **Render free services sleep after about 15 minutes idle.** The first request after a sleep takes about 30 to 60 s. The frontend shows the backend as offline until the API answers, and the upload page lets the user retry. The `Uptime` workflow (`.github/workflows/uptime.yml`) pings the health endpoint every 10 minutes, which keeps the instance awake (about 744 of the 750 free hours a month). GitHub cron runs can start late, so a rare cold start is still possible. A paid instance removes the wait. That is a spending decision for the owner.
-- Render free instances have limited memory. The upload limits (5 MB, 50,000 rows) keep one analysis well inside it.
+- Render free instances have limited memory (512 MB). The upload limits (5 MB, 50,000 rows) keep one analysis well inside it. A full table cache (150 MB cap) keeps the process near 280 MB (`backend/scripts/measure_cache_rss.py`, measured on Windows).
 - Vercel Hobby is for non-commercial use. That fits a portfolio demo.
 
 ## Rollback
