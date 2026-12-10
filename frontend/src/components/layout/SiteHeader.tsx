@@ -28,7 +28,9 @@ export function SiteHeader({ variant = "page", ref }: Props) {
     <header ref={ref} className="site-header" data-variant={variant}>
       <Link href="/" className="site-header__wordmark">
         <NoduxLogo size={30} />
-        <span>
+        {/* Phones show the mark only (the name stays for screen readers): the
+            French header no longer fits 390 px with the name next to it. */}
+        <span className="max-[420px]:sr-only">
           Nodux <span className="site-header__suffix">Studio</span>
         </span>
       </Link>

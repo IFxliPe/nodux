@@ -63,6 +63,9 @@ for (const copy of COPIES) {
     const sample = page.getByRole("button", { name: copy.sample });
     await expect(sample).toBeVisible();
     expect(await englishLeftovers(page)).toEqual([]);
+    // Longer words (fr "Connexion") must not push the header past the screen:
+    // a wider page makes phones zoom out and hides the bottom tab bar.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await sample.click();
     await page.getByRole("button", { name: copy.explore, exact: true }).click();
 
