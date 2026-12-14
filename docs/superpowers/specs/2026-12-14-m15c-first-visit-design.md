@@ -1,6 +1,6 @@
 # M15c "first visit" — design
 
-Date: 2026-12-14. Status: draft for owner approval. Parent: `2026-12-10-m15-cv-ready-design.md` (Part 4), extended with the first-load speed left open by M15b.
+Date: 2026-12-14. Status: approved by the owner 2026-12-14. Parent: `2026-12-10-m15-cv-ready-design.md` (Part 4), extended with the first-load speed left open by M15b.
 
 ## Intent
 
@@ -102,3 +102,6 @@ One plan, three sessions on branch `feat/m15c-first-visit`:
 3. Own-file targets set to ≤ 6 s live (stricter than M15's 8 s), since the miss was the reason for this work.
 4. The frontend still downloads the sample file (from Vercel's CDN, fast) so the sales flow and the 410 resend keep working; only the upload to the API is skipped.
 5. Version v0.11.0.
+6. (Plan, 2026-12-14) `sample` is accepted by all five generic endpoints, not only `/profile`, so the 410 resend works on any call without the file; samples load lazily under a lock and a lifespan warm-up loads all three in a thread (tests that do not start the lifespan pay nothing).
+
+Owner approved this design on 2026-12-14.
