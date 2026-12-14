@@ -110,7 +110,10 @@ def _is_missing(value: object) -> bool:
 
 
 def _missing_mask(values: pd.Series) -> pd.Series:
-    markers = [u for u in pd.unique(values) if u is not None and _is_missing(u)]
+    markers = [
+        u for u in pd.unique(values)
+        if u is not None and (u.strip().lower() in NULL_MARKERS if type(u) is str else _is_missing(u))
+    ]
     return (values.isna() | values.isin(markers)).astype(bool)
 
 
@@ -118,10 +121,27 @@ def _present(values: pd.Series) -> pd.Series:
     return values[~_missing_mask(values)].astype(object)
 
 
+# A plain number with no currency, space, % or thousands group: the full
+# rules below would leave it unchanged, so it goes straight to float().
+# One pattern per decimal separator; \Z so a trailing newline never passes.
+_FAST = {
+    ".": re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\Z"),
+    ",": re.compile(r"[+-]?(\d+(,\d*)?|,\d+)([eE][+-]?\d+)?\Z"),
+}
+
+
 def _vote_separator(present: pd.Series) -> str:
     """Majority vote over rows (each distinct value weighted by its count)."""
     votes = {".": 0, ",": 0}
+    fast_dot = _FAST["."].match
     for raw, weight in present.value_counts().items():
+        if "." not in raw and "," not in raw:
+            continue  # no separator: no vote (stripping cannot add one)
+        if fast_dot(raw):
+            # plain "12.5": the "." branch below, without the stripping
+            if not _GROUPED["."].match(raw):
+                votes["."] += weight
+            continue
         text = _CURRENCY.sub("", raw).rstrip("%")
         if "." in text and "," in text:
             votes["." if text.rfind(".") > text.rfind(",") else ","] += weight
@@ -158,14 +178,24 @@ def _parse_number(raw: str, separator: str) -> tuple[float | None, bool]:
 
 
 def _numbers(present: pd.Series, separator: str) -> tuple[pd.Series, bool]:
-    """Parse every present value; returns (float series with NaN, any_marker)."""
-    lookup: dict[str, float] = {}
+    """Parse every present value; returns (float series with NaN, any_marker).
+
+    Each distinct value is parsed once. Plain numbers take the fast pattern
+    (same result as _parse_number, which handles every other spelling).
+    """
+    codes, distinct = pd.factorize(present)
+    fast = _FAST[separator].match
+    parsed = np.empty(len(distinct), dtype=np.float64)
     any_marker = False
-    for raw in pd.unique(present):
+    for i, raw in enumerate(distinct.tolist()):
+        if fast(raw):
+            value = float(raw if separator == "." else raw.replace(",", "."))
+            parsed[i] = value if value - value == 0 else np.nan  # inf -> NaN
+            continue
         value, marker = _parse_number(raw, separator)
         any_marker = any_marker or marker
-        lookup[raw] = np.nan if value is None else value
-    return present.map(lookup).astype("float64"), any_marker
+        parsed[i] = np.nan if value is None else value
+    return pd.Series(parsed[codes], index=present.index, name=present.name, dtype="float64"), any_marker
 
 
 def _best_date_format(present: pd.Series) -> tuple[str | None, float, bool]:
