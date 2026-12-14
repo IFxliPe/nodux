@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Literal
 
+import numpy as np
 import pandas as pd
 import python_calamine
 
@@ -117,16 +118,24 @@ def _check_shape(columns: int, rows: int, limits: TableLimits) -> None:
         )
 
 
-def _clean_cell(value: str | None, counter: list[int]) -> str | None:
-    if value is None:
-        return None
-    text = value.strip()
-    if not text:
-        return None
-    if len(text) > MAX_CELL_CHARS:
-        counter[0] += 1
-        return text[:MAX_CELL_CHARS]
-    return text
+def _clean_column(cells: tuple[str | None, ...]) -> tuple[np.ndarray, int]:
+    """Strip every cell, blank -> None, cut cells longer than MAX_CELL_CHARS.
+
+    Works on distinct values (a column repeats a lot) and maps back by code.
+    Returns (object array, number of cells that were cut).
+    """
+    codes, distinct = pd.factorize(np.array(cells, dtype=object))
+    cleaned: list[str | None] = []
+    cut = np.zeros(len(distinct) + 1, dtype=bool)
+    for i, value in enumerate(distinct.tolist()):
+        text = value.strip()
+        if len(text) > MAX_CELL_CHARS:
+            cut[i] = True
+            text = text[:MAX_CELL_CHARS]
+        cleaned.append(text or None)
+    cleaned.append(None)  # code -1 (a None cell) reads the last slot
+    truncated = int(cut[codes].sum()) if cut.any() else 0
+    return np.array(cleaned, dtype=object)[codes], truncated
 
 
 def _messy_notices(title_rows: int, total_rows: int, empty_columns: int) -> list[Notice]:
@@ -156,18 +165,19 @@ def _build_frame(
     names, rename_notices = unique_headers([(name or "").strip() for name in header])
     notices.extend(rename_notices)
     _check_shape(len(names), len(rows), limits)
-    truncated = [0]
     width = len(names)
-    cleaned = [
-        [_clean_cell(cell, truncated) for cell in row] + [None] * (width - len(row))
-        for row in rows
-    ]
-    if truncated[0]:
+    padded = [row if len(row) == width else [*row, *([None] * (width - len(row)))] for row in rows]
+    columns: dict[str, np.ndarray] = {}
+    truncated = 0
+    for name, cells in zip(names, zip(*padded)):
+        columns[name], cut = _clean_column(cells)
+        truncated += cut
+    if truncated:
         notices.append(Notice(
-            code="cells_truncated", params={"count": truncated[0], "max": MAX_CELL_CHARS},
-            message=f"{truncated[0]:,} cell(s) were longer than {MAX_CELL_CHARS} characters and were cut.",
+            code="cells_truncated", params={"count": truncated, "max": MAX_CELL_CHARS},
+            message=f"{truncated:,} cell(s) were longer than {MAX_CELL_CHARS} characters and were cut.",
         ))
-    return pd.DataFrame(cleaned, columns=names, dtype=object)
+    return pd.DataFrame(columns, columns=names, dtype=object)
 
 
 # ---------------------------------------------------------------- csv
@@ -253,8 +263,18 @@ def _xlsx_cell(value: object) -> str | None:
 
 
 def _trim(row: tuple[object, ...]) -> list[str | None]:
-    """Convert a row and drop its trailing empty cells."""
-    cells = [_xlsx_cell(value) for value in row]
+    """Convert a row and drop its trailing empty cells.
+
+    Text and float cells (nearly all of a sheet) are converted inline, with
+    the same rules as _xlsx_cell; every other type goes through it.
+    """
+    cells = [
+        (value or None) if type(value) is str
+        else (str(int(value)) if value.is_integer() and -1e15 < value < 1e15 else repr(value))
+        if type(value) is float
+        else _xlsx_cell(value)
+        for value in row
+    ]
     while cells and (cells[-1] is None or not cells[-1].strip()):
         cells.pop()
     return cells

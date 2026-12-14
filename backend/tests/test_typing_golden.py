@@ -88,7 +88,12 @@ def test_cells_match_reference() -> None:
     rows = [tuple(ODD_CELLS), (1.0, "", None, " "), (), ("", None), ("a", 2.0, None)]
     for row in rows:
         assert tabular._trim(row) == reference._trim(row), row
-    got_counter, want_counter = [0], [0]
-    for value in [cell for cell in ODD_CELLS if cell is None or isinstance(cell, str)]:
-        assert tabular._clean_cell(value, got_counter) == reference._clean_cell(value, want_counter)
-    assert got_counter == want_counter
+    texts = [cell for cell in ODD_CELLS if cell is None or isinstance(cell, str)]
+    column = tuple(texts * 3 + [" y", "y ", "y", "\u00a0z\u00a0"] + random_strings(500))
+    want_counter = [0]
+    want = [reference._clean_cell(value, want_counter) for value in column]
+    got, truncated = tabular._clean_column(column)
+    assert got.tolist() == want
+    assert truncated == want_counter[0] == 3
+    empty, none_cut = tabular._clean_column((None, None))
+    assert empty.tolist() == [None, None] and none_cut == 0

@@ -22,6 +22,13 @@ _ERROR_CELL = re.compile(rb"<(?:\w+:)?c\b[^>]*?\bt\s*=\s*[\"']e[\"']")
 _FORMULA = re.compile(rb"<(?:\w+:)?f[\s>/]")
 _CELL_END = re.compile(rb"</(?:\w+:)?c>")
 _VALUE = re.compile(rb"<(?:\w+:)?v(?:\s[^>]*)?>\s*[^<\s]")
+# Every match of _HAS_ERROR holds one of these; bytes.find is far faster than
+# the regex (which starts at every "t"), so the regex runs only after a hit.
+_ERROR_QUOTES = (b'"e"', b"'e'", b'"e\'', b"'e\"")
+
+
+def _has_error(data: bytes) -> bool:
+    return any(quote in data for quote in _ERROR_QUOTES) and _HAS_ERROR.search(data) is not None
 
 
 @dataclass(frozen=True)
@@ -69,7 +76,7 @@ def scan_sheet(archive: zipfile.ZipFile, path: str) -> SheetScan:
     formula and the end of the cell.
     """
     data = archive.read(path)
-    if not _HAS_FORMULA.search(data) and not _HAS_ERROR.search(data):
+    if not _HAS_FORMULA.search(data) and not _has_error(data):
         return SheetScan(0, 0)
     # Formulas also live outside the cells (conditional formats in extLst),
     # so only the <sheetData> part is searched.
@@ -78,7 +85,7 @@ def scan_sheet(archive: zipfile.ZipFile, path: str) -> SheetScan:
         return SheetScan(0, 0)
     stop = data.rfind(b"sheetData>")
     cells = data[start.start():stop if stop > start.start() else len(data)]
-    errors = sum(1 for _ in _ERROR_CELL.finditer(cells)) if _HAS_ERROR.search(cells) else 0
+    errors = sum(1 for _ in _ERROR_CELL.finditer(cells)) if _has_error(cells) else 0
     formulas = 0
     for formula in _FORMULA.finditer(cells):
         end = _CELL_END.search(cells, formula.end())
