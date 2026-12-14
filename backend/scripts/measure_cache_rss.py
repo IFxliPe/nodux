@@ -81,7 +81,8 @@ def main() -> None:
     app = create_app(settings)
     client = TestClient(app)
     cache = app.state.table_cache
-    print(f"cap {settings.table_cache_max_mb} MB, {settings.table_cache_max_entries} entries; start RSS {rss_bytes() / MB:.0f} MB")
+    app.state.samples.warm()  # pinned public samples count in the process RSS (M15c)
+    print(f"pinned samples warmed; cap {settings.table_cache_max_mb} MB, {settings.table_cache_max_entries} entries; start RSS {rss_bytes() / MB:.0f} MB")
     previous, flat = -1, 0
     for seed in range(1, 30):
         raw = synthetic_csv(seed)

@@ -9,6 +9,10 @@ Memory only (never disk), one process: a restart or a new worker simply
 misses, and the client sends the file again. Entries expire after an idle
 time and an absolute age, and the least recently used ones are dropped when
 the byte cap or the entry cap is reached.
+
+A public sample (app/services/samples.py) gets a normal token whose entry
+shares the pinned table and typed table: only SHARED_ENTRY_BYTES are counted
+for it, and sheets or typed tables added later count as usual.
 """
 
 import math
@@ -21,11 +25,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.core.errors import AppError
+from app.services.samples import PinnedSample
 from app.services.tabular import LoadedTable, TableLimits, load_table
 from app.services.typing_rules import ColumnKind, TypedTable, type_table
 
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 MAX_TYPED_PER_ENTRY = 4
+SHARED_ENTRY_BYTES = 4096
 
 TypedKey = tuple[str, tuple[tuple[str, str], ...]]
 
@@ -45,6 +51,7 @@ class CachedLoad:
     filename: str
     token: str | None
     expires_in: int | None
+    sample: str | None = None  # set when the table is a pinned public sample
 
 
 @dataclass
@@ -57,6 +64,7 @@ class _Entry:
     # Typed tables per (sheet, overrides), least recently used first: (table, bytes).
     typed: OrderedDict[TypedKey, tuple[TypedTable, int]] = field(default_factory=OrderedDict)
     size: int = 0
+    sample: str | None = None
 
 
 def table_expired() -> AppError:
@@ -106,6 +114,30 @@ class TableCache:
             self._entries[token] = entry
             self._bytes += size
         return token
+
+    def store_shared(self, sample: PinnedSample) -> str | None:
+        """A new token for a pinned sample; its table and default typed table are shared, not counted."""
+        size = SHARED_ENTRY_BYTES
+        if self.limits.max_bytes <= 0 or size > self.limits.max_bytes:
+            return None
+        token = secrets.token_urlsafe(16)
+        with self._lock:
+            now = self._clock()
+            self._make_room(size, extra_entry=True, keep=None, now=now)
+            entry = _Entry(raw=sample.raw, filename=sample.filename, created=now, last_used=now, size=size)
+            for key in _sheet_keys(None, sample.table):
+                entry.tables[key] = sample.table
+            # Counted as 0 bytes: dropping it from the LRU frees nothing.
+            entry.typed[(sample.table.sheet or "", ())] = (sample.typed, 0)
+            entry.sample = sample.id
+            self._entries[token] = entry
+            self._bytes += size
+        return token
+
+    def sample_of(self, token: str) -> str | None:
+        with self._lock:
+            entry = self._entries.get(token) if isinstance(token, str) else None
+            return None if entry is None else entry.sample
 
     def lookup(self, token: str) -> tuple[bytes, str] | None:
         with self._lock:
@@ -233,13 +265,21 @@ def load_table_cached(
     filename: str | None,
     sheet: str | None,
     store: bool = True,
+    sample: PinnedSample | None = None,
 ) -> CachedLoad:
-    """Load a table from the cache (token) or from the upload (raw bytes).
+    """Load a table from the cache (token), a pinned sample or the upload (raw bytes).
 
     A token that is unknown, expired or malformed raises 410 table_expired.
     Parsing runs outside the cache lock; a parse error (unknown sheet, ...)
     leaves the entry as it was.
     """
+    if sample is not None:
+        token = cache.store_shared(sample) if store else None
+        if token is None:
+            table = sample.table if sheet in (None, sample.table.sheet) else load_table(
+                sample.raw, sample.filename, limits, sheet,
+            )
+            return CachedLoad(table, sample.raw, sample.filename, None, None, sample=sample.id)
     if token is not None:
         found = cache.lookup(token)
         if found is None:
@@ -249,7 +289,9 @@ def load_table_cached(
         if table is None:
             table = load_table(cached_raw, cached_name, limits, sheet)
             cache.add_sheet(token, sheet, table)
-        return CachedLoad(table, cached_raw, cached_name, token, cache.expires_in(token))
+        return CachedLoad(
+            table, cached_raw, cached_name, token, cache.expires_in(token), sample=cache.sample_of(token),
+        )
     if raw is None or filename is None:
         raise AppError(422, "missing_file", "No file was sent. Choose a CSV or XLSX file to upload.")
     table = load_table(raw, filename, limits, sheet)

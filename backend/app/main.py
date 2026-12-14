@@ -1,22 +1,34 @@
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
-from app.api.datasets import FORM_OVERHEAD_BYTES
+from app.api.datasets import FORM_OVERHEAD_BYTES, _table_limits
 from app.api.datasets import router as datasets_router
 from app.api.health import router as health_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.security import BodySizeLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
+from app.services.samples import SampleStore
 from app.services.table_cache import CacheLimits, TableCache
 
 
 def create_app(settings: Settings | None = None, *, clock: Callable[[], float] = time.monotonic) -> FastAPI:
     settings = settings or get_settings()
+    samples = SampleStore(_table_limits(settings))
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Parse the public samples once, off the event loop, so the first
+        # "Try ..." click is fast. A sample that fails is loaded on first use.
+        await run_in_threadpool(samples.warm)
+        yield
 
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.app_name,
         version=settings.app_version,
         # Interactive docs only outside production.
@@ -35,6 +47,8 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], float] =
         ),
         clock=clock,
     )
+    # Public synthetic samples, parsed once per process (docs/SECURITY.md).
+    app.state.samples = samples
 
     datasets_prefix = f"{settings.api_prefix}/datasets"
     # Middleware added later wraps the earlier ones. Order, outermost first:

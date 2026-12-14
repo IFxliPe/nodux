@@ -5,6 +5,8 @@ discard it: to change the mapping or the filters, the client sends the same
 file again. Generic endpoints (profile, explore, dashboard, query,
 explore/export) keep the parsed table for a short while in RAM and answer
 with a random `table_token`; later calls send the token instead of the file.
+They also take `sample=<id>` (sales, survey, messy) instead of a file: the
+public synthetic samples are kept parsed for the life of the process.
 Nothing is written to disk. Retention rules: docs/SECURITY.md,
 "Short-lived processing cache".
 """
@@ -40,6 +42,7 @@ from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explo
 from app.services.filters import apply_filters, parse_filters
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
+from app.services.samples import SAMPLE_FILES, SampleStore, unknown_sample
 from app.services.table_cache import CachedLoad, TableCache, load_table_cached, typed_cached
 from app.services.tabular import TableLimits
 from app.services.typing_rules import KINDS, ColumnKind, TypedTable
@@ -68,7 +71,7 @@ MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FORM_FIELDS = (
     "mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale",
-    "table_token",
+    "table_token", "sample",
 )
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
@@ -121,6 +124,7 @@ class _Upload:
     filename: str | None
     fields: dict[str, str]
     token: str | None = None
+    sample: str | None = None
 
 
 async def _read_upload(
@@ -129,10 +133,11 @@ async def _read_upload(
     extensions: tuple[str, ...] = (".csv",),
     allow_token: bool = False,
 ) -> _Upload:
-    """Read the multipart form: one file (or a table token) plus the small text fields.
+    """Read the multipart form: one file (or a table token, or a sample id) plus the small text fields.
 
-    The sales endpoints accept .csv only and ignore `table_token`; the generic
-    explorer also accepts .xlsx and, with `allow_token`, a token instead of the file.
+    The sales endpoints accept .csv only and ignore `table_token` and `sample`;
+    the generic explorer also accepts .xlsx and, with `allow_token`, a token or
+    a sample id instead of the file.
     """
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise AppError(
@@ -154,10 +159,13 @@ async def _read_upload(
         upload = form.get("file")
         fields = {name: value for name in FORM_FIELDS if isinstance(value := form.get(name), str)}
         token = (fields.get("table_token") or None) if allow_token else None
-        if token is not None:
-            if isinstance(upload, UploadFile):
-                raise AppError(422, "file_and_token", "Send either the file or table_token, not both.")
-            return _Upload(raw=None, filename=None, fields=fields, token=token)
+        sample = (fields.get("sample") or None) if allow_token else None
+        if token is not None or sample is not None:
+            if (isinstance(upload, UploadFile), token is not None, sample is not None).count(True) > 1:
+                raise AppError(422, "file_and_token", "Send only one of: the file, table_token or sample.")
+            if sample is not None and sample not in SAMPLE_FILES:
+                raise unknown_sample()
+            return _Upload(raw=None, filename=None, fields=fields, token=token, sample=sample)
         if not isinstance(upload, UploadFile):
             raise AppError(422, "missing_file", "No file was sent. Choose a CSV file to upload.")
         filename = PurePath(upload.filename or "").name[:MAX_FILENAME_LENGTH]
@@ -290,22 +298,28 @@ def _cache(request: Request) -> TableCache:
     return request.app.state.table_cache
 
 
+def _samples(request: Request) -> SampleStore:
+    return request.app.state.samples
+
+
 def _with_token(model, load: CachedLoad):
     return model.model_copy(update={"table_token": load.token, "table_expires_in": load.expires_in})
 
 
 def _cached_run(
-    cache: TableCache, limits: TableLimits, upload: _Upload, build: Callable[[CachedLoad], object],
+    request: Request, limits: TableLimits, upload: _Upload, build: Callable[[CachedLoad], object],
     *, store: bool = True,
 ):
-    """Load the table (token or file) and run `build` on it.
+    """Load the table (token, sample or file) and run `build` on it.
 
     When this request created the entry and `build` fails, the entry is
     dropped: the client never received its token.
     """
+    cache = _cache(request)
+    sample = _samples(request).get(upload.sample) if upload.sample is not None else None
     load = load_table_cached(
         cache, limits, token=upload.token, raw=upload.raw, filename=upload.filename,
-        sheet=_sheet(upload), store=store,
+        sheet=_sheet(upload), store=store, sample=sample,
     )
     try:
         return build(load)
@@ -333,7 +347,7 @@ async def profile_upload(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     overrides = _overrides(upload)
     return await run_in_threadpool(
-        _cached_run, _cache(request), _table_limits(settings), upload,
+        _cached_run, request, _table_limits(settings), upload,
         lambda load: _profile(_cache(request), load, overrides),
     )
 
@@ -356,15 +370,22 @@ async def explore_upload(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
-        _cached_run, _cache(request), _table_limits(settings), upload,
+        _cached_run, request, _table_limits(settings), upload,
         lambda load: _with_token(_explore(_cache(request), load, overrides, clauses), load),
     )
 
 
-def _dashboard(cache: TableCache, load: CachedLoad, sheet: str | None, overrides) -> DashboardPack:
+def _dashboard(
+    cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
+) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
-    typed = typed_cached(cache, load, overrides)
-    return _with_token(build_pack(load.table, load.filename, load.raw, sheet, overrides, typed), load)
+    def build() -> DashboardPack:
+        typed = typed_cached(cache, load, overrides)
+        return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed)
+
+    if load.sample is not None and sheet is None and not overrides:
+        return _with_token(samples.pack(load.sample, build), load)
+    return _with_token(build(), load)
 
 
 @router.post(
@@ -380,8 +401,8 @@ async def dashboard_upload(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     overrides = _overrides(upload)
     return await run_in_threadpool(
-        _cached_run, _cache(request), _table_limits(settings), upload,
-        lambda load: _dashboard(_cache(request), load, _sheet(upload), overrides),
+        _cached_run, request, _table_limits(settings), upload,
+        lambda load: _dashboard(_cache(request), _samples(request), load, _sheet(upload), overrides),
     )
 
 
@@ -419,7 +440,7 @@ async def export_explore(
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     # An export uses a token when it gets one but never creates a cache entry.
     filename, result = await run_in_threadpool(
-        _cached_run, _cache(request), _table_limits(settings), upload,
+        _cached_run, request, _table_limits(settings), upload,
         lambda load: (load.filename, _explore(_cache(request), load, overrides, clauses)),
         store=False,
     )
@@ -489,7 +510,7 @@ async def query_upload(
     text, query = _ask_input(upload)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
-        _cached_run, _cache(request), _table_limits(settings), upload,
+        _cached_run, request, _table_limits(settings), upload,
         lambda load: _with_token(_answer(typed_cached(_cache(request), load, overrides), clauses, text, query), load),
     )
 
