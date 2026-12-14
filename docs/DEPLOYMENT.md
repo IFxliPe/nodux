@@ -9,7 +9,7 @@ Nodux Studio runs as two services:
 
 Live since 2026-12-09:
 
-- Frontend: https://nodux-studio.vercel.app (Vercel project `nodux`, Git-connected: every push to `main` deploys to production). The old URL https://nexus-bi-alpha.vercel.app still serves the same deployment and stays in `NEXUS_CORS_ORIGINS`.
+- Frontend: https://nodux-studio.vercel.app (Vercel project `nodux`, Git-connected: every push to `main` deploys to production). The old URL https://nexus-bi-alpha.vercel.app still serves the same deployment and stays in `NODUX_CORS_ORIGINS`.
 - Backend: https://nexus-bi-api.onrender.com (Render service `nexus-bi-api`, `autoDeploy: false`: deploy by hand after backend changes).
 
 No database and no file storage: uploads are processed in memory and discarded ([SECURITY.md](SECURITY.md)). The public demo uses the synthetic sample `frontend/public/samples/nodux-retail-sample-synthetic.csv`.
@@ -20,28 +20,28 @@ No database and no file storage: uploads are processed in memory and discarded (
 
 The two services point at each other, so the order matters.
 
-1. **Backend on Render.** In the Render dashboard, create a Blueprint from this repository. Render reads `render.yaml`. For now, set `NEXUS_CORS_ORIGINS` to a placeholder such as `https://example.invalid`, because production refuses plain `http://` and empty values.
+1. **Backend on Render.** In the Render dashboard, create a Blueprint from this repository. Render reads `render.yaml`. For now, set `NODUX_CORS_ORIGINS` to a placeholder such as `https://example.invalid`, because production refuses plain `http://` and empty values.
 2. Wait for the deploy. Check `https://<render-service>.onrender.com/api/v1/health`. It should answer `{"status":"ok",...}`.
 3. **Frontend on Vercel.** Import the repository and set **Root Directory** to `frontend`. Add the environment variable `NEXT_PUBLIC_API_BASE_URL=https://<render-service>.onrender.com` (no `/api/v1`, no trailing slash), then deploy.
-4. **Close the loop.** On Render, set `NEXUS_CORS_ORIGINS` to the Vercel production URL, for example `https://nexus-bi.vercel.app`. Use a comma-separated list for more than one origin. Redeploy the backend.
+4. **Close the loop.** On Render, set `NODUX_CORS_ORIGINS` to the Vercel production URL, for example `https://nexus-bi.vercel.app`. Use a comma-separated list for more than one origin. Redeploy the backend.
 5. Run the release checks below.
 
 `NEXT_PUBLIC_API_BASE_URL` is inlined into the browser bundle at build time. If the backend URL changes, redeploy the frontend.
 
 ## Environment variables
 
-Backend (all prefixed `NEXUS_`; full list in [`backend/.env.example`](../backend/.env.example)):
+Backend (all prefixed `NODUX_`; the old `NEXUS_` names are still read as a fallback and `NODUX_` wins when both are set, so the Render keys can be renamed at any time; full list in [`backend/.env.example`](../backend/.env.example)):
 
 | Variable | Production value | Why |
 |---|---|---|
-| `NEXUS_ENVIRONMENT` | `production` | Hides `/docs` and `/openapi.json`, and requires `https://` CORS origins |
-| `NEXUS_CORS_ORIGINS` | Vercel URL(s) | Only the frontend may call the API from a browser |
-| `NEXUS_TRUSTED_PROXY_HOPS` | `3` | Rate limit per real client IP behind Cloudflare and Render's proxy (measured, see below) |
-| `NEXUS_RATE_LIMIT_PER_MINUTE` | `30` | Per IP, per process (one worker) |
-| `NEXUS_TABLE_CACHE_MAX_MB` | default `150` (not set) | RAM cap of the processing cache (M15a, docs/SECURITY.md); `0` turns it off |
-| `NEXUS_TABLE_CACHE_IDLE_SECONDS` | default `900` (not set) | An entry is dropped after 15 min without use |
-| `NEXUS_TABLE_CACHE_MAX_AGE_SECONDS` | default `7200` (not set) | ... and 2 h after the upload in any case |
-| `NEXUS_TABLE_CACHE_MAX_ENTRIES` | default `8` (not set) | Least recently used entries go first |
+| `NODUX_ENVIRONMENT` | `production` | Hides `/docs` and `/openapi.json`, and requires `https://` CORS origins |
+| `NODUX_CORS_ORIGINS` | Vercel URL(s) | Only the frontend may call the API from a browser |
+| `NODUX_TRUSTED_PROXY_HOPS` | `3` | Rate limit per real client IP behind Cloudflare and Render's proxy (measured, see below) |
+| `NODUX_RATE_LIMIT_PER_MINUTE` | `30` | Per IP, per process (one worker) |
+| `NODUX_TABLE_CACHE_MAX_MB` | default `150` (not set) | RAM cap of the processing cache (M15a, docs/SECURITY.md); `0` turns it off |
+| `NODUX_TABLE_CACHE_IDLE_SECONDS` | default `900` (not set) | An entry is dropped after 15 min without use |
+| `NODUX_TABLE_CACHE_MAX_AGE_SECONDS` | default `7200` (not set) | ... and 2 h after the upload in any case |
+| `NODUX_TABLE_CACHE_MAX_ENTRIES` | default `8` (not set) | Least recently used entries go first |
 | `PYTHON_VERSION` | `3.15.2` | Same as CI. If Render does not offer it yet, use the newest 3.x it offers and run the tests on that version |
 
 Frontend: `NEXT_PUBLIC_API_BASE_URL` only. It holds no secrets.
@@ -55,7 +55,7 @@ Run them on the deployed URLs before sharing the link.
 - [ ] Landing loads at 390 and 1440 px in both themes, with no console errors (watch for CSP errors).
 - [ ] `/upload` with the synthetic sample: validation, dashboard, export CSV download.
 - [ ] CORS: a request from another origin gets no `Access-Control-Allow-Origin`.
-- [ ] Rate limit and proxy hops: send 31 quick requests to `/api/v1/datasets/validate`. The 31st should return 429. Then, from a second network (for example a phone on mobile data), confirm that you are **not** limited. If no request is ever limited, or every client shares one limit, the hop count is wrong. Change `NEXUS_TRUSTED_PROXY_HOPS` only after you have checked the real `X-Forwarded-For` chain.
+- [ ] Rate limit and proxy hops: send 31 quick requests to `/api/v1/datasets/validate`. The 31st should return 429. Then, from a second network (for example a phone on mobile data), confirm that you are **not** limited. If no request is ever limited, or every client shares one limit, the hop count is wrong. Change `NODUX_TRUSTED_PROXY_HOPS` only after you have checked the real `X-Forwarded-For` chain.
 
 **Measured chain (2026-12-09).** `*.onrender.com` sits behind Cloudflare. `X-Forwarded-For` arrives with three entries: client, Cloudflare edge, Render internal (private). The edge entry changes per request, so with `1` hop every request looked like a new client and the limit never fired. A client-sent `X-Forwarded-For` is kept and pushed to the left, so `3` hops still points at the real client. The request also carries `CF-Connecting-IP`, which matched the first entry. If Render changes its proxy chain, re-measure.
 - [ ] Response headers: `Strict-Transport-Security` (set by the hosts), `Content-Security-Policy`, `X-Frame-Options: DENY`.

@@ -1,4 +1,4 @@
-# Render Blueprint for the Nodux Studio API (backend only). Service name and NEXUS_* keys kept on purpose.
+# Render Blueprint for the Nodux Studio API (backend only). Service name nexus-bi-api kept on purpose (it is the public URL). Settings use NODUX_*; the old NEXUS_* names are still read as a fallback.
 # The frontend is deployed on Vercel; see docs/DEPLOYMENT.md.
 # Applying this file creates a service: do it only with the owner's approval.
 services:
@@ -15,16 +15,16 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.15.2"
-      - key: NEXUS_ENVIRONMENT
+      - key: NODUX_ENVIRONMENT
         value: production
       # The Vercel production URL, https only, no trailing slash. Set in the
       # Render dashboard once the frontend URL is known.
-      - key: NEXUS_CORS_ORIGINS
+      - key: NODUX_CORS_ORIGINS
         sync: false
       # Measured on 2026-12-09: X-Forwarded-For arrives as
       # "<client>, <Cloudflare edge>, <Render internal>". The client IP is
       # third from the right; entries further left are client-sent.
-      - key: NEXUS_TRUSTED_PROXY_HOPS
+      - key: NODUX_TRUSTED_PROXY_HOPS
         value: "3"
-      - key: NEXUS_RATE_LIMIT_PER_MINUTE
+      - key: NODUX_RATE_LIMIT_PER_MINUTE
         value: "30"

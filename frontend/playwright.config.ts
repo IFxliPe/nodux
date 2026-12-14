@@ -37,9 +37,9 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/api/v1/health`,
       reuseExistingServer: !process.env.CI,
       env: {
-        NEXUS_CORS_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
+        NODUX_CORS_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
         // Every test shares one client IP; the default limit (30/min) would trip.
-        NEXUS_RATE_LIMIT_PER_MINUTE: "0",
+        NODUX_RATE_LIMIT_PER_MINUTE: "0",
       },
     },
     {

@@ -75,7 +75,7 @@ py -m venv .venv
 
 Open `http://127.0.0.1:8000/api/v1/health` and `http://127.0.0.1:8000/docs`.
 
-Settings come from `NEXUS_*` environment variables or `backend/.env` (see `backend/.env.example`). Invalid values stop the server at startup. Only the origins in `NEXUS_CORS_ORIGINS` may call the API from a browser (default: `http://localhost:3000`, `http://127.0.0.1:3000`). Every error uses the format `{"error": {"code", "message", "details"}}`.
+Settings come from `NODUX_*` environment variables (the old `NEXUS_*` names still work as a fallback) or `backend/.env` (see `backend/.env.example`). Invalid values stop the server at startup. Only the origins in `NODUX_CORS_ORIGINS` may call the API from a browser (default: `http://localhost:3000`, `http://127.0.0.1:3000`). Every error uses the format `{"error": {"code", "message", "details"}}`.
 
 ## Checks
 

@@ -13,7 +13,7 @@ def test_defaults_are_valid() -> None:
 
 
 def test_cors_origins_read_from_comma_separated_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NEXUS_CORS_ORIGINS", " https://app.example.com , http://localhost:3000 ")
+    monkeypatch.setenv("NODUX_CORS_ORIGINS", " https://app.example.com , http://localhost:3000 ")
 
     settings = Settings(_env_file=None)
 
@@ -25,14 +25,14 @@ def test_cors_origins_read_from_comma_separated_env(monkeypatch: pytest.MonkeyPa
     ["*", "localhost:3000", "ftp://example.com", "http://localhost:3000/", "https://example.com/app"],
 )
 def test_invalid_cors_origin_stops_startup(origin: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NEXUS_CORS_ORIGINS", origin)
+    monkeypatch.setenv("NODUX_CORS_ORIGINS", origin)
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
 def test_invalid_environment_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NEXUS_ENVIRONMENT", "staging")
+    monkeypatch.setenv("NODUX_ENVIRONMENT", "staging")
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
@@ -90,3 +90,33 @@ def test_table_cache_negative_size_rejected(monkeypatch: pytest.MonkeyPatch) -> 
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_legacy_nexus_prefix_still_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEXUS_RATE_LIMIT_PER_MINUTE", "7")
+
+    assert Settings(_env_file=None).rate_limit_per_minute == 7
+
+
+def test_nodux_prefix_wins_over_legacy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEXUS_RATE_LIMIT_PER_MINUTE", "7")
+    monkeypatch.setenv("NODUX_RATE_LIMIT_PER_MINUTE", "9")
+
+    assert Settings(_env_file=None).rate_limit_per_minute == 9
+
+
+def test_legacy_prefix_in_env_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("NEXUS_TRUSTED_PROXY_HOPS=1\nNODUX_RATE_LIMIT_PER_MINUTE=11\n", encoding="utf-8")
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.trusted_proxy_hops == 1
+    assert settings.rate_limit_per_minute == 11
+
+
+def test_init_kwargs_beat_both_prefixes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEXUS_RATE_LIMIT_PER_MINUTE", "7")
+    monkeypatch.setenv("NODUX_RATE_LIMIT_PER_MINUTE", "9")
+
+    assert Settings(_env_file=None, rate_limit_per_minute=0).rate_limit_per_minute == 0

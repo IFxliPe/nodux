@@ -9,12 +9,23 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+# Prefix used before the rename to Nodux Studio. Still read so existing
+# deployments (Render keys, local .env files) keep working; NODUX_ wins.
+LEGACY_ENV_PREFIX = "NEXUS_"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="NEXUS_",
+        env_prefix="NODUX_",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
@@ -25,7 +36,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     api_prefix: str = "/api/v1"
     # Comma-separated list in the environment, e.g.
-    # NEXUS_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    # NODUX_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
@@ -56,6 +67,26 @@ class Settings(BaseSettings):
     # one written by the proxy; entries to its left are client-sent and could
     # be forged to dodge the rate limit.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Priority: init kwargs > NODUX_ (env, then .env) > NEXUS_ (env, then .env).
+        legacy_env = EnvSettingsSource(settings_cls, env_prefix=LEGACY_ENV_PREFIX)
+        env_file = dotenv_settings.env_file if isinstance(dotenv_settings, DotEnvSettingsSource) else None
+        legacy_dotenv = DotEnvSettingsSource(
+            settings_cls,
+            env_file=env_file,
+            env_file_encoding="utf-8",
+            env_prefix=LEGACY_ENV_PREFIX,
+        )
+        return (init_settings, env_settings, dotenv_settings, legacy_env, legacy_dotenv, file_secret_settings)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

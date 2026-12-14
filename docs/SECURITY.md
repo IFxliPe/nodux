@@ -15,7 +15,7 @@ Nodux Studio stores nothing. No database, no accounts, no saved files. The only 
 ## What happens to an uploaded file
 
 1. The browser sends the file in the request body (`multipart/form-data`): CSV to the sales endpoints `/api/v1/datasets/{validate,analyze,export}`, CSV or XLSX to the generic ones `/api/v1/datasets/{profile,explore,dashboard,query,explore/export}`.
-2. The API reads at most `NEXUS_UPLOAD_MAX_BYTES` (default 5 MB). Starlette keeps a file part up to 1 MB in memory and spills larger ones to a temporary file, which is closed and deleted when the request ends.
+2. The API reads at most `NODUX_UPLOAD_MAX_BYTES` (default 5 MB). Starlette keeps a file part up to 1 MB in memory and spills larger ones to a temporary file, which is closed and deleted when the request ends.
 3. The file is parsed and computed in memory. The answer is sent with `Cache-Control: no-store`. Sales endpoints then drop everything. Generic endpoints keep the raw bytes and the parsed table in the processing cache (next section) and answer with a `table_token`.
 4. Nothing is written to a database, a log or a permanent file. Logs record only unexpected errors (type and stack trace), never file content, rows or tokens.
 
@@ -30,8 +30,8 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 - **What:** the uploaded bytes and the parsed table (per sheet) of the generic endpoints. Never results, never anything from the sales endpoints. `/explore/export` uses a token but never creates an entry.
 - **Typed tables (M15b):** the same entry also keeps up to 4 typed copies of a sheet (one per set of type overrides, least recently used dropped first), so later calls skip type detection. They hold the same rows as the parsed table, are counted in the entry's bytes, share its limits and expiry, and go when the entry goes.
 - **Where:** the API process RAM only (`backend/app/services/table_cache.py`). Never disk. One worker, so nothing is shared between processes; a restart empties it.
-- **How long:** dropped after `NEXUS_TABLE_CACHE_IDLE_SECONDS` without use (default 900 = 15 min) or `NEXUS_TABLE_CACHE_MAX_AGE_SECONDS` after the upload (default 7200 = 2 h), whichever comes first.
-- **How much:** `NEXUS_TABLE_CACHE_MAX_MB` (default 150; `0` turns the cache off) and `NEXUS_TABLE_CACHE_MAX_ENTRIES` (default 8). When full, the least recently used entry goes first. Measured with `backend/scripts/measure_cache_rss.py`: a full cache keeps the process near 280 MB on Windows (Render free plan: 512 MB).
+- **How long:** dropped after `NODUX_TABLE_CACHE_IDLE_SECONDS` without use (default 900 = 15 min) or `NODUX_TABLE_CACHE_MAX_AGE_SECONDS` after the upload (default 7200 = 2 h), whichever comes first.
+- **How much:** `NODUX_TABLE_CACHE_MAX_MB` (default 150; `0` turns the cache off) and `NODUX_TABLE_CACHE_MAX_ENTRIES` (default 8). When full, the least recently used entry goes first. Measured with `backend/scripts/measure_cache_rss.py`: a full cache keeps the process near 280 MB on Windows (Render free plan: 512 MB).
 - **Who can read it:** only the holder of the token: `secrets.token_urlsafe(16)`, 128 random bits, not a hash of the content (a content hash would let anyone with the same file address another visitor's entry) and not tied to the IP (mobile networks change IP). The token travels only in the form body, never in a URL, so access logs never see it. An unknown, expired or malformed token answers `410 table_expired`; the web app then sends the file again once.
 - **Early delete:** the web app calls `POST /api/v1/datasets/table/forget` when another file replaces the current one and on `pagehide` (fetch with `keepalive`). The route answers 204 whatever it gets, so it never tells whether a token existed.
 - Cached calls count for the rate limit like any other.
@@ -41,7 +41,7 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 | Asset | Threat | Control |
 |---|---|---|
 | The API process (availability) | Huge or endless uploads | Size limit checked on `Content-Length` and on bytes received (also chunked bodies, `BodySizeLimitMiddleware`), row/column/field limits, 1 file and 4 text fields per form |
-| The API process | Request floods | Per-IP limit on `/datasets/*` (`NEXUS_RATE_LIMIT_PER_MINUTE`, default 30, answers 429 with `Retry-After`) |
+| The API process | Request floods | Per-IP limit on `/datasets/*` (`NODUX_RATE_LIMIT_PER_MINUTE`, default 30, answers 429 with `Retry-After`) |
 | User's spreadsheet | Formula injection from the exported CSV | Text cells from the upload are escaped (`docs/METRICS.md`, "Export") |
 | User's browser | Script injection, framing, sniffing | React escapes output; web app CSP, `X-Frame-Options: DENY`, `nosniff`; API answers carry `default-src 'none'` CSP |
 | Other sites | Calling the API from a user's browser | CORS allow-list of exact origins, no credentials, no `*`; production refuses non-`https://` origins at startup |
@@ -53,7 +53,7 @@ Backend (`backend/app/core/security.py`, `config.py`, `main.py`):
 
 - Security headers on every answer, including errors and 500s: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; `Cache-Control: no-store` on `/datasets/*`.
 - Middleware order, outermost first: security headers, CORS, rate limit, body size limit. CORS wraps the limits so the browser can read 429 and 413 answers.
-- `NEXUS_ENVIRONMENT=production` fails at startup if any CORS origin is not `https://`.
+- `NODUX_ENVIRONMENT=production` fails at startup if any CORS origin is not `https://`.
 
 Frontend (`frontend/src/lib/securityHeaders.ts`, wired in `next.config.ts`):
 
@@ -63,7 +63,7 @@ Frontend (`frontend/src/lib/securityHeaders.ts`, wired in `next.config.ts`):
 ## Known limits
 
 - **Rate limit is per process.** Several workers each count separately, so production runs one worker (`render.yaml`).
-- **Client IP behind a proxy** comes from `NEXUS_TRUSTED_PROXY_HOPS` (M10): with `N`, the `X-Forwarded-For` entry N places from the right, the one the outermost trusted proxy writes. On Render it is `3` (client, Cloudflare edge, Render internal; measured, see docs/DEPLOYMENT.md). Entries to its left are client-sent and ignored, so a forged header cannot dodge the limit. uvicorn's `--proxy-headers --forwarded-allow-ips='*'` is not used: it trusts the leftmost, forgeable entry. Check the hop count after the first deploy (docs/DEPLOYMENT.md).
+- **Client IP behind a proxy** comes from `NODUX_TRUSTED_PROXY_HOPS` (M10): with `N`, the `X-Forwarded-For` entry N places from the right, the one the outermost trusted proxy writes. On Render it is `3` (client, Cloudflare edge, Render internal; measured, see docs/DEPLOYMENT.md). Entries to its left are client-sent and ignored, so a forged header cannot dodge the limit. uvicorn's `--proxy-headers --forwarded-allow-ips='*'` is not used: it trusts the leftmost, forgeable entry. Check the hop count after the first deploy (docs/DEPLOYMENT.md).
 - **CSP allows inline scripts.** The theme boot script and Next.js inline payloads need it; nonces would make every page dynamic. Revisit if the app ever renders user HTML.
 - **HTTPS and HSTS** are the host's job (Vercel and Render serve HTTPS with HSTS); not set here because the app runs on `http://localhost` in development.
 - **Third-party media removed (M10).** The landing slabs are our own WebGL2 scene (`components/landing/slabs-gl/`) with a poster rendered from it; the CSP allows no external host for images or media.
