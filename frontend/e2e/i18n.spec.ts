@@ -17,7 +17,6 @@ const ENGLISH_UI_PREFIXES = ["API online", "API offline", "API: checking", "Earl
 type Copy = {
   locale: "es" | "fr";
   sample: string;
-  explore: string;
   nav: string;
   pages: { columns: string; relationships: string; trends: string; ask: string };
   standsOut: string;
@@ -31,7 +30,6 @@ const COPIES: Copy[] = [
   {
     locale: "es",
     sample: "Probar Encuesta de clientes",
-    explore: "Explorar",
     nav: "Páginas del explorador",
     pages: { columns: "Columnas", relationships: "Relaciones", trends: "Tendencias", ask: "Preguntar" },
     standsOut: "Lo que destaca",
@@ -43,7 +41,6 @@ const COPIES: Copy[] = [
   {
     locale: "fr",
     sample: "Essayer Enquête clients",
-    explore: "Explorer",
     nav: "Pages de l’explorateur",
     pages: { columns: "Colonnes", relationships: "Relations", trends: "Tendances", ask: "Questions" },
     standsOut: "Ce qui ressort",
@@ -75,7 +72,6 @@ for (const copy of COPIES) {
     // a wider page makes phones zoom out and hides the bottom tab bar.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await sample.click();
-    await page.getByRole("button", { name: copy.explore, exact: true }).click();
 
     const nav = page.getByRole("navigation", { name: copy.nav });
     await expect(page.getByRole("heading", { name: copy.standsOut })).toBeVisible();

@@ -5,6 +5,8 @@ export const SAMPLES = [
   { id: "messy", label: "Messy Excel", url: "/samples/nodux-messy-sample-synthetic.xlsx" },
 ] as const;
 
+export type SampleId = (typeof SAMPLES)[number]["id"];
+
 /** Fetch a sample and wrap it as a File, as if the user had picked it. */
 export async function loadSample(url: string): Promise<File> {
   const response = await fetch(url, { cache: "force-cache" });

@@ -26,7 +26,13 @@ export const appEn = {
     dropHere: "Drop a file here, or",
     choose: "Choose a file",
     limits: "CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is never saved: the server holds it in memory while you work (15 min idle at most).",
-    samplesIntro: "Or try a sample (synthetic data):",
+    samplesTitle: "Try a sample (synthetic data)",
+    sampleLines: {
+      sales: "Orders with dates, categories and prices: revenue, margins and trends.",
+      survey: "600 answers: who is satisfied, by country and age.",
+      messy: "A real-life workbook: title rows, a totals row, formulas. Watch it get cleaned.",
+    },
+    ownFile: "Or use your own file",
     trySample: "Try {label}",
     download: "Download",
     downloadSr: "{label} sample",
@@ -283,6 +289,8 @@ export const appEn = {
   },
   explorer: {
     exportCsv: "Download this view (CSV)",
+    cleaned: "Fixes made while reading this file: {count}.",
+    seeColumns: "See them in the columns view",
     exporting: "Preparing file…",
     exportFailed: "The file could not be created.",
     pages: {

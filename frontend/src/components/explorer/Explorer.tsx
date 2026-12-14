@@ -34,6 +34,8 @@ type Props = {
   sheet: string | null;
   overrides: KindOverrides;
   totalRows: number;
+  /** Fixes made while reading the file (header found, totals row dropped, ...). */
+  cleanedCount?: number;
   onBack(): void;
 };
 
@@ -41,7 +43,7 @@ type Props = {
  * The generic explorer. Every figure comes from /explore; a filter change
  * sends the file again with the new filters and the backend recomputes.
  */
-export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
+export function Explorer({ file, sheet, overrides, totalRows, cleanedCount = 0, onBack }: Props) {
   const { t, locale } = useAppText();
   const e = t.explorer;
   const [request, setRequest] = useState<Request>({ filters: [] });
@@ -135,6 +137,14 @@ export function Explorer({ file, sheet, overrides, totalRows, onBack }: Props) {
             {file.name}
             {sheet ? ` · ${sheet}` : ""}
           </p>
+          {cleanedCount > 0 && (
+            <p className="mt-1 text-small text-fg-soft" data-testid="cleaned-line">
+              {fill(e.cleaned, { count: formatCount(cleanedCount, locale) })}{" "}
+              <button type="button" className="link-quiet" onClick={onBack}>
+                {e.seeColumns}
+              </button>
+            </p>
+          )}
           {!onDashboard && (
             <div className="mt-3">
               {/* data.filters: the file matches the figures on screen, not a filter still loading. */}

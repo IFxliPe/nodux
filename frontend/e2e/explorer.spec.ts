@@ -35,6 +35,8 @@ test.describe("generic upload and explorer", () => {
   test("sales sample offers both explorer and sales dashboard", async ({ page }) => {
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Retail sales" }).click();
+    // A sample opens on the Dashboard; the columns view is one click back.
+    await page.getByRole("button", { name: "← Back to columns" }).click();
     await expect(page.getByRole("button", { name: "Open sales dashboard" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Explore" })).toBeVisible();
   });
@@ -44,7 +46,6 @@ test.describe("generic upload and explorer", () => {
     const errors = collectErrors(page);
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
-    await page.getByRole("button", { name: "Explore" }).click();
     const nav = page.getByRole("navigation", { name: "Explorer pages" });
     await expect(page.locator("dt", { hasText: /^Rows$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("600");
 
@@ -70,7 +71,6 @@ test.describe("generic upload and explorer", () => {
     await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
-    await page.getByRole("button", { name: "Explorar" }).click();
     const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
     await expect(page.locator("dt", { hasText: /^Filas$/ }).locator("xpath=following-sibling::dd[1]")).toHaveText("600");
     // Completeness uses a decimal comma and a no-break space before %.
@@ -101,7 +101,6 @@ test.describe("generic upload and explorer", () => {
     await page.addInitScript(() => localStorage.setItem("nodux-theme", "dark"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
-    await page.getByRole("button", { name: "Explore" }).click();
     await page.getByRole("navigation", { name: "Explorer pages" }).getByRole("button", { name: "Relationships" }).click();
     // Wait for the answer: scanning while the page animates in measures blended colours.
     await expect(page.getByText("Association, not causation.")).toBeVisible();
@@ -116,6 +115,7 @@ test.describe("generic upload and explorer", () => {
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
     await expect(page.getByRole("button", { name: "Try Retail sales" })).toBeDisabled();
+    await page.getByRole("button", { name: "← Back to columns" }).click();
     await expect(page.getByText("600 rows · 11 columns")).toBeVisible();
   });
 });

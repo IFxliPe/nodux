@@ -142,3 +142,36 @@ test.describe("type overrides", () => {
     await expect(page.getByRole("button", { name: "Explore", exact: true })).toBeEnabled();
   });
 });
+
+test.describe("sample cards (first visit)", () => {
+  for (const theme of ["light", "dark"] as const) {
+    test(`cards come before the drop zone, ${theme} theme`, async ({ page }) => {
+      await page.addInitScript((value) => localStorage.setItem("nodux-theme", value), theme);
+      await page.goto("/upload");
+      const cards = page.locator("#sample li");
+      await expect(cards).toHaveCount(3);
+      await expect(page.getByRole("heading", { name: "Try a sample (synthetic data)" })).toBeVisible();
+      await expect(cards.first()).toContainText("Orders with dates, categories and prices");
+      const cardsBox = await page.locator("#sample").boundingBox();
+      const ownBox = await page.getByRole("heading", { name: "Or use your own file" }).boundingBox();
+      expect(cardsBox && ownBox && cardsBox.y + cardsBox.height <= ownBox.y).toBe(true);
+      await expectNoHorizontalScroll(page);
+      await expectNoSeriousA11yViolations(page);
+    });
+  }
+
+  test("a sample is sent by id and opens on the Dashboard", async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/upload");
+    const profileRequest = page.waitForRequest((r) => r.url().endsWith("/api/v1/datasets/profile"));
+    await page.getByRole("button", { name: "Try Customer survey" }).click();
+    const body = (await profileRequest).postDataBuffer()?.toString("latin1") ?? "";
+    expect(body).toContain('name="sample"');
+    expect(body).toContain("survey");
+    expect(body).not.toContain('name="file"');
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible({ timeout: 5_000 });
+    // No cleaning on this sample: no cleaned line.
+    await expect(page.getByTestId("cleaned-line")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

@@ -24,7 +24,13 @@ export const appFr: AppMessages = {
     dropHere: "Déposez un fichier ici, ou",
     choose: "Choisir un fichier",
     limits: "CSV ou Excel (.xlsx), jusqu’à 5\u202fMo, 50\u202f000 lignes et 200 colonnes. Le fichier n’est jamais enregistré : le serveur le garde en mémoire pendant votre travail (15 min d’inactivité au plus).",
-    samplesIntro: "Ou essayez un exemple (données synthétiques)\u202f:",
+    samplesTitle: "Essayez un exemple (données synthétiques)",
+    sampleLines: {
+      sales: "Des commandes avec dates, catégories et prix\u202f: chiffre d’affaires, marges et tendances.",
+      survey: "600 réponses\u202f: qui est satisfait, par pays et par âge.",
+      messy: "Un classeur réel\u202f: lignes de titre, une ligne de totaux, des formules. Regardez-le se nettoyer.",
+    },
+    ownFile: "Ou utilisez votre propre fichier",
     trySample: "Essayer {label}",
     download: "Télécharger",
     downloadSr: "exemple {label}",
@@ -282,6 +288,8 @@ export const appFr: AppMessages = {
   },
   explorer: {
     exportCsv: "Télécharger cette vue (CSV)",
+    cleaned: "Corrections faites à la lecture du fichier\u202f: {count}.",
+    seeColumns: "Les voir dans la vue des colonnes",
     exporting: "Préparation du fichier…",
     exportFailed: "Le fichier n’a pas pu être créé.",
     pages: {

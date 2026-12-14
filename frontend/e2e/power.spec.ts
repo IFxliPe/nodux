@@ -23,7 +23,6 @@ function meanOf(file: string, name: string): string {
 async function openSample(page: Page, sample: "Customer survey" | "Retail sales") {
   await page.goto("/upload");
   await page.getByRole("button", { name: `Try ${sample}` }).click();
-  await page.getByRole("button", { name: "Explore" }).click();
   await expect(page.locator(".dv-headline")).toBeVisible();
 }
 
@@ -181,7 +180,6 @@ test.describe("dashboard power tools", () => {
     await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: /Probar .*encuesta/i }).click();
-    await page.getByRole("button", { name: "Explorar" }).click();
     await expect(page.getByRole("button", { name: /^Buscar y comandos/ })).toBeVisible();
     await page.keyboard.press("Control+k");
     await expect(page.getByRole("dialog", { name: "Paleta de comandos" })).toBeVisible();

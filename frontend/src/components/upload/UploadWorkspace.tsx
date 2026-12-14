@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { ApiError, forgetTable, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
-import { SAMPLES, loadSample } from "@/lib/explore/samples";
+import { rememberSample } from "@/lib/api/tableTokens";
+import { SAMPLES, loadSample, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { useDelayedFlag } from "@/lib/useDelayedFlag";
@@ -63,7 +64,7 @@ export function UploadWorkspace() {
     nextSheet: string | null,
     nextOverrides: KindOverrides,
     keepProfile: boolean,
-  ) {
+  ): Promise<boolean> {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
@@ -86,8 +87,9 @@ export function UploadWorkspace() {
       lastGoodRef.current = { sheet: result.sheet, overrides: nextOverrides };
       setProfileKey((k) => k + 1);
       setStatus({ kind: "idle" });
+      return true;
     } catch (error: unknown) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       const message =
         error instanceof ApiError ? errorText(t, error.code, error.message) : t.upload.readFailed;
       if (keepProfile) {
@@ -98,6 +100,7 @@ export function UploadWorkspace() {
         setProfileKey((k) => k + 1);
       }
       setStatus({ kind: "error", name: next.name, message });
+      return false;
     }
   }
 
@@ -106,12 +109,17 @@ export function UploadWorkspace() {
     if (next) void runProfile(next, null, {}, false);
   }
 
-  async function trySample(url: string) {
+  /**
+   * A public sample: the file is fetched (the sales flow and the download
+   * need it), but the server is sent its id, and it opens on the Dashboard.
+   */
+  async function trySample(id: SampleId, url: string) {
     // Busy from the download on: no second pick can start while this one runs.
     setStatus({ kind: "loading", name: url.split("/").pop() ?? url });
     try {
       const sample = await loadSample(url);
-      await runProfile(sample, null, {}, false);
+      rememberSample(sample, id);
+      if (await runProfile(sample, null, {}, false)) setView("explore");
     } catch {
       setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: t.upload.sampleFailed });
     }
@@ -138,6 +146,7 @@ export function UploadWorkspace() {
         sheet={sheet}
         overrides={overrides}
         totalRows={profile.rows}
+        cleanedCount={profile.notices.length}
         onBack={() => setView("profile")}
       />
     );
@@ -145,6 +154,35 @@ export function UploadWorkspace() {
 
   return (
     <div>
+      <section id="sample" aria-labelledby={`${inputId}-samples`}>
+        <h2 id={`${inputId}-samples`} className="text-lg font-semibold">
+          {t.upload.samplesTitle}
+        </h2>
+        <ul className="mt-3 grid gap-3 md:grid-cols-3">
+          {SAMPLES.map((sample) => (
+            <li key={sample.id} className="flex flex-col gap-3 border border-line px-4 py-4">
+              <p className="font-medium">{t.upload.samples[sample.id]}</p>
+              <p className="flex-1 text-small text-fg-soft">{t.upload.sampleLines[sample.id]}</p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <button
+                  type="button"
+                  className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void trySample(sample.id, sample.url)}
+                >
+                  {fill(t.upload.trySample, { label: t.upload.samples[sample.id] })}
+                </button>
+                <a href={sample.url} download className="link-quiet text-small">
+                  {t.upload.download}
+                  <span className="sr-only"> {fill(t.upload.downloadSr, { label: t.upload.samples[sample.id] })}</span>
+                </a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <h2 className="mt-8 text-lg font-semibold">{t.upload.ownFile}</h2>
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -156,7 +194,7 @@ export function UploadWorkspace() {
           setDragging(false);
           pick(event.dataTransfer.files);
         }}
-        className={`flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center transition-colors ${
+        className={`mt-3 flex flex-col items-center gap-4 border border-dashed px-6 py-12 text-center transition-colors ${
           dragging ? "border-accent bg-surface" : "border-line"
         }`}
       >
@@ -179,27 +217,6 @@ export function UploadWorkspace() {
         <p className="text-small text-fg-mute">
           {t.upload.limits}
         </p>
-        <div id="sample" className="flex flex-col items-center gap-2">
-          <p className="text-small text-fg-soft">{t.upload.samplesIntro}</p>
-          <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-            {SAMPLES.map((sample) => (
-              <li key={sample.id} className="flex flex-wrap items-center justify-center gap-x-3">
-                <button
-                  type="button"
-                  className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                  disabled={busy}
-                  onClick={() => void trySample(sample.url)}
-                >
-                  {fill(t.upload.trySample, { label: t.upload.samples[sample.id] })}
-                </button>
-                <a href={sample.url} download className="link-quiet text-small">
-                  {t.upload.download}
-                  <span className="sr-only"> {fill(t.upload.downloadSr, { label: t.upload.samples[sample.id] })}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
 
       <div aria-live="polite" className="mt-6 min-h-6">

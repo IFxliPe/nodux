@@ -9,18 +9,22 @@ test.describe("messy Excel sample", () => {
     const errors = collectErrors(page);
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Messy Excel" }).click();
-    await expect(page.getByRole("button", { name: "Explore" })).toBeVisible({ timeout: 30_000 });
-
-    for (const words of ["above the header", "total row", "empty column"]) {
-      await expect(page.getByText(words, { exact: false }).first()).toBeVisible();
-    }
-    await expectNoSeriousA11yViolations(page);
-
-    await page.getByRole("button", { name: "Explore" }).click();
+    // A sample opens on the Dashboard; the cleaning is summed up in one line.
     const headline = page.locator(".dv-headline");
     await expect(headline).toBeVisible({ timeout: 30_000 });
     const text = (await headline.innerText()).trim();
     expect(text.includes("Âge") && text.includes("Tranche d'âge"), text).toBe(false);
+    await expect(page.getByTestId("cleaned-line")).toContainText(/Fixes made while reading this file: \d+\./);
+    await expectNoSeriousA11yViolations(page);
+
+    // Its button opens the columns view with the notices.
+    await page.getByRole("button", { name: "See them in the columns view" }).click();
+    await expect(page.getByRole("button", { name: "Explore" })).toBeVisible();
+    for (const words of ["above the header", "total row", "empty column"]) {
+      await expect(page.getByText(words, { exact: false }).first()).toBeVisible();
+    }
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole("button", { name: "Explore" }).click();
 
     const nav = page.getByRole("navigation", { name: "Explorer pages" });
     await nav.getByRole("button", { name: "Columns" }).click();
@@ -36,6 +40,7 @@ test.describe("messy Excel sample", () => {
     await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Probar Excel desordenado" }).click();
+    await page.getByRole("button", { name: "Verlas en la vista de columnas" }).click({ timeout: 30_000 });
     await expect(page.getByText("Se omitieron 2 fila(s) sobre el encabezado")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Se quitaron 1 fila(s) de total al final")).toBeVisible();
   });

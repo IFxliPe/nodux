@@ -10,11 +10,12 @@ function body(request: Request): string {
 
 const sendsToken = (request: Request) => body(request).includes('name="table_token"');
 const sendsFile = (request: Request) => body(request).includes('name="file"');
+const sendsSample = (request: Request) => body(request).includes('name="sample"');
 
 async function trySurvey(page: Page) {
   await page.goto("/upload");
   await page.getByRole("button", { name: "Try Customer survey" }).click();
-  await expect(page.getByRole("button", { name: "Explore" })).toBeVisible();
+  await expect(page.locator(".dv-headline")).toBeVisible();
 }
 
 test.describe("table cache", () => {
@@ -24,8 +25,6 @@ test.describe("table cache", () => {
       if (TABLE_CALLS.test(new URL(request.url()).pathname)) calls.push(request);
     });
     await trySurvey(page);
-    await page.getByRole("button", { name: "Explore" }).click();
-    await expect(page.locator(".dv-headline")).toBeVisible();
 
     const nav = page.getByRole("navigation", { name: "Explorer pages" });
     await nav.getByRole("button", { name: "Columns" }).click();
@@ -41,7 +40,7 @@ test.describe("table cache", () => {
     }
   });
 
-  test("an expired token is recovered silently", async ({ page }) => {
+  test("an expired sample token is recovered silently with the sample id", async ({ page }) => {
     let expired = 0;
     const retried: Request[] = [];
     await page.route("**/api/v1/datasets/dashboard", async (route) => {
@@ -61,13 +60,12 @@ test.describe("table cache", () => {
       await route.continue();
     });
     await trySurvey(page);
-    await page.getByRole("button", { name: "Explore" }).click();
-    await expect(page.locator(".dv-headline")).toBeVisible();
     // Next.js adds an empty role="alert" route announcer: only alerts with text are errors.
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(expired).toBe(1);
     expect(retried.length).toBeGreaterThanOrEqual(1);
-    expect(sendsFile(retried[0])).toBe(true);
+    expect(sendsSample(retried[0])).toBe(true);
+    expect(sendsFile(retried[0])).toBe(false);
     expect(sendsToken(retried[0])).toBe(false);
   });
 
@@ -79,7 +77,7 @@ test.describe("table cache", () => {
     await page.goto("/upload");
     await page.getByRole("button", { name: "Try Customer survey" }).click();
     await expect(page.getByText(SLOW_HINT)).toBeVisible({ timeout: 9_000 });
-    await expect(page.getByRole("button", { name: "Explore" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".dv-headline")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(SLOW_HINT)).toHaveCount(0);
   });
 });

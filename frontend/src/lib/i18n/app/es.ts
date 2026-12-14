@@ -23,7 +23,13 @@ export const appEs: AppMessages = {
     dropHere: "Suelta un archivo aquí, o",
     choose: "Elige un archivo",
     limits: "CSV o Excel (.xlsx), hasta 5 MB, 50.000 filas y 200 columnas. El archivo nunca se guarda: el servidor lo mantiene en memoria mientras trabajas (15 min de inactividad como máximo).",
-    samplesIntro: "O prueba un ejemplo (datos sintéticos):",
+    samplesTitle: "Prueba un ejemplo (datos sintéticos)",
+    sampleLines: {
+      sales: "Pedidos con fechas, categorías y precios: ingresos, márgenes y tendencias.",
+      survey: "600 respuestas: quién está satisfecho, por país y edad.",
+      messy: "Un libro de Excel real: filas de título, una fila de totales, fórmulas. Mira cómo se limpia.",
+    },
+    ownFile: "O usa tu propio archivo",
     trySample: "Probar {label}",
     download: "Descargar",
     downloadSr: "ejemplo {label}",
@@ -279,6 +285,8 @@ export const appEs: AppMessages = {
   },
   explorer: {
     exportCsv: "Descargar esta vista (CSV)",
+    cleaned: "Correcciones hechas al leer este archivo: {count}.",
+    seeColumns: "Verlas en la vista de columnas",
     exporting: "Preparando archivo…",
     exportFailed: "No se pudo crear el archivo.",
     pages: {

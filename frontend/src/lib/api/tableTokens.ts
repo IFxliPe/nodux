@@ -1,3 +1,5 @@
+import type { SampleId } from "@/lib/explore/samples";
+
 /**
  * Server table tokens, one per File object (M15a).
  *
@@ -21,4 +23,20 @@ export function rememberToken(file: File, token: string | null | undefined): voi
 
 export function dropToken(file: File): void {
   tokens.delete(file);
+}
+
+/**
+ * Files that are one of the public samples (M15c). The server keeps those
+ * parsed for good, so the client sends `sample=<id>` instead of the bytes,
+ * also when a token has expired. Only files made by "Try ..." are marked:
+ * an uploaded file named like a sample is always sent as a file.
+ */
+const samples = new WeakMap<File, SampleId>();
+
+export function rememberSample(file: File, id: SampleId): void {
+  samples.set(file, id);
+}
+
+export function sampleFor(file: File): SampleId | undefined {
+  return samples.get(file);
 }

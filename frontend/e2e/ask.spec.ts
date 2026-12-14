@@ -17,7 +17,6 @@ async function openAsk(page: Page, theme: "light" | "dark" = "light") {
   await page.addInitScript((t) => localStorage.setItem("nodux-theme", t), theme);
   await page.goto("/upload");
   await page.getByRole("button", { name: "Try Customer survey" }).click();
-  await page.getByRole("button", { name: "Explore" }).click();
   const nav = page.getByRole("navigation", { name: "Explorer pages" });
   await nav.getByRole("button", { name: "Ask" }).click();
   await expect(nav.getByRole("button", { name: "Ask" })).toHaveAttribute("aria-current", "page");
@@ -136,7 +135,6 @@ test.describe("Ask answer across pages and languages", () => {
     await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
     await page.goto("/upload");
     await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
-    await page.getByRole("button", { name: "Explorar" }).click();
     const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
     await nav.getByRole("button", { name: "Preguntar" }).click();
     await expect(page.getByRole("button", { name: /^promedio de / })).toBeVisible();

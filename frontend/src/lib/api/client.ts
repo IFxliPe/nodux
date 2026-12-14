@@ -20,7 +20,8 @@ import {
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 import { isDashboardPack, type DashboardPack } from "./dashboardTypes";
 import type { Locale } from "@/lib/i18n/locale";
-import { dropToken, rememberToken, tokenFor } from "./tableTokens";
+import { dropToken, rememberToken, sampleFor, tokenFor } from "./tableTokens";
+import type { SampleId } from "@/lib/explore/samples";
 
 /**
  * Base URL of the Nodux Studio backend.
@@ -206,12 +207,19 @@ export interface TableOptions {
 }
 
 /**
- * Multipart form for the generic endpoints. With a server table token the
- * token replaces the file. Empty options are left out.
+ * Multipart form for the generic endpoints. The table goes as, in order of
+ * preference: the server table token, the public sample id, the file.
+ * Empty options are left out.
  */
-export function tableForm(file: File, { sheet, overrides, filters }: TableOptions, token?: string): FormData {
+export function tableForm(
+  file: File,
+  { sheet, overrides, filters }: TableOptions,
+  token?: string,
+  sample?: SampleId,
+): FormData {
   const form = new FormData();
   if (token) form.append("table_token", token);
+  else if (sample) form.append("sample", sample);
   else form.append("file", file);
   if (sheet) form.append("sheet", sheet);
   if (overrides && Object.keys(overrides).length > 0) {
@@ -221,25 +229,29 @@ export function tableForm(file: File, { sheet, overrides, filters }: TableOption
   return form;
 }
 
+type TableBuild = (token: string | undefined, sample: SampleId | undefined) => FormData;
+
 /**
  * Send a generic-endpoint form, with the file's table token when one is
- * known. If the server no longer has the table (410 table_expired), drop the
- * token and send the same form with the file, once. Any other error, or an
- * abort, is rethrown as is.
+ * known (else the sample id for a public sample). If the server no longer has
+ * the table (410 table_expired), drop the token and send the same form with
+ * the sample id or the file, once. Any other error, or an abort, is rethrown
+ * as is.
  */
 async function sendWithTable<T>(
   file: File,
-  build: (token: string | undefined) => FormData,
+  build: TableBuild,
   send: (form: FormData) => Promise<T>,
 ): Promise<T> {
   const token = tokenFor(file);
+  const sample = sampleFor(file);
   try {
-    return await send(build(token));
+    return await send(build(token, sample));
   } catch (error) {
     const expired = error instanceof ApiError && error.status === 410 && error.code === "table_expired";
     if (!token || !expired) throw error;
     dropToken(file);
-    return send(build(undefined));
+    return send(build(undefined, sample));
   }
 }
 
@@ -247,7 +259,7 @@ async function sendWithTable<T>(
 async function tableJson<T extends { table_token?: string | null }>(
   path: string,
   file: File,
-  build: (token: string | undefined) => FormData,
+  build: TableBuild,
   isValid: (value: unknown) => value is T,
   signal?: AbortSignal,
 ): Promise<T> {
@@ -291,7 +303,7 @@ export async function profileDataset(
   options: TableOptions = {},
   signal?: AbortSignal,
 ): Promise<ProfileResponse> {
-  return tableJson("/datasets/profile", file, (token) => tableForm(file, options, token), isProfileResponse, signal);
+  return tableJson("/datasets/profile", file, (token, sample) => tableForm(file, options, token, sample), isProfileResponse, signal);
 }
 
 /** Profile plus overview, relationships, groups, time series and insights. */
@@ -300,7 +312,7 @@ export async function exploreDataset(
   options: TableOptions = {},
   signal?: AbortSignal,
 ): Promise<ExploreResponse> {
-  return tableJson("/datasets/explore", file, (token) => tableForm(file, options, token), isExploreResponse, signal);
+  return tableJson("/datasets/explore", file, (token, sample) => tableForm(file, options, token, sample), isExploreResponse, signal);
 }
 
 /** A typed question, or a query from the guided builder. */
@@ -313,8 +325,8 @@ export async function askDataset(
   ask: AskInput,
   signal?: AbortSignal,
 ): Promise<QueryResponse> {
-  const build = (token: string | undefined) => {
-    const form = tableForm(file, options, token);
+  const build: TableBuild = (token, sample) => {
+    const form = tableForm(file, options, token, sample);
     if ("text" in ask) form.append("text", ask.text);
     else form.append("query", JSON.stringify(ask.query));
     return form;
@@ -333,8 +345,8 @@ export async function exportExplore(
   signal?: AbortSignal,
 ): Promise<{ blob: Blob; filename: string }> {
   // The export uses a known token but never creates one on the server.
-  const build = (token: string | undefined) => {
-    const form = tableForm(file, options, token);
+  const build: TableBuild = (token, sample) => {
+    const form = tableForm(file, options, token, sample);
     form.append("locale", locale);
     return form;
   };
@@ -353,7 +365,7 @@ export async function dashboardPack(
   return tableJson(
     "/datasets/dashboard",
     file,
-    (token) => tableForm(file, tableOptions, token),
+    (token, sample) => tableForm(file, tableOptions, token, sample),
     isDashboardPack,
     signal,
   );

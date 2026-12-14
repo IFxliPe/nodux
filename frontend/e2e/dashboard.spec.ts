@@ -37,7 +37,6 @@ function emptyProductMonth(): { product: string; month: number } {
 async function openSample(page: Page, sample: "Customer survey" | "Retail sales") {
   await page.goto("/upload");
   await page.getByRole("button", { name: `Try ${sample}` }).click();
-  await page.getByRole("button", { name: "Explore" }).click();
   await expect(page.locator(".dv-headline")).toBeVisible();
 }
 

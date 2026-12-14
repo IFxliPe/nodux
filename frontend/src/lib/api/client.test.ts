@@ -10,7 +10,7 @@ import {
   reportFilename,
   tableForm,
 } from "./client";
-import { rememberToken, tokenFor } from "./tableTokens";
+import { rememberSample, rememberToken, sampleFor, tokenFor } from "./tableTokens";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 describe("reportFilename", () => {
@@ -46,6 +46,17 @@ describe("tableForm", () => {
     expect(JSON.parse(form.get("filters") as string)).toEqual([
       { column: "country", op: "eq", value: "Germany" },
     ]);
+  });
+
+  it("sends the sample id instead of the file when there is no token", () => {
+    const form = tableForm(file, { sheet: "Survey" }, undefined, "messy");
+    expect([...form.keys()]).toEqual(["sample", "sheet"]);
+    expect(form.get("sample")).toBe("messy");
+  });
+
+  it("a token wins over the sample id", () => {
+    const form = tableForm(file, {}, "tok_aaaaaaaaaaaaaaaaaa", "messy");
+    expect([...form.keys()]).toEqual(["table_token"]);
   });
 
   it("omits empty overrides and filters", () => {
@@ -311,6 +322,48 @@ describe("table token", () => {
     expect(otherFields(second)).toEqual(otherFields(first));
     expect(otherFields(second).map(([key]) => key)).toEqual(["sheet", "overrides", "filters", "text"]);
     expect(tokenFor(file)).toBe(NEW_TOKEN);
+  });
+
+  it("a sample file sends sample=<id>, never the bytes", async () => {
+    const file = newFile();
+    rememberSample(file, "survey");
+    expect(sampleFor(file)).toBe("survey");
+    const fetchMock = stubSequence({ status: 200, body: { ...profile, table_token: TOKEN, table_expires_in: 900 } });
+    await profileDataset(file);
+    const form = formOf(fetchMock, 0);
+    expect(form.get("sample")).toBe("survey");
+    expect(form.get("file")).toBe(null);
+    expect(tokenFor(file)).toBe(TOKEN);
+  });
+
+  it("410 on a sample token resends sample=<id>, not the file", async () => {
+    const file = newFile();
+    rememberSample(file, "messy");
+    rememberToken(file, TOKEN);
+    const fetchMock = stubSequence(
+      { status: 410, body: expired },
+      { status: 200, body: { ...explore, table_token: NEW_TOKEN, table_expires_in: 900 } },
+    );
+    await exploreDataset(file, options);
+    const second = formOf(fetchMock, 1);
+    expect(second.get("sample")).toBe("messy");
+    expect(second.get("file")).toBe(null);
+    expect(second.get("table_token")).toBe(null);
+    expect(second.get("filters")).not.toBe(null);
+    expect(tokenFor(file)).toBe(NEW_TOKEN);
+  });
+
+  it("a file never remembered as a sample never sends sample", async () => {
+    const file = newFile();
+    rememberToken(file, TOKEN);
+    const fetchMock = stubSequence(
+      { status: 410, body: expired },
+      { status: 200, body: { ...explore, table_token: NEW_TOKEN, table_expires_in: 900 } },
+    );
+    await exploreDataset(file, options);
+    expect(sampleFor(file)).toBe(undefined);
+    for (const index of [0, 1]) expect(formOf(fetchMock, index).get("sample")).toBe(null);
+    expect(formOf(fetchMock, 1).get("file")).toBeInstanceOf(File);
   });
 
   it("no retry on other errors", async () => {
