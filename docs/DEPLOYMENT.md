@@ -71,12 +71,12 @@ Run them on the deployed URLs before sharing the link.
 
 ### M15b release checks (findings and messy files, v0.10.0)
 
-- [ ] Health reports `0.10.0`.
-- [ ] Messy sample (`/samples/nodux-messy-sample-synthetic.xlsx`): `/profile` lists the notices `title_rows_skipped` (2), `total_rows_dropped` (1), `empty_columns_dropped` (1), `uncached_formulas` (30); 4000 rows, sheet `Survey`.
-- [ ] `Tranche d'âge` has `derived_from` = bracket of `Âge`; `Code pays` = code of `Pays`.
-- [ ] `/dashboard` layout pairs no measure with its own bracket; `Détail` and `Code pays` are not cube dimensions.
-- [ ] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
-- [ ] Timings: messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
+- [x] Health reports `0.10.0`.
+- [x] Messy sample (`/samples/nodux-messy-sample-synthetic.xlsx`): `/profile` lists the notices `title_rows_skipped` (2), `total_rows_dropped` (1), `empty_columns_dropped` (1), `uncached_formulas` (30); 4000 rows, sheet `Survey`.
+- [x] `Tranche d'âge` has `derived_from` = bracket of `Âge`; `Code pays` = code of `Pays`.
+- [x] `/dashboard` layout pairs no measure with its own bracket; `Détail` and `Code pays` are not cube dimensions.
+- [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
+- [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
 ### M15a timings
 
@@ -108,6 +108,27 @@ Live (Render free, v0.9.0, measured 2026-12-10 from a home connection; client-si
 Results against the plan targets: profile and dashboard are under 8 s on both files. Later calls on the survey are well under 3 s. On ADEME, `/explore` sits at the 3 s target (2.6-4.1 s): the time is the explore computation itself on 40 columns (profiling, relationships, insights) on the free instance's small CPU, not the upload. It is a candidate for M15b.
 
 Live checks passed: health `0.9.0`; token 22 characters, `table_expires_in` 900; token answers equal to file answers (survey and ADEME explore compared field by field); survey numbers unchanged (Germany mean satisfaction 3.7671, Colombia 122 rows); unknown token 410 `table_expired`, forget 204, forgotten token 410, file and token together 422 `file_and_token`; the one-column `Lisez-moi` sheet answers 422 `single_column_sheet`, the other sheets 200. Browser (https://nodux-studio.vercel.app, 1440): survey sample upload, dashboard, filter country = Germany, Ask; requests after `/profile` send `table_token` and no file part; footer `API online · Nodux Studio API v0.9.0`; 0 console errors (only the known CSS preload warning).
+
+### M15b timings
+
+Live (Render free, v0.10.0, measured 2026-12-14 from a home connection; client-side wall time, upload included; 3 runs each):
+
+| File | Call | M15a (v0.9.0) | M15b (v0.10.0) | Target |
+|---|---|---|---|---|
+| Messy sample xlsx (824 KB, 4000 x 39 after cleanup) | `/profile` (file) | - | 8.8-9.5 s (median 9.2 s) | 8 s, missed |
+| Messy sample | `/dashboard` (token) | - | 4.4-5.0 s (median 4.8 s) | 8 s |
+| Messy sample | `/explore` with one filter (token), x3 | - | 1.6-2.0 s (median 2.0 s) | 3 s |
+| Messy sample | `/explore` without filters (token) | - | 2.2 s | - |
+| ADEME xlsx (929 KB, 4000 x 40, 6 sheets) | `/profile` (file) | 5.7-6.1 s | 7.4-8.0 s (median 7.8 s) | 8 s |
+| ADEME xlsx | `/dashboard` (token) | 5.9 s | 5.3-6.3 s (median 5.9 s) | 8 s |
+| ADEME xlsx | `/explore` with one filter (token), x3 | 2.6-4.1 s (median 3.0 s) | 1.1-1.2 s (median 1.2 s) | 3 s |
+| ADEME xlsx | `/explore` without filters (token) | 4.0 s | 2.1 s | - |
+
+Local bench, messy sample (`scripts/bench_tables.py`, same day): load 0.75 s, type 1.35 s (derived 0.06 s inside), profile 1.55 s, explore 1.89 s, explore* 0.49 s, pack 2.04 s. Render runs about 4x slower than this PC.
+
+Results against the plan targets: the typed-table cache did its job, `/explore` with a token dropped from 3.0 s to 1.2 s on ADEME (2.0 s on the messy sample). Dashboards stay under 6.5 s. `/profile` is the slow call: the messy sample misses the 8 s target (median 9.2 s) and ADEME sits just under it (7.8 s, up from 6 s in M15a because the first load now also runs header detection, totals and derived-column detection). `/profile` with a file is the first call only; later calls use the token. Candidate for a later milestone: speed up typing on the first load.
+
+Live checks passed: health `0.10.0`; CORS `access-control-allow-origin` = the Vercel origin. Messy sample: sheet `Survey`, 4000 rows, notices `title_rows_skipped` 2, `total_rows_dropped` 1, `empty_columns_dropped` 1, `uncached_formulas` 30; `Tranche d'âge` bracket of `Âge`, `Achats (tranche)` bracket of `Achats / an`, `Code pays` code of `Pays`, `Identifiant` kind `id`; the layout pairs no measure with its own bracket; cube dimensions `Date de réponse`, `Achats (tranche)`, `Tranche d'âge`, `Pays` (no `Détail`, no `Code pays`). ADEME: no notices, 4 bracket pairs found, no bracket pair in the layout, `Identifiant` kind `id`. Browser (https://nodux-studio.vercel.app/upload, Spanish): "Probar Excel desordenado" shows the four notices in Spanish and Spanish number format (4.000 filas); 0 console errors (only the known CSS preload warning).
 
 ## Known trade-offs of the free plans
 
