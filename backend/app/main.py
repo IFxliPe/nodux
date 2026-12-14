@@ -1,10 +1,10 @@
+import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.concurrency import run_in_threadpool
 
 from app.api.datasets import FORM_OVERHEAD_BYTES, _table_limits
 from app.api.datasets import router as datasets_router
@@ -22,9 +22,11 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], float] =
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        # Parse the public samples once, off the event loop, so the first
-        # "Try ..." click is fast. A sample that fails is loaded on first use.
-        await run_in_threadpool(samples.warm)
+        # Parse the public samples once in a background thread, so the server
+        # answers at once and the first "Try ..." click is fast. A request that
+        # comes first loads its sample itself (the store is locked); a sample
+        # that fails is loaded again on first use.
+        threading.Thread(target=samples.warm, name="nodux-samples-warm", daemon=True).start()
         yield
 
     app = FastAPI(

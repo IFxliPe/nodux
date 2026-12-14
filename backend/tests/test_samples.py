@@ -3,6 +3,8 @@
 import io
 import json
 import logging
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -219,4 +221,20 @@ def test_warm_skips_broken_sample(tmp_path: Path, caplog: pytest.LogCaptureFixtu
 def test_startup_warms_every_sample(clock: FakeClock) -> None:
     _, app = make_client(clock)
     with TestClient(app):
+        deadline = time.monotonic() + 20
+        while len(app.state.samples._samples) < len(SAMPLE_FILES) and time.monotonic() < deadline:
+            time.sleep(0.05)
         assert sorted(app.state.samples._samples) == sorted(SAMPLE_FILES)
+
+
+def test_startup_does_not_wait_for_samples(clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    release = threading.Event()
+    monkeypatch.setattr(SampleStore, "warm", lambda self: release.wait(5))
+    _, app = make_client(clock)
+    started = time.monotonic()
+    try:
+        with TestClient(app) as client:
+            assert client.get("/api/v1/health").status_code == 200
+            assert time.monotonic() - started < 2
+    finally:
+        release.set()

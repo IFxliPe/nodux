@@ -78,6 +78,15 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M15c release checks (first visit, v0.11.0)
+
+- [ ] Health reports `0.11.0`.
+- [ ] `/profile` with `sample=survey` (no file) answers 200 with 600 rows and a `table_token`; `sample=nope` answers 422 `unknown_sample`; `sample` + file answers 422 `file_and_token`.
+- [ ] `/dashboard` with `sample=messy` answers 200; the second call is faster (pack memoised).
+- [ ] Browser: /upload shows three sample cards above "Or use your own file"; "Try Customer survey" opens the Dashboard; the request carries `sample`, not the file; "Try Messy Excel" shows the "Fixes made while reading this file" line; 0 console errors.
+- [ ] Timings (warm Render): sample click to Dashboard ≤ 2 s; own-file `/profile` messy and ADEME ≤ 6 s. Record them under "M15c timings".
+- Note: after a sample file is regenerated, run `backend\.venv\Scripts\python.exe backend\scripts\sync_samples.py` (the backend test `test_sample_files_match_frontend` fails until the copies match).
+
 ### M15a timings
 
 Local bench (`backend/scripts/bench_tables.py`, median of 3; timings vary 2-3x with PC load):

@@ -1,7 +1,7 @@
 # Nodux Studio — Architecture
 
 > Describes what exists today. See [ROADMAP.md](ROADMAP.md) for milestones and what comes next.
-> Last verified: 2026-12-14 (v0.10.0).
+> Last verified: 2026-12-14 (v0.11.0).
 
 ## Overview
 
@@ -83,10 +83,11 @@ backend/app/
     ├── profiling, explore, explore_insights, filters, explore_report generic explorer
     ├── dashboard_candidates, dashboard_cube, dashboard_pack, pack_numbers   dashboard pack
     ├── ask_parser, ask_query                                         Ask (rule parser, no LLM)
-    └── table_cache                                                   RAM cache of loaded and typed tables
+    ├── table_cache                                                   RAM cache of loaded and typed tables
+    └── samples                                                       the 3 public samples, parsed once per process (app/samples/)
 ```
 
-Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file or `table_token`); `POST /datasets/table/forget`.
+Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id); `POST /datasets/table/forget`.
 
 - Middleware order: security headers > CORS > rate limit > body size.
 - CORS: only the listed origins, `GET` and `POST`, no credentials. Production refuses non-`https` origins.
