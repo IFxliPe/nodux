@@ -3,13 +3,19 @@
  * the wording comes from the app dictionary (`t.explorer`). Column names and
  * values from the user's file are never translated.
  */
-import type { ColumnKind, GenericInsight, Overview } from "@/lib/api/exploreTypes";
+import type { ColumnKind, DerivedLink, GenericInsight, Overview } from "@/lib/api/exploreTypes";
 import { formatNumber, formatPct } from "@/lib/format";
 import { fill, type AppMessages } from "@/lib/i18n/app";
 import type { Locale } from "@/lib/i18n/locale";
 
 export function kindLabel(t: AppMessages, kind: ColumnKind): string {
   return Object.hasOwn(t.kinds, kind) ? t.kinds[kind] : kind;
+}
+
+/** One line under a column card: this column restates another one (M15b). */
+export function derivedText(t: AppMessages, link: DerivedLink): string {
+  const template = link.relation === "bracket" ? t.explorer.derivedBracket : t.explorer.derivedCode;
+  return fill(template, { column: link.column });
 }
 
 /** Short label for a column warning code; an unknown code is shown as is. */

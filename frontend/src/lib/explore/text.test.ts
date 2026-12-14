@@ -6,6 +6,7 @@ import { appMessages } from "@/lib/i18n/app";
 
 import {
   columnWarningLabel,
+  derivedText,
   completenessText,
   describeExploreInsight as describeWith,
   describeLimitation as limitationWith,
@@ -141,5 +142,23 @@ describe("completenessText", () => {
   it("formats the percent in the locale", () => {
     expect(completenessText(overview, "es")).toBe("95,8\u00a0%");
     expect(completenessText(overview, "en")).toBe("95.8%");
+  });
+});
+
+describe("derivedText", () => {
+  it("derivedText bracket/code in en, es, fr keeps the column name", () => {
+    expect(derivedText(appMessages.en, { column: "Âge", relation: "bracket" })).toBe(
+      "Looks like brackets of Âge; not compared with it.",
+    );
+    expect(derivedText(appMessages.en, { column: "Pays", relation: "code" })).toBe(
+      "Codes for Pays; the analysis uses Pays.",
+    );
+    for (const locale of ["es", "fr"] as const) {
+      for (const relation of ["bracket", "code"] as const) {
+        const text = derivedText(appMessages[locale], { column: "Âge", relation });
+        expect(text).toContain("Âge");
+        expect(text).not.toBe(derivedText(appMessages.en, { column: "Âge", relation }));
+      }
+    }
   });
 });

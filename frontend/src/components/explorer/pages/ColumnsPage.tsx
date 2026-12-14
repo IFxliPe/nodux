@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import type { ColumnProfile } from "@/lib/api/exploreTypes";
 import { isActive } from "@/lib/explore/filters";
-import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
+import { columnWarningLabel, derivedText, kindLabel } from "@/lib/explore/text";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { formatCount, formatNumber, formatPct } from "@/lib/format";
@@ -51,6 +51,11 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
       {column.warnings.length > 0 && (
         <p className="mt-1 text-small text-warn">{column.warnings.map((code) => columnWarningLabel(t, code)).join(" · ")}</p>
       )}
+      {(column.derived_from ?? []).map((link) => (
+        <p key={`${link.relation}:${link.column}`} className="mt-1 text-small text-fg-soft">
+          {derivedText(t, link)}
+        </p>
+      ))}
       <div className="mt-4 space-y-4">
         {column.numeric && (
           <>

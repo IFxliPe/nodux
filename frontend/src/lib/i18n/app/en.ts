@@ -39,6 +39,7 @@ export const appEn = {
     samples: {
       sales: "Retail sales",
       survey: "Customer survey",
+      messy: "Messy Excel",
     },
   },
   profile: {
@@ -324,6 +325,8 @@ export const appEn = {
     ambiguousDates: "Dates in {column} could be read as day/month or month/day.",
     incomplete: "Some results may be incomplete.",
     missingDistinct: "{missing} missing · {distinct} distinct",
+    derivedBracket: "Looks like brackets of {column}; not compared with it.",
+    derivedCode: "Codes for {column}; the analysis uses {column}.",
     min: "Min",
     median: "Median",
     mean: "Mean",

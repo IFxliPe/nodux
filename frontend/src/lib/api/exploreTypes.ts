@@ -61,6 +61,12 @@ export interface TemporalSummary {
   span_days: number;
 }
 
+/** This column restates `column` (M15b): its brackets, or its code. */
+export interface DerivedLink {
+  column: string;
+  relation: "bracket" | "code";
+}
+
 export interface ColumnProfile {
   name: string;
   kind: ColumnKind;
@@ -76,6 +82,8 @@ export interface ColumnProfile {
   decimal_separator: string | null;
   overridden: boolean;
   warnings: string[];
+  /** Missing from a backend older than v0.10.0. */
+  derived_from?: DerivedLink[];
 }
 
 export interface DatasetWarning {

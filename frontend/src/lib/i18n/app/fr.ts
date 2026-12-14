@@ -37,6 +37,7 @@ export const appFr: AppMessages = {
     samples: {
       sales: "Ventes au détail",
       survey: "Enquête clients",
+      messy: "Excel en désordre",
     },
   },
   profile: {
@@ -324,6 +325,8 @@ export const appFr: AppMessages = {
     ambiguousDates: "Les dates de {column} peuvent se lire jour/mois ou mois/jour.",
     incomplete: "Certains résultats peuvent être incomplets.",
     missingDistinct: "{missing} vides · {distinct} distinctes",
+    derivedBracket: "Ressemble à des tranches de {column} ; pas comparée avec elle.",
+    derivedCode: "Codes de {column} ; l’analyse utilise {column}.",
     min: "Min",
     median: "Médiane",
     mean: "Moyenne",
