@@ -169,7 +169,7 @@ test.describe("sample cards (first visit)", () => {
     expect(body).toContain('name="sample"');
     expect(body).toContain("survey");
     expect(body).not.toContain('name="file"');
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole("heading", { level: 2, name: /^Dashboard/ })).toBeVisible({ timeout: 5_000 });
     // No cleaning on this sample: no cleaned line.
     await expect(page.getByTestId("cleaned-line")).toHaveCount(0);
     expect(errors).toEqual([]);
