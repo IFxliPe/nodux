@@ -1,0 +1,45 @@
+amount_dot;amount_comma;mixed;dates_dmy;dates_ambiguous;datetimes;bools_es;id_code;long_text;nulls
+1,234.50;1.234,5;1;31/01/2024;01/02/2024;2024-01-02 10:00:00;Sí;ID-001;note 0;
+-$1,234.50;12,5;2;15/02/2024;03/04/2024;2024-01-03T11:30:00;No;ID-002;note 1;na
+€12;3,0 %;three;28/03/2024;05/06/2024;2024-02-02 00:00:00;NA;ID-003;note 2;N/A
+12%;7;4;30/04/2024;07/08/2024;2024-03-04 23:59:59;sí;ID-004;lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem lorem end;null
+.5;-1,25;five;01/05/2024;09/10/2024;;SI;ID-005;note 4;None
+-0;1.000;6.5;13/06/2024;11/12/2024;2024-01-02 10:00:00;no;ID-006;note 5;-
+1e5;2,;seven;bad;01/02/2024;2024-01-03T11:30:00;oui;ID-007;note 6;—
+00123;,5;8;31/12/2023;03/04/2024;2024-02-02 00:00:00;Non;ID-008;note 0;nan
+12345678901234567890;€ 4,99;nine;31/01/2024;05/06/2024;2024-03-04 23:59:59;true;ID-009;note 1;#N/A
+1 234,5;1.234.567,89;10;15/02/2024;07/08/2024;;FALSE;ID-010;note 2;NULL
+n/a;1.234,5;1;28/03/2024;09/10/2024;2024-01-02 10:00:00;Sí;ID-011;note 3;  
+-;12,5;2;30/04/2024;11/12/2024;2024-01-03T11:30:00;No;ID-012;note 4;x
+;3,0 %;three;01/05/2024;01/02/2024;2024-02-02 00:00:00;NA;ID-013;note 5;y
++3.25;7;4;13/06/2024;03/04/2024;2024-03-04 23:59:59;sí;ID-014;note 6;
+1,23;-1,25;five;bad;05/06/2024;;SI;ID-015;note 0;na
+1.234.567;1.000;6.5;31/12/2023;07/08/2024;2024-01-02 10:00:00;no;ID-016;note 1;N/A
+£ 7;2,;seven;31/01/2024;09/10/2024;2024-01-03T11:30:00;oui;ID-017;note 2;null
+(5);,5;8;15/02/2024;11/12/2024;2024-02-02 00:00:00;Non;ID-018;note 3;None
+1E-3;€ 4,99;nine;28/03/2024;01/02/2024;2024-03-04 23:59:59;true;ID-019;note 4;-
+inf;1.234.567,89;10;30/04/2024;03/04/2024;;FALSE;ID-020;note 5;—
+nan;1.234,5;1;01/05/2024;05/06/2024;2024-01-02 10:00:00;Sí;ID-021;note 6;nan
+12 %;12,5;2;13/06/2024;07/08/2024;2024-01-03T11:30:00;No;ID-022;note 0;#N/A
+1.2.3;3,0 %;three;bad;09/10/2024;2024-02-02 00:00:00;NA;ID-023;note 1;NULL
+$;7;4;31/12/2023;11/12/2024;2024-03-04 23:59:59;sí;ID-024;note 2;  
+%;-1,25;five;31/01/2024;01/02/2024;;SI;ID-025;note 3;x
+3.;1.000;6.5;15/02/2024;03/04/2024;2024-01-02 10:00:00;no;ID-026;note 4;y
+-.5;2,;seven;28/03/2024;05/06/2024;2024-01-03T11:30:00;oui;ID-027;note 5;
+1 000;,5;8;30/04/2024;07/08/2024;2024-02-02 00:00:00;Non;ID-028;note 6;na
+12,345,678.9;€ 4,99;nine;01/05/2024;09/10/2024;2024-03-04 23:59:59;true;ID-029;note 0;N/A
+0.1e+2;1.234.567,89;10;13/06/2024;11/12/2024;;FALSE;ID-030;note 1;null
+1,234.50;1.234,5;1;bad;01/02/2024;2024-01-02 10:00:00;Sí;ID-031;note 2;None
+-$1,234.50;12,5;2;31/12/2023;03/04/2024;2024-01-03T11:30:00;No;ID-032;note 3;-
+€12;3,0 %;three;31/01/2024;05/06/2024;2024-02-02 00:00:00;NA;ID-033;note 4;—
+12%;7;4;15/02/2024;07/08/2024;2024-03-04 23:59:59;sí;ID-034;note 5;nan
+.5;-1,25;five;28/03/2024;09/10/2024;;SI;ID-035;note 6;#N/A
+-0;1.000;6.5;30/04/2024;11/12/2024;2024-01-02 10:00:00;no;ID-036;note 0;NULL
+1e5;2,;seven;01/05/2024;01/02/2024;2024-01-03T11:30:00;oui;ID-037;note 1;  
+00123;,5;8;13/06/2024;03/04/2024;2024-02-02 00:00:00;Non;ID-038;note 2;x
+12345678901234567890;€ 4,99;nine;bad;05/06/2024;2024-03-04 23:59:59;true;ID-039;note 3;y
+1 234,5;1.234.567,89;10;31/12/2023;07/08/2024;;FALSE;ID-040;note 4;
+n/a;1.234,5;1;31/01/2024;09/10/2024;2024-01-02 10:00:00;Sí;ID-041;note 5;na
+-;12,5;2;15/02/2024;11/12/2024;2024-01-03T11:30:00;No;ID-042;note 6;N/A
+;3,0 %;three;28/03/2024;01/02/2024;2024-02-02 00:00:00;NA;ID-043;note 0;null
++3.25;7;4;30/04/2024;03/04/2024;2024-03-04 23:59:59;sí;ID-044;note 1;None

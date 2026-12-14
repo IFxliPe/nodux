@@ -1,0 +1,1171 @@
+{
+ "messy-rebuilt.xlsx|Read me|default": {
+  "error": "AppError: single_column_sheet"
+ },
+ "messy-rebuilt.xlsx||default": {
+  "loaded": {
+   "cells": {
+    "Abonné": "30d1420e889dca00",
+    "Achats (tranche)": "49375aafa9381b96",
+    "Achats / an": "9203a3b79c2af995",
+    "Ancienneté (mois)": "e8b193d3e3e67db4",
+    "Budget annuel (€)": "96d8d71d34d029bc",
+    "Canal": "e45ba01d2bc4be1b",
+    "Catégorie préférée": "a8b8cb845387f7cf",
+    "Code pays": "4bd191e35fc325a4",
+    "Commentaire": "2f4736a7821fb152",
+    "Date d'inscription": "a82fb95d8364c5e4",
+    "Date de réponse": "276d9f13ffde267b",
+    "Distance magasin (km)": "19bc325626cbdc32",
+    "Détail": "0fd48a7a4e079f40",
+    "Genre": "5a4c11ead12223d5",
+    "Identifiant": "d8dff427261ef145",
+    "Mode de paiement": "eff5770d2c82672a",
+    "Note produit": "a2744f32c7f20516",
+    "Panier moyen (€)": "e01e9bafabe523d8",
+    "Pays": "f85dabb277a79593",
+    "Points cumulés": "5c0414b74f73ef2e",
+    "Q1 Qualité": "ef9aea619d26bb06",
+    "Q2 Prix": "040bf65509352c25",
+    "Q3 Service": "6d290edd03f5bdc8",
+    "Q4 Livraison": "b743b8a9678aea0c",
+    "Q5 Site web": "26c1ad399cc8a55a",
+    "Remise (%)": "494c5d91b7f20032",
+    "Retours / an": "578fbac4e643fc33",
+    "Revenu mensuel (€)": "82ea8a0ef18b2502",
+    "Réductions utilisées": "eb3cb1bc02c7d6bb",
+    "Région": "2ee9f9cc24df21eb",
+    "Satisfaction (0-10)": "f0326af11014b7fa",
+    "Score fidélité": "948e8df0bd040bba",
+    "Suggestion": "b6b8c90090adf68d",
+    "Taille du foyer": "f76d710f18ef4c89",
+    "Temps sur le site (min)": "2a738e258518972e",
+    "Tickets support": "0543e6af8f36391b",
+    "Tranche d'âge": "d6d99445bf4a8cae",
+    "Visites / mois": "a8db006691c6719c",
+    "Âge": "faa5a19bdc5ade86"
+   },
+   "columns": [
+    "Identifiant",
+    "Date de réponse",
+    "Âge",
+    "Tranche d'âge",
+    "Genre",
+    "Code pays",
+    "Pays",
+    "Région",
+    "Canal",
+    "Achats / an",
+    "Achats (tranche)",
+    "Budget annuel (€)",
+    "Panier moyen (€)",
+    "Ancienneté (mois)",
+    "Q1 Qualité",
+    "Q2 Prix",
+    "Q3 Service",
+    "Q4 Livraison",
+    "Q5 Site web",
+    "Satisfaction (0-10)",
+    "Abonné",
+    "Détail",
+    "Commentaire",
+    "Suggestion",
+    "Date d'inscription",
+    "Catégorie préférée",
+    "Mode de paiement",
+    "Visites / mois",
+    "Temps sur le site (min)",
+    "Retours / an",
+    "Note produit",
+    "Réductions utilisées",
+    "Distance magasin (km)",
+    "Taille du foyer",
+    "Revenu mensuel (€)",
+    "Score fidélité",
+    "Remise (%)",
+    "Tickets support",
+    "Points cumulés"
+   ],
+   "file_type": "xlsx",
+   "notices": [
+    {
+     "code": "title_rows_skipped",
+     "message": "2 row(s) above the header were skipped (titles or notes).",
+     "params": {
+      "count": 2
+     }
+    },
+    {
+     "code": "total_rows_dropped",
+     "message": "1 total row(s) at the bottom were dropped so they are not counted twice.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "empty_columns_dropped",
+     "message": "1 empty column(s) without a name were dropped.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "uncached_formulas",
+     "message": "30 formula cell(s) have no saved result and were read as blank. Open the file in Excel, save it, and upload it again.",
+     "params": {
+      "count": 30
+     }
+    }
+   ],
+   "rows": 4000,
+   "sheet": "Survey"
+  },
+  "profile": {
+   "columns": "e6cd11df166b59a6",
+   "columns_count": "0b918943df0962bc",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "474f7bb679080f09",
+   "notices": "af2ca12bba68d35f",
+   "rows": "b090147020e03353",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "7b31e175e7fbb24f",
+   "sheets": "aa14ee17f2bd5acb",
+   "warnings": "fd4e318f7c41badb"
+  },
+  "typed": {
+   "Abonné": "18aa93e84052f886",
+   "Achats (tranche)": "3084a2dff159bd65",
+   "Achats / an": "2aae10b235be602f",
+   "Ancienneté (mois)": "ee92dc59b03d0c0a",
+   "Budget annuel (€)": "1ca0155708c82261",
+   "Canal": "94b909a8bd829f9f",
+   "Catégorie préférée": "ea749884e38339f7",
+   "Code pays": "046e60cd16757db6",
+   "Commentaire": "dbc5865299518e7c",
+   "Date d'inscription": "9381789ddde0cee6",
+   "Date de réponse": "6f4f3f4a20272a28",
+   "Distance magasin (km)": "8ad68c0807da4367",
+   "Détail": "9db50a3bb529f584",
+   "Genre": "1954a28bd0dd8f28",
+   "Identifiant": "83903d82820bb24e",
+   "Mode de paiement": "d2dc3a28ab7d444a",
+   "Note produit": "f964673dd9c6eae8",
+   "Panier moyen (€)": "a4b0a3494655d266",
+   "Pays": "4abb137d01047747",
+   "Points cumulés": "ea53fb46329f47ec",
+   "Q1 Qualité": "c05d3220435beac0",
+   "Q2 Prix": "525be9bb9f8961f8",
+   "Q3 Service": "8502f552807d02e4",
+   "Q4 Livraison": "564a37d1ec356da8",
+   "Q5 Site web": "e4e1f4e07f45a436",
+   "Remise (%)": "fe6b721bf3c8a28a",
+   "Retours / an": "14f065c15a82f312",
+   "Revenu mensuel (€)": "c76599078412823f",
+   "Réductions utilisées": "7ac4853b69961020",
+   "Région": "b66a7780c71258a3",
+   "Satisfaction (0-10)": "25646ce4d90aca8e",
+   "Score fidélité": "fd3dd96f219e0a00",
+   "Suggestion": "b415b91e3e150e65",
+   "Taille du foyer": "227b7899f59a1dc6",
+   "Temps sur le site (min)": "7b28ac1ffe61bc54",
+   "Tickets support": "ba535bc19901ac59",
+   "Tranche d'âge": "43e2c66b11975ec5",
+   "Visites / mois": "b2bb359e267d07c7",
+   "Âge": "6d7a26c78b40c101"
+  }
+ },
+ "messy-rebuilt.xlsx||forced": {
+  "loaded": {
+   "cells": {
+    "Abonné": "30d1420e889dca00",
+    "Achats (tranche)": "49375aafa9381b96",
+    "Achats / an": "9203a3b79c2af995",
+    "Ancienneté (mois)": "e8b193d3e3e67db4",
+    "Budget annuel (€)": "96d8d71d34d029bc",
+    "Canal": "e45ba01d2bc4be1b",
+    "Catégorie préférée": "a8b8cb845387f7cf",
+    "Code pays": "4bd191e35fc325a4",
+    "Commentaire": "2f4736a7821fb152",
+    "Date d'inscription": "a82fb95d8364c5e4",
+    "Date de réponse": "276d9f13ffde267b",
+    "Distance magasin (km)": "19bc325626cbdc32",
+    "Détail": "0fd48a7a4e079f40",
+    "Genre": "5a4c11ead12223d5",
+    "Identifiant": "d8dff427261ef145",
+    "Mode de paiement": "eff5770d2c82672a",
+    "Note produit": "a2744f32c7f20516",
+    "Panier moyen (€)": "e01e9bafabe523d8",
+    "Pays": "f85dabb277a79593",
+    "Points cumulés": "5c0414b74f73ef2e",
+    "Q1 Qualité": "ef9aea619d26bb06",
+    "Q2 Prix": "040bf65509352c25",
+    "Q3 Service": "6d290edd03f5bdc8",
+    "Q4 Livraison": "b743b8a9678aea0c",
+    "Q5 Site web": "26c1ad399cc8a55a",
+    "Remise (%)": "494c5d91b7f20032",
+    "Retours / an": "578fbac4e643fc33",
+    "Revenu mensuel (€)": "82ea8a0ef18b2502",
+    "Réductions utilisées": "eb3cb1bc02c7d6bb",
+    "Région": "2ee9f9cc24df21eb",
+    "Satisfaction (0-10)": "f0326af11014b7fa",
+    "Score fidélité": "948e8df0bd040bba",
+    "Suggestion": "b6b8c90090adf68d",
+    "Taille du foyer": "f76d710f18ef4c89",
+    "Temps sur le site (min)": "2a738e258518972e",
+    "Tickets support": "0543e6af8f36391b",
+    "Tranche d'âge": "d6d99445bf4a8cae",
+    "Visites / mois": "a8db006691c6719c",
+    "Âge": "faa5a19bdc5ade86"
+   },
+   "columns": [
+    "Identifiant",
+    "Date de réponse",
+    "Âge",
+    "Tranche d'âge",
+    "Genre",
+    "Code pays",
+    "Pays",
+    "Région",
+    "Canal",
+    "Achats / an",
+    "Achats (tranche)",
+    "Budget annuel (€)",
+    "Panier moyen (€)",
+    "Ancienneté (mois)",
+    "Q1 Qualité",
+    "Q2 Prix",
+    "Q3 Service",
+    "Q4 Livraison",
+    "Q5 Site web",
+    "Satisfaction (0-10)",
+    "Abonné",
+    "Détail",
+    "Commentaire",
+    "Suggestion",
+    "Date d'inscription",
+    "Catégorie préférée",
+    "Mode de paiement",
+    "Visites / mois",
+    "Temps sur le site (min)",
+    "Retours / an",
+    "Note produit",
+    "Réductions utilisées",
+    "Distance magasin (km)",
+    "Taille du foyer",
+    "Revenu mensuel (€)",
+    "Score fidélité",
+    "Remise (%)",
+    "Tickets support",
+    "Points cumulés"
+   ],
+   "file_type": "xlsx",
+   "notices": [
+    {
+     "code": "title_rows_skipped",
+     "message": "2 row(s) above the header were skipped (titles or notes).",
+     "params": {
+      "count": 2
+     }
+    },
+    {
+     "code": "total_rows_dropped",
+     "message": "1 total row(s) at the bottom were dropped so they are not counted twice.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "empty_columns_dropped",
+     "message": "1 empty column(s) without a name were dropped.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "uncached_formulas",
+     "message": "30 formula cell(s) have no saved result and were read as blank. Open the file in Excel, save it, and upload it again.",
+     "params": {
+      "count": 30
+     }
+    }
+   ],
+   "rows": 4000,
+   "sheet": "Survey"
+  },
+  "profile": {
+   "columns": "2b0f269f958388fc",
+   "columns_count": "0b918943df0962bc",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "474f7bb679080f09",
+   "notices": "af2ca12bba68d35f",
+   "rows": "b090147020e03353",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "7b31e175e7fbb24f",
+   "sheets": "aa14ee17f2bd5acb",
+   "warnings": "9ae107657e91b865"
+  },
+  "typed": {
+   "Abonné": "18aa93e84052f886",
+   "Achats (tranche)": "3084a2dff159bd65",
+   "Achats / an": "2aae10b235be602f",
+   "Ancienneté (mois)": "ee92dc59b03d0c0a",
+   "Budget annuel (€)": "1ca0155708c82261",
+   "Canal": "94b909a8bd829f9f",
+   "Catégorie préférée": "ea749884e38339f7",
+   "Code pays": "046e60cd16757db6",
+   "Commentaire": "dbc5865299518e7c",
+   "Date d'inscription": "9381789ddde0cee6",
+   "Date de réponse": "6f4f3f4a20272a28",
+   "Distance magasin (km)": "8ad68c0807da4367",
+   "Détail": "9db50a3bb529f584",
+   "Genre": "1954a28bd0dd8f28",
+   "Identifiant": "83903d82820bb24e",
+   "Mode de paiement": "d2dc3a28ab7d444a",
+   "Note produit": "f964673dd9c6eae8",
+   "Panier moyen (€)": "a4b0a3494655d266",
+   "Pays": "4abb137d01047747",
+   "Points cumulés": "ea53fb46329f47ec",
+   "Q1 Qualité": "c05d3220435beac0",
+   "Q2 Prix": "525be9bb9f8961f8",
+   "Q3 Service": "8502f552807d02e4",
+   "Q4 Livraison": "564a37d1ec356da8",
+   "Q5 Site web": "e4e1f4e07f45a436",
+   "Remise (%)": "fe6b721bf3c8a28a",
+   "Retours / an": "14f065c15a82f312",
+   "Revenu mensuel (€)": "c76599078412823f",
+   "Réductions utilisées": "7ac4853b69961020",
+   "Région": "b66a7780c71258a3",
+   "Satisfaction (0-10)": "25646ce4d90aca8e",
+   "Score fidélité": "fd3dd96f219e0a00",
+   "Suggestion": "b415b91e3e150e65",
+   "Taille du foyer": "227b7899f59a1dc6",
+   "Temps sur le site (min)": "7b28ac1ffe61bc54",
+   "Tickets support": "ba535bc19901ac59",
+   "Tranche d'âge": "729edccf1032db74",
+   "Visites / mois": "b2bb359e267d07c7",
+   "Âge": "ac126e482a74ee4f"
+  }
+ },
+ "nodux-messy-sample-synthetic.xlsx||default": {
+  "loaded": {
+   "cells": {
+    "Abonné": "30d1420e889dca00",
+    "Achats (tranche)": "49375aafa9381b96",
+    "Achats / an": "9203a3b79c2af995",
+    "Ancienneté (mois)": "e8b193d3e3e67db4",
+    "Budget annuel (€)": "96d8d71d34d029bc",
+    "Canal": "e45ba01d2bc4be1b",
+    "Catégorie préférée": "a8b8cb845387f7cf",
+    "Code pays": "4bd191e35fc325a4",
+    "Commentaire": "2f4736a7821fb152",
+    "Date d'inscription": "a82fb95d8364c5e4",
+    "Date de réponse": "276d9f13ffde267b",
+    "Distance magasin (km)": "19bc325626cbdc32",
+    "Détail": "0fd48a7a4e079f40",
+    "Genre": "5a4c11ead12223d5",
+    "Identifiant": "d8dff427261ef145",
+    "Mode de paiement": "eff5770d2c82672a",
+    "Note produit": "a2744f32c7f20516",
+    "Panier moyen (€)": "e01e9bafabe523d8",
+    "Pays": "f85dabb277a79593",
+    "Points cumulés": "5c0414b74f73ef2e",
+    "Q1 Qualité": "ef9aea619d26bb06",
+    "Q2 Prix": "040bf65509352c25",
+    "Q3 Service": "6d290edd03f5bdc8",
+    "Q4 Livraison": "b743b8a9678aea0c",
+    "Q5 Site web": "26c1ad399cc8a55a",
+    "Remise (%)": "494c5d91b7f20032",
+    "Retours / an": "578fbac4e643fc33",
+    "Revenu mensuel (€)": "82ea8a0ef18b2502",
+    "Réductions utilisées": "eb3cb1bc02c7d6bb",
+    "Région": "2ee9f9cc24df21eb",
+    "Satisfaction (0-10)": "f0326af11014b7fa",
+    "Score fidélité": "948e8df0bd040bba",
+    "Suggestion": "b6b8c90090adf68d",
+    "Taille du foyer": "f76d710f18ef4c89",
+    "Temps sur le site (min)": "2a738e258518972e",
+    "Tickets support": "0543e6af8f36391b",
+    "Tranche d'âge": "d6d99445bf4a8cae",
+    "Visites / mois": "a8db006691c6719c",
+    "Âge": "faa5a19bdc5ade86"
+   },
+   "columns": [
+    "Identifiant",
+    "Date de réponse",
+    "Âge",
+    "Tranche d'âge",
+    "Genre",
+    "Code pays",
+    "Pays",
+    "Région",
+    "Canal",
+    "Achats / an",
+    "Achats (tranche)",
+    "Budget annuel (€)",
+    "Panier moyen (€)",
+    "Ancienneté (mois)",
+    "Q1 Qualité",
+    "Q2 Prix",
+    "Q3 Service",
+    "Q4 Livraison",
+    "Q5 Site web",
+    "Satisfaction (0-10)",
+    "Abonné",
+    "Détail",
+    "Commentaire",
+    "Suggestion",
+    "Date d'inscription",
+    "Catégorie préférée",
+    "Mode de paiement",
+    "Visites / mois",
+    "Temps sur le site (min)",
+    "Retours / an",
+    "Note produit",
+    "Réductions utilisées",
+    "Distance magasin (km)",
+    "Taille du foyer",
+    "Revenu mensuel (€)",
+    "Score fidélité",
+    "Remise (%)",
+    "Tickets support",
+    "Points cumulés"
+   ],
+   "file_type": "xlsx",
+   "notices": [
+    {
+     "code": "title_rows_skipped",
+     "message": "2 row(s) above the header were skipped (titles or notes).",
+     "params": {
+      "count": 2
+     }
+    },
+    {
+     "code": "total_rows_dropped",
+     "message": "1 total row(s) at the bottom were dropped so they are not counted twice.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "empty_columns_dropped",
+     "message": "1 empty column(s) without a name were dropped.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "uncached_formulas",
+     "message": "30 formula cell(s) have no saved result and were read as blank. Open the file in Excel, save it, and upload it again.",
+     "params": {
+      "count": 30
+     }
+    }
+   ],
+   "rows": 4000,
+   "sheet": "Survey"
+  },
+  "profile": {
+   "columns": "e6cd11df166b59a6",
+   "columns_count": "0b918943df0962bc",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "09aef14f99daa358",
+   "notices": "af2ca12bba68d35f",
+   "rows": "b090147020e03353",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "7b31e175e7fbb24f",
+   "sheets": "aa14ee17f2bd5acb",
+   "warnings": "fd4e318f7c41badb"
+  },
+  "typed": {
+   "Abonné": "18aa93e84052f886",
+   "Achats (tranche)": "3084a2dff159bd65",
+   "Achats / an": "2aae10b235be602f",
+   "Ancienneté (mois)": "ee92dc59b03d0c0a",
+   "Budget annuel (€)": "1ca0155708c82261",
+   "Canal": "94b909a8bd829f9f",
+   "Catégorie préférée": "ea749884e38339f7",
+   "Code pays": "046e60cd16757db6",
+   "Commentaire": "dbc5865299518e7c",
+   "Date d'inscription": "9381789ddde0cee6",
+   "Date de réponse": "6f4f3f4a20272a28",
+   "Distance magasin (km)": "8ad68c0807da4367",
+   "Détail": "9db50a3bb529f584",
+   "Genre": "1954a28bd0dd8f28",
+   "Identifiant": "83903d82820bb24e",
+   "Mode de paiement": "d2dc3a28ab7d444a",
+   "Note produit": "f964673dd9c6eae8",
+   "Panier moyen (€)": "a4b0a3494655d266",
+   "Pays": "4abb137d01047747",
+   "Points cumulés": "ea53fb46329f47ec",
+   "Q1 Qualité": "c05d3220435beac0",
+   "Q2 Prix": "525be9bb9f8961f8",
+   "Q3 Service": "8502f552807d02e4",
+   "Q4 Livraison": "564a37d1ec356da8",
+   "Q5 Site web": "e4e1f4e07f45a436",
+   "Remise (%)": "fe6b721bf3c8a28a",
+   "Retours / an": "14f065c15a82f312",
+   "Revenu mensuel (€)": "c76599078412823f",
+   "Réductions utilisées": "7ac4853b69961020",
+   "Région": "b66a7780c71258a3",
+   "Satisfaction (0-10)": "25646ce4d90aca8e",
+   "Score fidélité": "fd3dd96f219e0a00",
+   "Suggestion": "b415b91e3e150e65",
+   "Taille du foyer": "227b7899f59a1dc6",
+   "Temps sur le site (min)": "7b28ac1ffe61bc54",
+   "Tickets support": "ba535bc19901ac59",
+   "Tranche d'âge": "43e2c66b11975ec5",
+   "Visites / mois": "b2bb359e267d07c7",
+   "Âge": "6d7a26c78b40c101"
+  }
+ },
+ "nodux-messy-sample-synthetic.xlsx||forced": {
+  "loaded": {
+   "cells": {
+    "Abonné": "30d1420e889dca00",
+    "Achats (tranche)": "49375aafa9381b96",
+    "Achats / an": "9203a3b79c2af995",
+    "Ancienneté (mois)": "e8b193d3e3e67db4",
+    "Budget annuel (€)": "96d8d71d34d029bc",
+    "Canal": "e45ba01d2bc4be1b",
+    "Catégorie préférée": "a8b8cb845387f7cf",
+    "Code pays": "4bd191e35fc325a4",
+    "Commentaire": "2f4736a7821fb152",
+    "Date d'inscription": "a82fb95d8364c5e4",
+    "Date de réponse": "276d9f13ffde267b",
+    "Distance magasin (km)": "19bc325626cbdc32",
+    "Détail": "0fd48a7a4e079f40",
+    "Genre": "5a4c11ead12223d5",
+    "Identifiant": "d8dff427261ef145",
+    "Mode de paiement": "eff5770d2c82672a",
+    "Note produit": "a2744f32c7f20516",
+    "Panier moyen (€)": "e01e9bafabe523d8",
+    "Pays": "f85dabb277a79593",
+    "Points cumulés": "5c0414b74f73ef2e",
+    "Q1 Qualité": "ef9aea619d26bb06",
+    "Q2 Prix": "040bf65509352c25",
+    "Q3 Service": "6d290edd03f5bdc8",
+    "Q4 Livraison": "b743b8a9678aea0c",
+    "Q5 Site web": "26c1ad399cc8a55a",
+    "Remise (%)": "494c5d91b7f20032",
+    "Retours / an": "578fbac4e643fc33",
+    "Revenu mensuel (€)": "82ea8a0ef18b2502",
+    "Réductions utilisées": "eb3cb1bc02c7d6bb",
+    "Région": "2ee9f9cc24df21eb",
+    "Satisfaction (0-10)": "f0326af11014b7fa",
+    "Score fidélité": "948e8df0bd040bba",
+    "Suggestion": "b6b8c90090adf68d",
+    "Taille du foyer": "f76d710f18ef4c89",
+    "Temps sur le site (min)": "2a738e258518972e",
+    "Tickets support": "0543e6af8f36391b",
+    "Tranche d'âge": "d6d99445bf4a8cae",
+    "Visites / mois": "a8db006691c6719c",
+    "Âge": "faa5a19bdc5ade86"
+   },
+   "columns": [
+    "Identifiant",
+    "Date de réponse",
+    "Âge",
+    "Tranche d'âge",
+    "Genre",
+    "Code pays",
+    "Pays",
+    "Région",
+    "Canal",
+    "Achats / an",
+    "Achats (tranche)",
+    "Budget annuel (€)",
+    "Panier moyen (€)",
+    "Ancienneté (mois)",
+    "Q1 Qualité",
+    "Q2 Prix",
+    "Q3 Service",
+    "Q4 Livraison",
+    "Q5 Site web",
+    "Satisfaction (0-10)",
+    "Abonné",
+    "Détail",
+    "Commentaire",
+    "Suggestion",
+    "Date d'inscription",
+    "Catégorie préférée",
+    "Mode de paiement",
+    "Visites / mois",
+    "Temps sur le site (min)",
+    "Retours / an",
+    "Note produit",
+    "Réductions utilisées",
+    "Distance magasin (km)",
+    "Taille du foyer",
+    "Revenu mensuel (€)",
+    "Score fidélité",
+    "Remise (%)",
+    "Tickets support",
+    "Points cumulés"
+   ],
+   "file_type": "xlsx",
+   "notices": [
+    {
+     "code": "title_rows_skipped",
+     "message": "2 row(s) above the header were skipped (titles or notes).",
+     "params": {
+      "count": 2
+     }
+    },
+    {
+     "code": "total_rows_dropped",
+     "message": "1 total row(s) at the bottom were dropped so they are not counted twice.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "empty_columns_dropped",
+     "message": "1 empty column(s) without a name were dropped.",
+     "params": {
+      "count": 1
+     }
+    },
+    {
+     "code": "uncached_formulas",
+     "message": "30 formula cell(s) have no saved result and were read as blank. Open the file in Excel, save it, and upload it again.",
+     "params": {
+      "count": 30
+     }
+    }
+   ],
+   "rows": 4000,
+   "sheet": "Survey"
+  },
+  "profile": {
+   "columns": "2b0f269f958388fc",
+   "columns_count": "0b918943df0962bc",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "09aef14f99daa358",
+   "notices": "af2ca12bba68d35f",
+   "rows": "b090147020e03353",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "7b31e175e7fbb24f",
+   "sheets": "aa14ee17f2bd5acb",
+   "warnings": "9ae107657e91b865"
+  },
+  "typed": {
+   "Abonné": "18aa93e84052f886",
+   "Achats (tranche)": "3084a2dff159bd65",
+   "Achats / an": "2aae10b235be602f",
+   "Ancienneté (mois)": "ee92dc59b03d0c0a",
+   "Budget annuel (€)": "1ca0155708c82261",
+   "Canal": "94b909a8bd829f9f",
+   "Catégorie préférée": "ea749884e38339f7",
+   "Code pays": "046e60cd16757db6",
+   "Commentaire": "dbc5865299518e7c",
+   "Date d'inscription": "9381789ddde0cee6",
+   "Date de réponse": "6f4f3f4a20272a28",
+   "Distance magasin (km)": "8ad68c0807da4367",
+   "Détail": "9db50a3bb529f584",
+   "Genre": "1954a28bd0dd8f28",
+   "Identifiant": "83903d82820bb24e",
+   "Mode de paiement": "d2dc3a28ab7d444a",
+   "Note produit": "f964673dd9c6eae8",
+   "Panier moyen (€)": "a4b0a3494655d266",
+   "Pays": "4abb137d01047747",
+   "Points cumulés": "ea53fb46329f47ec",
+   "Q1 Qualité": "c05d3220435beac0",
+   "Q2 Prix": "525be9bb9f8961f8",
+   "Q3 Service": "8502f552807d02e4",
+   "Q4 Livraison": "564a37d1ec356da8",
+   "Q5 Site web": "e4e1f4e07f45a436",
+   "Remise (%)": "fe6b721bf3c8a28a",
+   "Retours / an": "14f065c15a82f312",
+   "Revenu mensuel (€)": "c76599078412823f",
+   "Réductions utilisées": "7ac4853b69961020",
+   "Région": "b66a7780c71258a3",
+   "Satisfaction (0-10)": "25646ce4d90aca8e",
+   "Score fidélité": "fd3dd96f219e0a00",
+   "Suggestion": "b415b91e3e150e65",
+   "Taille du foyer": "227b7899f59a1dc6",
+   "Temps sur le site (min)": "7b28ac1ffe61bc54",
+   "Tickets support": "ba535bc19901ac59",
+   "Tranche d'âge": "729edccf1032db74",
+   "Visites / mois": "b2bb359e267d07c7",
+   "Âge": "ac126e482a74ee4f"
+  }
+ },
+ "nodux-retail-sample-synthetic.csv||default": {
+  "loaded": {
+   "cells": {
+    "category": "6bbe1a360c8faf69",
+    "order_date": "e31dfc73aba58f5d",
+    "order_id": "4b0ae17a3a3847a3",
+    "product": "152384127615699f",
+    "quantity": "4738ae2953d82d89",
+    "region": "e85557af3a4056ba",
+    "unit_cost": "d15e50a9ccc22c3f",
+    "unit_price": "fa070dc143095dcf"
+   },
+   "columns": [
+    "order_id",
+    "order_date",
+    "category",
+    "product",
+    "region",
+    "quantity",
+    "unit_price",
+    "unit_cost"
+   ],
+   "file_type": "csv",
+   "notices": [],
+   "rows": 663,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "feddc981f8a5e160",
+   "columns_count": "2c624232cdd22177",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "95257f328bf7149a",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "4b8ba4b13094beae",
+   "sales_template": "d44de6e48f102524",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "4f53cda18c2baa0c"
+  },
+  "typed": {
+   "category": "17a3e99907fb406d",
+   "order_date": "2c12cb302bfc427d",
+   "order_id": "084280c9ff438530",
+   "product": "280be7dc92877390",
+   "quantity": "28b037659f1e5b4a",
+   "region": "da91e4028116da6d",
+   "unit_cost": "c75e4642f56f0ecb",
+   "unit_price": "980e1cbc95220c6c"
+  }
+ },
+ "nodux-retail-sample-synthetic.csv||forced": {
+  "loaded": {
+   "cells": {
+    "category": "6bbe1a360c8faf69",
+    "order_date": "e31dfc73aba58f5d",
+    "order_id": "4b0ae17a3a3847a3",
+    "product": "152384127615699f",
+    "quantity": "4738ae2953d82d89",
+    "region": "e85557af3a4056ba",
+    "unit_cost": "d15e50a9ccc22c3f",
+    "unit_price": "fa070dc143095dcf"
+   },
+   "columns": [
+    "order_id",
+    "order_date",
+    "category",
+    "product",
+    "region",
+    "quantity",
+    "unit_price",
+    "unit_cost"
+   ],
+   "file_type": "csv",
+   "notices": [],
+   "rows": 663,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "11561b4f0a8fb028",
+   "columns_count": "2c624232cdd22177",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "95257f328bf7149a",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "4b8ba4b13094beae",
+   "sales_template": "d44de6e48f102524",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "c96430c96c6c8dd2"
+  },
+  "typed": {
+   "category": "ac8bc4eba0ed70b8",
+   "order_date": "2c12cb302bfc427d",
+   "order_id": "084280c9ff438530",
+   "product": "280be7dc92877390",
+   "quantity": "e6922b1692346945",
+   "region": "da91e4028116da6d",
+   "unit_cost": "c75e4642f56f0ecb",
+   "unit_price": "980e1cbc95220c6c"
+  }
+ },
+ "nodux-survey-sample-synthetic.csv||default": {
+  "loaded": {
+   "cells": {
+    "age": "867970bfc10c4158",
+    "channel": "2ac243a65035d6c6",
+    "comment": "c5e5f94e5a19cff3",
+    "country": "86f375ffb4509143",
+    "gender": "693095421da871d1",
+    "monthly_spend": "f56a69cb61db9dc2",
+    "nps": "064bc941cdf608c0",
+    "respondent_id": "a51d8b5238368c9b",
+    "satisfaction": "8fcaaa430c0921d3",
+    "submitted_at": "4de750925b75c1b4",
+    "subscribed": "f1236f41e115c9e0"
+   },
+   "columns": [
+    "respondent_id",
+    "submitted_at",
+    "age",
+    "gender",
+    "country",
+    "channel",
+    "satisfaction",
+    "nps",
+    "monthly_spend",
+    "subscribed",
+    "comment"
+   ],
+   "file_type": "csv",
+   "notices": [],
+   "rows": 600,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "1b04817976a78902",
+   "columns_count": "4fc82b26aecb47d2",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "fbb6cf08398c7f55",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "284b7e6d788f363f",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "26d3ea08e2fb0ae4"
+  },
+  "typed": {
+   "age": "04c725b456023bd6",
+   "channel": "bd1f93ec1b60cd4e",
+   "comment": "a34aeb057ffedf46",
+   "country": "4076e2bab60690df",
+   "gender": "17e06e6c60f9f5f0",
+   "monthly_spend": "f8922a082e4b3c97",
+   "nps": "7fae8eba04427318",
+   "respondent_id": "2e3fe842adb09dd1",
+   "satisfaction": "f76913bd21f5326d",
+   "submitted_at": "cff76d3671a61f03",
+   "subscribed": "253b6316f7076b11"
+  }
+ },
+ "nodux-survey-sample-synthetic.csv||forced": {
+  "loaded": {
+   "cells": {
+    "age": "867970bfc10c4158",
+    "channel": "2ac243a65035d6c6",
+    "comment": "c5e5f94e5a19cff3",
+    "country": "86f375ffb4509143",
+    "gender": "693095421da871d1",
+    "monthly_spend": "f56a69cb61db9dc2",
+    "nps": "064bc941cdf608c0",
+    "respondent_id": "a51d8b5238368c9b",
+    "satisfaction": "8fcaaa430c0921d3",
+    "submitted_at": "4de750925b75c1b4",
+    "subscribed": "f1236f41e115c9e0"
+   },
+   "columns": [
+    "respondent_id",
+    "submitted_at",
+    "age",
+    "gender",
+    "country",
+    "channel",
+    "satisfaction",
+    "nps",
+    "monthly_spend",
+    "subscribed",
+    "comment"
+   ],
+   "file_type": "csv",
+   "notices": [],
+   "rows": 600,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "2f79c49984fd3a9e",
+   "columns_count": "4fc82b26aecb47d2",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "fbb6cf08398c7f55",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "284b7e6d788f363f",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "2d31191944527a99"
+  },
+  "typed": {
+   "age": "b3d432a1f454cf6e",
+   "channel": "bd1f93ec1b60cd4e",
+   "comment": "a34aeb057ffedf46",
+   "country": "4076e2bab60690df",
+   "gender": "08cc1646b2514d81",
+   "monthly_spend": "f8922a082e4b3c97",
+   "nps": "7fae8eba04427318",
+   "respondent_id": "2e3fe842adb09dd1",
+   "satisfaction": "f76913bd21f5326d",
+   "submitted_at": "cff76d3671a61f03",
+   "subscribed": "253b6316f7076b11"
+  }
+ },
+ "nodux-survey-sample-synthetic.xlsx||default": {
+  "loaded": {
+   "cells": {
+    "age": "867970bfc10c4158",
+    "channel": "2ac243a65035d6c6",
+    "comment": "c5e5f94e5a19cff3",
+    "country": "86f375ffb4509143",
+    "gender": "693095421da871d1",
+    "monthly_spend": "84e00907d154f864",
+    "nps": "064bc941cdf608c0",
+    "respondent_id": "a51d8b5238368c9b",
+    "satisfaction": "8fcaaa430c0921d3",
+    "submitted_at": "4de750925b75c1b4",
+    "subscribed": "f1236f41e115c9e0"
+   },
+   "columns": [
+    "respondent_id",
+    "submitted_at",
+    "age",
+    "gender",
+    "country",
+    "channel",
+    "satisfaction",
+    "nps",
+    "monthly_spend",
+    "subscribed",
+    "comment"
+   ],
+   "file_type": "xlsx",
+   "notices": [],
+   "rows": 600,
+   "sheet": "Responses"
+  },
+  "profile": {
+   "columns": "1b04817976a78902",
+   "columns_count": "4fc82b26aecb47d2",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "f2bfa22f8d916b3b",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "284b7e6d788f363f",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "10f38081c8b2a6f4",
+   "sheets": "6f387b712875157e",
+   "warnings": "26d3ea08e2fb0ae4"
+  },
+  "typed": {
+   "age": "04c725b456023bd6",
+   "channel": "bd1f93ec1b60cd4e",
+   "comment": "a34aeb057ffedf46",
+   "country": "4076e2bab60690df",
+   "gender": "17e06e6c60f9f5f0",
+   "monthly_spend": "f8922a082e4b3c97",
+   "nps": "7fae8eba04427318",
+   "respondent_id": "2e3fe842adb09dd1",
+   "satisfaction": "f76913bd21f5326d",
+   "submitted_at": "cff76d3671a61f03",
+   "subscribed": "253b6316f7076b11"
+  }
+ },
+ "nodux-survey-sample-synthetic.xlsx||forced": {
+  "loaded": {
+   "cells": {
+    "age": "867970bfc10c4158",
+    "channel": "2ac243a65035d6c6",
+    "comment": "c5e5f94e5a19cff3",
+    "country": "86f375ffb4509143",
+    "gender": "693095421da871d1",
+    "monthly_spend": "84e00907d154f864",
+    "nps": "064bc941cdf608c0",
+    "respondent_id": "a51d8b5238368c9b",
+    "satisfaction": "8fcaaa430c0921d3",
+    "submitted_at": "4de750925b75c1b4",
+    "subscribed": "f1236f41e115c9e0"
+   },
+   "columns": [
+    "respondent_id",
+    "submitted_at",
+    "age",
+    "gender",
+    "country",
+    "channel",
+    "satisfaction",
+    "nps",
+    "monthly_spend",
+    "subscribed",
+    "comment"
+   ],
+   "file_type": "xlsx",
+   "notices": [],
+   "rows": 600,
+   "sheet": "Responses"
+  },
+  "profile": {
+   "columns": "2f79c49984fd3a9e",
+   "columns_count": "4fc82b26aecb47d2",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "fe4a71a0c614dece",
+   "filename": "f2bfa22f8d916b3b",
+   "notices": "4f53cda18c2baa0c",
+   "rows": "284b7e6d788f363f",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "10f38081c8b2a6f4",
+   "sheets": "6f387b712875157e",
+   "warnings": "2d31191944527a99"
+  },
+  "typed": {
+   "age": "b3d432a1f454cf6e",
+   "channel": "bd1f93ec1b60cd4e",
+   "comment": "a34aeb057ffedf46",
+   "country": "4076e2bab60690df",
+   "gender": "08cc1646b2514d81",
+   "monthly_spend": "f8922a082e4b3c97",
+   "nps": "7fae8eba04427318",
+   "respondent_id": "2e3fe842adb09dd1",
+   "satisfaction": "f76913bd21f5326d",
+   "submitted_at": "cff76d3671a61f03",
+   "subscribed": "253b6316f7076b11"
+  }
+ },
+ "typing_edge_cases.csv||default": {
+  "loaded": {
+   "cells": {
+    "amount_comma": "e63bc5d170a6002e",
+    "amount_dot": "84616f0ddb77031d",
+    "bools_es": "1f5e99458983af1a",
+    "dates_ambiguous": "de6b4c0a6b242410",
+    "dates_dmy": "55e8a1f3ade38b3d",
+    "datetimes": "b4ac3e9d1166683f",
+    "id_code": "a70d73d383e0d76b",
+    "long_text": "21e433562ab0f28a",
+    "mixed": "5e81f8bae9694245",
+    "nulls": "5dbcf9eec72660b1"
+   },
+   "columns": [
+    "amount_dot",
+    "amount_comma",
+    "mixed",
+    "dates_dmy",
+    "dates_ambiguous",
+    "datetimes",
+    "bools_es",
+    "id_code",
+    "long_text",
+    "nulls"
+   ],
+   "file_type": "csv",
+   "notices": [
+    {
+     "code": "cells_truncated",
+     "message": "1 cell(s) were longer than 1000 characters and were cut.",
+     "params": {
+      "count": 1,
+      "max": 1000
+     }
+    }
+   ],
+   "rows": 44,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "2ffab1438bbcdd18",
+   "columns_count": "4a44dc15364204a8",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "99cac50fa58361fb",
+   "notices": "5dec8199ccb2cefa",
+   "rows": "71ee45a3c0db9a98",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "e966bd03e11d5e9b"
+  },
+  "typed": {
+   "amount_comma": "576a5549ca085a5d",
+   "amount_dot": "4a5deb3ef547a901",
+   "bools_es": "79ec8fefe5d59f4d",
+   "dates_ambiguous": "a44f3609904101e5",
+   "dates_dmy": "db13094f4bb557b5",
+   "datetimes": "f6f43098db3fab0c",
+   "id_code": "b2134113ab8bb3f4",
+   "long_text": "2adad2d7eaee26b5",
+   "mixed": "b9b8799290acfdf6",
+   "nulls": "7976b8409062b7bc"
+  }
+ },
+ "typing_edge_cases.csv||forced": {
+  "loaded": {
+   "cells": {
+    "amount_comma": "e63bc5d170a6002e",
+    "amount_dot": "84616f0ddb77031d",
+    "bools_es": "1f5e99458983af1a",
+    "dates_ambiguous": "de6b4c0a6b242410",
+    "dates_dmy": "55e8a1f3ade38b3d",
+    "datetimes": "b4ac3e9d1166683f",
+    "id_code": "a70d73d383e0d76b",
+    "long_text": "21e433562ab0f28a",
+    "mixed": "5e81f8bae9694245",
+    "nulls": "5dbcf9eec72660b1"
+   },
+   "columns": [
+    "amount_dot",
+    "amount_comma",
+    "mixed",
+    "dates_dmy",
+    "dates_ambiguous",
+    "datetimes",
+    "bools_es",
+    "id_code",
+    "long_text",
+    "nulls"
+   ],
+   "file_type": "csv",
+   "notices": [
+    {
+     "code": "cells_truncated",
+     "message": "1 cell(s) were longer than 1000 characters and were cut.",
+     "params": {
+      "count": 1,
+      "max": 1000
+     }
+    }
+   ],
+   "rows": 44,
+   "sheet": null
+  },
+  "profile": {
+   "columns": "0baa0912b4c75888",
+   "columns_count": "4a44dc15364204a8",
+   "duplicate_rows": "5feceb66ffc86f38",
+   "file_type": "82cacb7d3298441d",
+   "filename": "99cac50fa58361fb",
+   "notices": "5dec8199ccb2cefa",
+   "rows": "71ee45a3c0db9a98",
+   "sales_template": "74234e98afe7498f",
+   "sheet": "74234e98afe7498f",
+   "sheets": "4f53cda18c2baa0c",
+   "warnings": "7a768de2a3af2ad6"
+  },
+  "typed": {
+   "amount_comma": "b4baa43a7c58ab4d",
+   "amount_dot": "d13322f6e8de12f3",
+   "bools_es": "79ec8fefe5d59f4d",
+   "dates_ambiguous": "a44f3609904101e5",
+   "dates_dmy": "db13094f4bb557b5",
+   "datetimes": "f6f43098db3fab0c",
+   "id_code": "b2134113ab8bb3f4",
+   "long_text": "2adad2d7eaee26b5",
+   "mixed": "b9b8799290acfdf6",
+   "nulls": "7976b8409062b7bc"
+  }
+ }
+}
