@@ -127,6 +127,11 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 - Header names are stripped; an empty name becomes `column_<position>` and a repeated name gets `_2`, `_3`, ... Each rename is reported in `notices`.
 - Cells are stripped text; empty cells are missing. A cell longer than 1000 characters is cut (one notice). CSV rows shorter than the header are padded with missing cells; longer rows → 422 `ragged_row`.
 - XLSX: the zip is checked before opening (at most 2000 entries, declared uncompressed size at most 10 × the upload limit, else 413 `xlsx_too_large`). Opened read-only with saved values (`data_only`); `defusedxml` guards the XML. Without `sheet`, the first sheet with cells is read (chart sheets are listed but skipped; asking for one → 422 `not_a_data_sheet`), unless its stored dimension has a single column (a read-me or title page): then the biggest sheet with 2+ columns that fits the .xlsx cell cap is read, by stored dimension. A read sheet with one column → 422 `single_column_sheet`. The header is the first non-empty row; blank rows and trailing empty columns are dropped. Numbers keep their digits (`4.0` → `4`), dates become ISO (`2026-01-05`, or `2026-01-05T08:30:00` with a time), booleans `true`/`false`. Formula cells with no saved result are read as missing and counted in a notice.
+- Messy rows (M15b, CSV and XLSX, `backend/app/services/messy.py`), each reported as a coded notice `{code, params, message}` (the profile view translates it; an older backend's plain string still shows):
+  - `title_rows_skipped`: among the first 20 non-blank rows, the header is the first row with ≥ 2 filled cells covering ≥ 60 % of the width of the next rows, more than half of them text (not numbers or dates), followed by a row with ≥ 2 filled cells. Rows above it are skipped only when each holds at most max(2, 20 % of the width) filled cells; otherwise row 1 stays the header.
+  - `total_rows_dropped`: up to 3 rows at the bottom whose first text cell starts with total, grand total, totales, totaux, somme, suma or sum and that hold a number. The first data row is never dropped.
+  - `empty_columns_dropped`: columns with no name and no value. A named empty column stays (kind `empty`).
+  - `excel_errors`: cells holding an Excel error (`#DIV/0!`, ...) are read as missing.
 
 ### Column kinds and roles
 
@@ -160,6 +165,14 @@ Types are inferred on the whole file; filters then select rows; every section is
 - Relationships (association, not causation): Spearman between measures; Cramér's V `sqrt(chi² / (n · (min(r, c) − 1)))` between dimensions with 2–50 categories. At most 15 measures and 15 dimensions, chosen by fewest missing. A pair with fewer than 10 complete rows is null. `top_pairs`: the 5 largest `|value|` off the diagonal.
 - Groups: the 2 dimensions with 2–20 categories and the 2 measures with fewest missing (at most 4 comparisons). Per group: n (rows with the measure present), mean, median; sorted by n desc, at most 20 groups, `small` when n < 5. Text columns never take part.
 - Filters: dimensions and text-like columns take `eq`, `ne`, `in` (compared with the shown labels, booleans as `true`/`false`); measures take every operator, compared as numbers; time columns take every operator with ISO dates `YYYY-MM-DD`, compared by day (so `lte 2026-02-01` includes that whole day). `between` takes 2 values, `in` 1–200. Missing cells never match. Filters that leave no row give a 200 answer with `rows: 0` and the limitation `no_rows_after_filters`.
+
+### Derived columns
+
+Found once per typing on the whole file (`backend/app/services/derived.py`); filters never change them. Both need ≥ 20 rows. Each appears in the profile as `derived_from` on the derived column, and the Columns page says so under its card.
+
+- **Bracket** (`relation: "bracket"`): a dimension D with 2–30 values brackets a measure M when, on the rows where both are present (≥ 95 % of the rows where D is), M has ≥ 2 distinct values and the groups' [min, max] ranges of M follow each other without overlap (equal endpoints allowed; sorted by range, each next max must be higher). When every group holds a single value, M must be whole numbers (a numeric code of D); a decimal per group is a lookup (a product's price) and stays. The pair (M, D) is never a dashboard candidate, a group comparison or a key-column score: "age by age bracket" only restates how the bracket was built.
+- **Code ↔ label** (`relation: "code"`): two dimensions whose values map one to one, both ways, on the rows where both are present (≥ 95 % of the rows where either is). Chains form one group. The most readable column is kept (fewer digits over its distinct values, then longer text, then file order); the others leave the explorer's dimension lists (relationships, group comparisons, dashboard keys). Filters and Ask still accept them by name. Many-to-one (country → region) is a real hierarchy and stays.
+- **Id names:** a whole-number column whose name reads as an id (a name part, accents folded: id, ids, identifier, identifiant, identificador, code, codigo, key, cle, clave, no, nro, num, numero, number, ref, reference; `N°` reads as `no`) and holds ≥ 98 % distinct values on ≥ 20 rows is kind `id`, not a measure.
 
 ### Generic insights
 
@@ -208,8 +221,8 @@ Python computes every base number. The browser may only combine Python's parts: 
 
 ### Key columns
 
-- Dimension options: dimension-role columns (category, boolean) with 2–30 distinct values, then integer measures with 2–11 distinct values (rating scales, kind `scale`).
-- Priority: dimension-role columns first, then scales; inside each group, the best `rank_bars` score (eta²) against the key measures. Scales come second because a scale against another scale only repeats their Spearman association.
+- Dimension options: dimension-role columns (category, boolean) with 2–30 distinct values, then integer measures with 2–11 distinct values (rating scales, kind `scale`). A code column (see "Derived columns") is not an option: its label column is.
+- Priority: dimension-role columns first, then scales; inside each group, non-weak before weak, then the best `rank_bars` score (eta²) against the key measures, a measure's own brackets left out. Scales come second because a scale against another scale only repeats their Spearman association. A dimension is **weak** when more than 20 % of its rows are blank or it has more than one distinct value per two present rows.
 - The time key is the first time column at the explore grain (day ≤ 90 days, month ≤ 3 × 365 days, year beyond). It takes one of the 4 slots.
 
 ### Candidates and scores
@@ -218,7 +231,7 @@ Each candidate has an id `type:measure:dimension:second` (`-` when empty), sorte
 
 | Type | When | Score |
 |---|---|---|
-| `rank_bars` | measure × key dimension, ≥ 2 groups of ≥ 5 rows (rows with both values; smaller groups left out); a scale is never paired with itself | eta² = SS_between / SS_total on those rows |
+| `rank_bars` | measure × key dimension, ≥ 2 groups of ≥ 5 rows (rows with both values; smaller groups left out); a scale is never paired with itself, a measure never with its own brackets | eta² = SS_between / SS_total on those rows; × 0.5 for a weak dimension |
 | `trend` | measure over the time key, ≥ 3 periods with ≥ 5 values | 0.8 × min(1, \|last period mean − first period mean\| / std of the measure) |
 | `trend` (row counts) | a time key with ≥ 2 periods and no qualifying measure trend | 0.1 |
 | `distribution` | each key measure with values | 0.3 for a rating scale, 0.15 otherwise |
@@ -244,7 +257,7 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 
 ### Parity fixtures
 
-`backend/scripts/make_pack_fixtures.py` writes `frontend/src/lib/pack/__fixtures__/packs.json`: the pack of the retail sample, the survey sample and a synthetic edge-case table (blanks, Other, a literal `__other__`, accents, negatives, more than 6 decimals), plus 56 filter checks (all rows, single and double filters, Other, missing, time ranges). Each check's rows, scaled sums, means (sum / n, half-up to 6 decimals, as a string) and per-group rows and means (keyed by code, so Other stays a flag) are computed from the pandas rows, not from the cube.
+`backend/scripts/make_pack_fixtures.py` writes `frontend/src/lib/pack/__fixtures__/packs.json`: the pack of the retail sample, the survey sample, a synthetic edge-case table (blanks, Other, a literal `__other__`, accents, negatives, more than 6 decimals) and a synthetic derived-columns table (`derived-synthetic.csv`, M15b: an age bracket, a country code, a region above the country, an 80 % blank column), plus 77 filter checks (all rows, single and double filters, Other, missing, time ranges). Each check's rows, scaled sums, means (sum / n, half-up to 6 decimals, as a string) and per-group rows and means (keyed by code, so Other stays a flag) are computed from the pandas rows, not from the cube.
 - `group_by.rows[code].share`: group rows / check rows, half-up to 6 decimals.
 - `gap` (checks other than all rows, when the measure has values): slice mean minus all-rows mean, computed exactly as (S_S·N_R − S_R·N_S) / (N_S·N_R·10^scale), never as the difference of two rounded means; 6 decimals, half-up away from zero, no `-0`.
 - `drivers[dimension][code]`: each group's exact share of that gap, (S_i·N_R − n_i·S_R) / (N_S·N_R·10^scale), for every cube dimension the check does not fix (a filtered column is fixed; the time dimension is fixed when the check has a time range); the contributions of one dimension add up to the gap before rounding.
@@ -254,6 +267,8 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 ### Performance
 
 50,000 rows × 20 columns (6.2 MB CSV): `/explore` 8.1 s, `/dashboard` 12.0 s locally (budget: at most 2× `/explore`).
+
+Messy sample (4000 × 40 XLSX, `bench_tables.py` without arguments, 2026-12-14, PC under load): load 0.72 s, typing 0.93 s (derived-column detection 0.04 s of it), profile 1.28 s, explore 1.40 s, explore with cached types 0.50 s, dashboard pack 1.76 s.
 
 ## Dashboard UI
 

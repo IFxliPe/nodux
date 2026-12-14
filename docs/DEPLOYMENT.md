@@ -69,6 +69,15 @@ Run them on the deployed URLs before sharing the link.
 - [x] An unknown token answers 410 `table_expired`; `/table/forget` answers 204; the forgotten token then answers 410.
 - [x] In the browser, after the upload, the Network tab shows `table_token` and no file part on later calls.
 
+### M15b release checks (findings and messy files, v0.10.0)
+
+- [ ] Health reports `0.10.0`.
+- [ ] Messy sample (`/samples/nodux-messy-sample-synthetic.xlsx`): `/profile` lists the notices `title_rows_skipped` (2), `total_rows_dropped` (1), `empty_columns_dropped` (1), `uncached_formulas` (30); 4000 rows, sheet `Survey`.
+- [ ] `Tranche d'âge` has `derived_from` = bracket of `Âge`; `Code pays` = code of `Pays`.
+- [ ] `/dashboard` layout pairs no measure with its own bracket; `Détail` and `Code pays` are not cube dimensions.
+- [ ] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
+- [ ] Timings: messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
+
 ### M15a timings
 
 Local bench (`backend/scripts/bench_tables.py`, median of 3; timings vary 2-3x with PC load):

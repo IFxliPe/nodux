@@ -43,13 +43,14 @@ export function CategoryBars({ column, values, total, filterable, isActive, onPi
             <>
               <span className="truncate text-small text-fg-soft" title={item.value}>
                 {item.value}
-              </span>
+              </span>{" "}
+              {/* the space keeps value and count apart in the accessible text ("25-34 812", not "25-34812") */}
               <span className="relative h-3" aria-hidden="true">
                 <span
                   className={`absolute inset-y-0 left-0 rounded-r ${pressed ? "bg-fg" : "bg-accent"}`}
                   style={{ width: item.count > 0 ? `max(${widths[i]}%, 2px)` : 0 }}
                 />
-              </span>
+              </span>{" "}
               <span className="text-right text-small tabular-nums text-fg">{formatCount(item.count, locale)}</span>
             </>
           );
@@ -63,7 +64,8 @@ export function CategoryBars({ column, values, total, filterable, isActive, onPi
               <button
                 type="button"
                 aria-pressed={pressed}
-                aria-label={fill(e.filterBy, { column, value: item.value })}
+                // The visible text (value, then count) must sit inside the name (WCAG 2.5.3).
+                aria-label={`${fill(e.filterBy, { column, value: item.value })} ${formatCount(item.count, locale)}`}
                 onClick={() => onPick(item.value)}
                 className={`${rowClass} min-h-11 cursor-pointer ${pressed ? "bg-surface" : ""}`}
                 {...hover}
