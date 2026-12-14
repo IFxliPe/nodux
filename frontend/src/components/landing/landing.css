@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------
    Landing "Sky + Layers". Values are ported from the approved mockup,
-   docs/design/landing-sky-layers-mockup.html. The scroll engine writes
+   docs/superpowers/specs/2026-12-04-landing-sky-layers-mockup.html. The scroll engine writes
    only transform, opacity, visibility and pointer-events inline; this
    file holds every resting state. `:root[data-ld-static]` (reduced motion or touch, set before paint by LANDING_MODE_SCRIPT) turns
    the pinned stage into four normal sections.

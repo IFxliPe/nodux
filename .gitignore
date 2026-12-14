@@ -1,5 +1,6 @@
 # --- Private local context (never publish) ---
-NEXUS_BI_CLAUDE_CONTEXT.md
+# Old working briefs (NEXUS BI era) and other private notes.
+archive/
 
 # --- Environment files / secrets ---
 .env
@@ -36,8 +37,6 @@ Thumbs.db
 data/private/
 *.local.csv
 
-# --- Private working protocol (contains local paths and workflow; never publish) ---
-NEXUS_BI_MASTER_AUTONOMOUS_DEVELOPMENT_PROTOCOL.md
 
 # --- Private working brief for Claude Code ---
 CLAUDE.md

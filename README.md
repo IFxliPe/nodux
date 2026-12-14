@@ -39,7 +39,7 @@ Nodux Studio is a web application for exploring business data. The goal: upload 
 | Dashboard page, the first explorer page (a headline and summary that change with the filters, KPIs, six finding blocks; click a bar or a word to cross-filter, time brush, drill-down, "Why?" with exact drivers, tooltips, block menu, drag to reorder, undo/redo, layout remembered per file; all figures combined exactly from the pack) | Implemented (M14b) |
 | Dashboard power tools (Ctrl+K palette, notes on bars and periods, zoom, PNG per block, PDF via print, what-if simulator, presentation mode, Ask dock with pinned answers, added blocks) | Implemented (M14c) |
 
-Roadmap: [NEXUS_BI_ROADMAP.md](NEXUS_BI_ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
+Roadmap: [ROADMAP.md](ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Technology
 
@@ -94,10 +94,10 @@ End-to-end tests (Playwright) need a build made for the test backend port: see [
 
 ## Documentation
 
-- [NEXUS_BI_MASTER.md](NEXUS_BI_MASTER.md): product and technical specification.
+- [ROADMAP.md](ROADMAP.md): milestones, current state and what comes next.
+- [docs/ORIGINAL_SPEC.md](docs/ORIGINAL_SPEC.md): the first product specification (historical; ROADMAP and ARCHITECTURE describe the product as built).
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): production setup (Vercel + Render) and release checklist.
 - [docs/superpowers/specs/2026-12-04-landing-sky-layers-design.md](docs/superpowers/specs/2026-12-04-landing-sky-layers-design.md): landing design.
-- [docs/reviews/WEBGL2_PERFORMANCE_EVALUATION.md](docs/reviews/WEBGL2_PERFORMANCE_EVALUATION.md): history of the former Intelligence Sphere (removed with the landing redesign).
 
 ## Data policy
 

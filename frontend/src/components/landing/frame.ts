@@ -2,7 +2,7 @@
  * The landing's scroll choreography as a pure function: scroll progress,
  * viewport, smoothed pointer and mask zoom in; every layer's state out.
  * Every range and formula is the approved mockup's `frame()`
- * (docs/design/landing-sky-layers-mockup.html, lines 317-371).
+ * (docs/superpowers/specs/2026-12-04-landing-sky-layers-mockup.html, lines 317-371).
  * Positions are in CSS pixels, angles in degrees.
  */
 import { clamp, easeInOut, easeOut, lerp, range } from "@/lib/motion";

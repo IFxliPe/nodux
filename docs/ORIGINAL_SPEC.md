@@ -1,3 +1,5 @@
+> **Historical document.** This is the first specification of the project, written when it was called NEXUS BI (moved here from `NEXUS_BI_MASTER.md` on 2026-12-14). The product as built differs: no accounts or database (see `docs/SECURITY.md`), any CSV/XLSX instead of sales only, no LLM. For the current state read `ROADMAP.md` and `ARCHITECTURE.md`. File names inside this document are the old ones.
+
 # NEXUS BI — MASTER DEVELOPMENT SPECIFICATION
 
 > **Product:** NEXUS BI  

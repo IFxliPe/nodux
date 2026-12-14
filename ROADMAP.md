@@ -36,7 +36,7 @@ The order follows the master protocol. Two adjustments are explained at the end 
 
 Goal: the home page shows the approved hybrid identity, led by the Intelligence Sphere, and the rejected first hero is gone.
 
-Done: everything below. Evidence and results: `docs/reviews/milestone-1/MILESTONE_1_REVIEW.md`.
+Done: everything below. Evidence and results were in `docs/reviews/milestone-1/` (removed in the 2026-12-14 cleanup; still in the git history).
 
 Scope:
 
