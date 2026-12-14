@@ -150,3 +150,12 @@ def test_duplicate_rows_counted_once(monkeypatch):
     result = explore_module.explore_dataset(loaded, "d.csv", None, [])
     assert len(calls) == 1
     assert result.overview.duplicate_rows == 1 == result.profile.duplicate_rows
+
+
+def test_profile_derived_from():
+    from tests.pack_helpers import typed_derived
+
+    by_name = {c.name: c for c in profile_columns(typed_derived())}
+    assert [d.model_dump() for d in by_name["age_bracket"].derived_from] == [{"column": "age", "relation": "bracket"}]
+    assert [d.model_dump() for d in by_name["country_code"].derived_from] == [{"column": "country", "relation": "code"}]
+    assert by_name["country"].derived_from == [] and by_name["age"].derived_from == []

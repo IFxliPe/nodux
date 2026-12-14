@@ -166,3 +166,71 @@ def test_eta_scorer_equals_reference_exactly():
     assert checked >= 10
     small = typed({"g": ["a"] * 4 + ["b"] * 6 + [None] * 3, "y": [str(i) for i in range(1, 13)] + [None]})
     assert EtaScorer(small).score("g", "y") == _reference_eta(small, "g", "y")
+
+
+# ---------------------------------------------------------------- derived columns (M15b)
+
+
+def test_bracket_pair_not_a_candidate():
+    from tests.pack_helpers import typed_derived
+
+    t = typed_derived()
+    keys = KeyColumns(
+        dimensions=[("age_bracket", "category"), ("country", "category")], measures=["age", "spend"], time=None
+    )
+    ids = {c.id for c in score_candidates(t, keys)}
+    assert "rank_bars:age:age_bracket:-" not in ids
+    assert "rank_bars:spend:age_bracket:-" in ids
+
+
+def test_bracket_pair_not_a_kpi_reason():
+    from app.services.dashboard_pack import pick_kpis
+    from tests.pack_helpers import typed_derived
+
+    t = typed_derived()
+    keys = select_keys(t)
+    candidates = score_candidates(t, keys)
+    brackets = t.derived.brackets
+    assert not [c for c in candidates if c.type == "rank_bars" and (c.measure, c.dimension) in brackets]
+    # age is only bracketed by age_bracket: its mean KPI, if any, comes from another candidate.
+    for kpi in pick_kpis(candidates, keys):
+        if kpi.type == "mean":
+            assert any(c.measure == kpi.measure and (c.measure, c.dimension) not in brackets for c in candidates)
+
+
+def _weak_table():
+    rng = random.Random(4)
+    rows = 300
+    strong = [rng.choice(["a", "b", "c"]) for _ in range(rows)]
+    # groups overlap, so notes_cat is not a bracket of y
+    y = [{"a": 10, "b": 50, "c": 90}[g] + rng.uniform(-30, 30) for g in strong]
+    notes = [g if i % 5 == 0 else None for i, g in enumerate(strong)]  # 80 % missing, same groups
+    plain = [rng.choice(["x", "z"]) for _ in range(rows)]
+    return typed({"notes_cat": notes, "plain": plain, "y": [f"{v:.3f}" for v in y]})
+
+
+def test_weak_dimension_ranks_last():
+    from app.services.dashboard_candidates import is_weak
+
+    t = _weak_table()
+    assert is_weak(t, "notes_cat") and not is_weak(t, "plain")
+    keys = select_keys(t)
+    names = [name for name, _ in keys.dimensions]
+    assert names == ["plain", "notes_cat"]
+
+
+def test_weak_rank_bars_weighted():
+    from app.services.dashboard_candidates import WEAK_DIMENSION_WEIGHT, eta_squared
+
+    t = _weak_table()
+    keys = KeyColumns(dimensions=[("notes_cat", "category")], measures=["y"], time=None)
+    c = next(c for c in score_candidates(t, keys) if c.type == "rank_bars")
+    assert WEAK_DIMENSION_WEIGHT == 0.5
+    assert c.score == pytest.approx(0.5 * eta_squared(t, "notes_cat", "y"))
+
+
+def test_high_cardinality_dimension_is_weak():
+    from app.services.dashboard_candidates import is_weak
+
+    t = typed({"d": [f"v{i % 20}" for i in range(30)], "y": [str(i) for i in range(30)]})
+    assert is_weak(t, "d")  # 20 distinct / 30 present > 0.5

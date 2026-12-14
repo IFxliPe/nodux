@@ -35,6 +35,9 @@ SAMPLES = REPO / "frontend" / "public" / "samples"
 FIXTURE = REPO / "frontend" / "src" / "lib" / "pack" / "__fixtures__" / "packs.json"
 SAMPLE_FILES = ("nodux-retail-sample-synthetic.csv", "nodux-survey-sample-synthetic.csv")
 EDGE_NAME = "edge-cases-synthetic.csv"
+DERIVED_NAME = "derived-synthetic.csv"
+DERIVED_COUNTRIES = [("DE", "Germany", "Europe"), ("FR", "France", "Europe"), ("CO", "Colombia", "Americas"),
+                     ("MX", "Mexico", "Americas"), ("JP", "Japan", "Asia")]
 EDGE_REGIONS = ["__other__", "México", "Perú", "Bogotá"] + [f"r{i:02d}" for i in range(10)]
 LIMITS = TableLimits(max_bytes=5_000_000, max_rows=50_000, max_columns=200, max_cells=1_000_000)
 MEAN_PLACES = Decimal("0.000001")
@@ -54,9 +57,31 @@ def edge_csv() -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
+def age_bracket(age: int) -> str:
+    return "18-29" if age < 30 else "30-44" if age < 45 else "45-59" if age < 60 else "60+"
+
+
+def derived_csv() -> bytes:
+    """Synthetic derived columns (M15b): an age bracket of age, a country
+    code 1:1 with the country name, a region above country (a real
+    hierarchy) and a weak dimension (80 % blank)."""
+    rng = random.Random(15)
+    lines = ["respondent,age,age_bracket,country_code,country,region,spend,satisfaction,notes_cat"]
+    for i in range(300):
+        age = rng.randint(18, 75)
+        code, name, region = DERIVED_COUNTRIES[rng.randrange(len(DERIVED_COUNTRIES))]
+        spend = 20 + age * 1.5 + (30 if region == "Europe" else 0) + rng.uniform(-25, 25)
+        satisfaction = min(5, max(1, round(2.5 + (spend - 90) / 40 + rng.uniform(-1, 1))))
+        notes = rng.choice(["price", "delivery", "quality"]) if rng.random() < 0.2 else ""
+        lines.append(f"R{i + 1:04d},{age},{age_bracket(age)},{code},{name},{region},{spend:.2f},{satisfaction},{notes}")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def read_sample(name: str) -> bytes:
     if name == EDGE_NAME:
         return edge_csv()
+    if name == DERIVED_NAME:
+        return derived_csv()
     # Git may check CSVs out with CRLF on Windows; LF keeps the fingerprint
     # identical to CI and to the file the site serves.
     return (SAMPLES / name).read_bytes().replace(b"\r\n", b"\n")
@@ -269,7 +294,7 @@ def build_case(name: str) -> dict:
 
 
 def build_output() -> dict:
-    return {"cases": [build_case(name) for name in (*SAMPLE_FILES, EDGE_NAME)]}
+    return {"cases": [build_case(name) for name in (*SAMPLE_FILES, EDGE_NAME, DERIVED_NAME)]}
 
 
 def main() -> None:

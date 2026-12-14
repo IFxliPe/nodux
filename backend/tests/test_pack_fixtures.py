@@ -37,9 +37,10 @@ def test_fixture_has_both_samples_and_about_forty_checks(output):
         "nodux-retail-sample-synthetic.csv",
         "nodux-survey-sample-synthetic.csv",
         "edge-cases-synthetic.csv",
+        "derived-synthetic.csv",
     ]
     total = sum(len(case["checks"]) for case in output["cases"])
-    assert 36 <= total <= 64
+    assert 36 <= total <= 96
     kinds = {kind for case in output["cases"] for check in case["checks"] for kind in check["covers"]}
     assert kinds >= {"all", "single", "double", "other", "missing", "time_range"}
 
@@ -106,3 +107,12 @@ def test_all_check_has_no_gap(output):
 
 def test_mean_text_has_no_negative_zero():
     assert mean_text(-1, 6, 10) == "0.000000"
+
+
+def test_pack_fixture_has_derived_case(output):
+    case = next(c for c in output["cases"] if c["sample"] == "derived-synthetic.csv")
+    pack = case["pack"]
+    for block in pack["layout"]:
+        ids = block["id"] if isinstance(block, dict) else block
+        assert not ("age" in ids.split(":") and "age_bracket" in ids.split(":")), ids
+    assert "country_code" not in {d["column"] for d in pack["cube"]["dimensions"]}

@@ -81,7 +81,9 @@ def test_cramers_v_identical_and_independent():
     typed = _typed(
         {
             "first": first,
-            "copy": [f"k{v}" for v in first],
+            # 10 % blanks: too few shared rows for a code/label pair (M15b),
+            # still identical where both are present
+            "copy": [f"k{v}" if i % 10 else None for i, v in enumerate(first)],
             "noise": [rng.choice("xyz") for _ in range(900)],
             "n": [str(i) for i in range(900)],
         }
@@ -215,3 +217,43 @@ def test_cramers_v_matches_crosstab_reference():
             assert value is None
         else:
             assert value is not None and abs(value - expected) < 1e-12
+
+
+# ---------------------------------------------------------------- derived columns (M15b)
+
+
+def test_code_column_not_a_dimension():
+    from app.services.explore import dimensions_of
+    from tests.pack_helpers import typed_derived
+
+    t = typed_derived()
+    dims = dimensions_of(t, 50)
+    assert "country_code" not in dims and "country" in dims and "region" in dims
+    pairs = {frozenset((p.a, p.b)) for p in relationships(t).top_pairs}
+    assert frozenset(("country_code", "country")) not in pairs
+
+
+def test_group_comparisons_skip_bracket():
+    from tests.pack_helpers import typed_derived
+
+    comparisons = group_comparisons(typed_derived())
+    assert comparisons
+    assert not [c for c in comparisons if (c.measure, c.dimension) == ("age", "age_bracket")]
+    assert [c for c in comparisons if (c.measure, c.dimension) == ("spend", "age_bracket")]
+
+
+def test_derived_ignores_filters():
+    from app.schemas.explore import FilterClause
+    from app.services.explore import explore_dataset
+    from scripts.make_pack_fixtures import DERIVED_NAME, derived_csv
+    from tests.pack_helpers import LIMITS
+    from app.services.tabular import load_table
+
+    loaded = load_table(derived_csv(), DERIVED_NAME, LIMITS)
+    whole = explore_dataset(loaded, DERIVED_NAME, None, [])
+    clause = FilterClause(column="age_bracket", op="eq", value="18-29")
+    part = explore_dataset(loaded, DERIVED_NAME, None, [clause])
+    assert part.overview.rows < whole.overview.rows
+    links = {c.name: c.derived_from for c in whole.profile.columns}
+    assert {c.name: c.derived_from for c in part.profile.columns} == links
+    assert [link.model_dump() for link in links["age_bracket"]] == [{"column": "age", "relation": "bracket"}]

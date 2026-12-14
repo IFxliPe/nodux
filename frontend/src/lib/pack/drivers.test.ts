@@ -12,7 +12,7 @@ const rows = loadFixtures().flatMap((c) =>
 
 describe("drivers parity with Python (packs.json)", () => {
   it("the fixture has driver checks in every sample", () => {
-    expect(new Set(rows.map((r) => r.pack.facts.filename)).size).toBe(3);
+    expect(new Set(rows.map((r) => r.pack.facts.filename)).size).toBe(loadFixtures().length);
   });
 
   it.each(rows)("$name", ({ pack, check }) => {

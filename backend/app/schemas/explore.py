@@ -49,6 +49,13 @@ class TemporalSummary(BaseModel):
     span_days: int
 
 
+class DerivedLink(BaseModel):
+    """This column restates `column` (M15b): its brackets, or its code."""
+
+    column: str
+    relation: Literal["bracket", "code"]
+
+
 class ColumnProfile(BaseModel):
     name: str
     kind: ColumnKind
@@ -64,6 +71,7 @@ class ColumnProfile(BaseModel):
     decimal_separator: str | None
     overridden: bool
     warnings: list[str]
+    derived_from: list[DerivedLink] = []
 
 
 class DatasetWarning(BaseModel):

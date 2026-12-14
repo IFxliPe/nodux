@@ -52,8 +52,16 @@ def _by_fewest_missing(typed: TypedTable, columns: list[str]) -> list[str]:
 
 
 def dimensions_of(typed: TypedTable, max_categories: int) -> list[str]:
+    """Dimension columns with 2..max_categories values, fewest missing first.
+
+    A code column that only restates a label column (M15b) is left out: the
+    label speaks for both. Filters and Ask still accept it by name.
+    """
     result = []
+    codes = typed.derived.code_columns
     for name in _columns_with_role(typed, "dimension"):
+        if name in codes:
+            continue
         distinct = typed.frame[name].nunique(dropna=True)
         if 2 <= distinct <= max_categories:
             result.append(name)
@@ -212,6 +220,8 @@ def group_comparisons(typed: TypedTable) -> list[GroupComparison]:
     for dimension in dimensions:
         kind = typed.typing[dimension].kind
         for measure in measures:
+            if (measure, dimension) in typed.derived.brackets:
+                continue  # the brackets of a measure restate it
             pairs = pd.DataFrame({"g": frame[dimension], "v": frame[measure]}).dropna()
             pairs["v"] = pairs["v"].astype("float64")
             stats = pairs.groupby("g")["v"].agg(["count", "mean", "median"])

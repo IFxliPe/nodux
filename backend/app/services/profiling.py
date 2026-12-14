@@ -13,6 +13,7 @@ import pandas as pd
 from app.schemas.explore import (
     ColumnProfile,
     DatasetWarning,
+    DerivedLink,
     HistogramBin,
     NumericSummary,
     ProfileResponse,
@@ -109,6 +110,14 @@ def _temporal(values: pd.Series, kind: ColumnKind) -> TemporalSummary | None:
     return TemporalSummary(min=value_label(low, kind), max=value_label(high, kind), span_days=int((high - low).days))
 
 
+def _derived_from(typed: TypedTable, name: str) -> list[DerivedLink]:
+    links = [DerivedLink(column=measure, relation="bracket") for measure in typed.derived.brackets_of(name)]
+    label = typed.derived.label_of(name)
+    if label is not None:
+        links.append(DerivedLink(column=label, relation="code"))
+    return links
+
+
 def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
     total = len(typed.frame)
     profiles: list[ColumnProfile] = []
@@ -150,6 +159,7 @@ def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
                 decimal_separator=typing.decimal_separator if kind in ("number", "integer") else None,
                 overridden=name in typed.overridden,
                 warnings=warnings,
+                derived_from=_derived_from(typed, name),
             )
         )
     return profiles

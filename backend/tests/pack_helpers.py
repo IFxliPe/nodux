@@ -24,3 +24,10 @@ def typed_sample(path: Path) -> TypedTable:
 
 def typed(data: dict, overrides=None) -> TypedTable:
     return type_table(pd.DataFrame(data, dtype=object), overrides)
+
+
+def typed_derived() -> TypedTable:
+    """The synthetic derived-columns case of the parity fixtures (M15b)."""
+    from scripts.make_pack_fixtures import DERIVED_NAME, derived_csv
+
+    return type_table(load_table(derived_csv(), DERIVED_NAME, LIMITS).frame)

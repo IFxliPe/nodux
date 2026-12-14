@@ -47,9 +47,12 @@ def test_weak_spearman_does_not_fire():
 def test_cramers_v_threshold():
     rng = random.Random(5)
     first = [rng.choice("abc") for _ in range(300)]
-    copy = [f"k{v}" for v in first]
+    # 10 % blanks: not a code/label pair (M15b), identical where both present
+    copy = [f"k{v}" if i % 10 else None for i, v in enumerate(first)]
     noise = [rng.choice("xyz") for _ in range(300)]
     assert "strong_association" in _codes({"first": first, "copy": copy})
+    # a full 1:1 code column only restates its label: no finding
+    assert "strong_association" not in _codes({"first": first, "code": [f"k{v}" for v in first]})
     assert "strong_association" not in _codes({"first": first, "noise": noise})
 
 

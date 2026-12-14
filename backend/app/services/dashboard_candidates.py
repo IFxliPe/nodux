@@ -27,6 +27,10 @@ COUNT_TREND_SCORE = 0.1
 SCALE_DISTRIBUTION_SCORE = 0.3
 DISTRIBUTION_SCORE = 0.15
 SHARE_MAX_VALUES = 6
+# Weak dimension (M15b): many blanks or nearly one value per row.
+WEAK_MISSING_SHARE = 0.2
+WEAK_DISTINCT_RATIO = 0.5
+WEAK_DIMENSION_WEIGHT = 0.5
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,18 @@ def is_scale(typed: TypedTable, column: str) -> bool:
     if typed.typing[column].kind != "integer":
         return False
     return DIM_MIN <= typed.frame[column].nunique(dropna=True) <= SCALE_MAX_DISTINCT
+
+
+def is_weak(typed: TypedTable, column: str) -> bool:
+    """More than 20 % blank, or more than one distinct value per two present rows."""
+    series = typed.frame[column]
+    total = len(series)
+    present = int(series.notna().sum())
+    if not total or not present:
+        return True
+    if (total - present) / total > WEAK_MISSING_SHARE:
+        return True
+    return series.nunique(dropna=True) / present > WEAK_DISTINCT_RATIO
 
 
 class EtaScorer:
@@ -115,13 +131,15 @@ def eta_squared(typed: TypedTable, dimension: str, measure: str) -> float | None
 
 def _rank_bars(typed: TypedTable, keys: KeyColumns, scorer: EtaScorer) -> list[BlockCandidate]:
     result = []
+    brackets = typed.derived.brackets
     for dimension, _ in keys.dimensions:
+        weight = WEAK_DIMENSION_WEIGHT if is_weak(typed, dimension) else 1.0
         for measure in keys.measures:
-            if measure == dimension:
+            if measure == dimension or (measure, dimension) in brackets:
                 continue
             score = scorer.score(dimension, measure)
             if score is not None:
-                result.append(_candidate("rank_bars", score, measure, dimension))
+                result.append(_candidate("rank_bars", weight * score, measure, dimension))
     return result
 
 
@@ -196,19 +214,23 @@ def select_keys(typed: TypedTable, scorer: EtaScorer | None = None) -> KeyColumn
 
     Dimension-role columns come first, ranked by their best rank_bars score;
     rating scales only fill the slots left (a scale against another scale
-    repeats their Spearman association).
+    repeats their Spearman association). Weak dimensions (M15b) come after
+    every other dimension; a measure's own brackets do not count as a score.
     """
     scorer = scorer or EtaScorer(typed)
     measures = measures_of(typed)[:MAX_MEASURES]
     options = [(name, typed.typing[name].kind) for name in dimensions_of(typed, DIM_MAX)]
     options += [(name, "scale") for name in measures_of(typed) if is_scale(typed, name)]
 
+    brackets = typed.derived.brackets
+
     def best(option: tuple[str, str]) -> float:
-        scores = [scorer.score(option[0], m) for m in measures if m != option[0]]
+        scores = [scorer.score(option[0], m) for m in measures if m != option[0] and (m, option[0]) not in brackets]
         return max((s for s in scores if s is not None), default=0.0)
 
     order = {option: i for i, option in enumerate(options)}
-    ranked = sorted(options, key=lambda option: (option[1] == "scale", -best(option), order[option]))
+    weak = {option: is_weak(typed, option[0]) for option in options}
+    ranked = sorted(options, key=lambda option: (option[1] == "scale", weak[option], -best(option), order[option]))
     time = time_key(typed)
     room = MAX_KEY_DIMENSIONS - (1 if time else 0)
     return KeyColumns(dimensions=ranked[:room], measures=measures, time=time)
