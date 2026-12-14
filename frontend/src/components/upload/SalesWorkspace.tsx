@@ -8,7 +8,7 @@ import { errorText, fill } from "@/lib/i18n/app";
 import { fieldText } from "@/lib/i18n/app/backendText";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
-import { Dashboard } from "@/components/dashboard/Dashboard";
+import { Dashboard } from "@/components/sales/Dashboard";
 
 import { ValidationReport } from "./ValidationReport";
 

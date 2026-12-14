@@ -9,7 +9,7 @@ import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
-import { DashboardPage } from "../dashboard-v2/DashboardPage";
+import { DashboardPage } from "../dashboard/DashboardPage";
 import { AskPage, type AskAnswer } from "./pages/AskPage";
 import { ColumnsPage } from "./pages/ColumnsPage";
 import { RelationshipsPage } from "./pages/RelationshipsPage";
