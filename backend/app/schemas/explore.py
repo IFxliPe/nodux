@@ -179,3 +179,37 @@ class ExploreResponse(BaseModel):
     # Set by the API when the parsed table is kept in memory (M15a).
     table_token: str | None = None
     table_expires_in: int | None = None
+
+
+class UnmatchedKey(BaseModel):
+    """A main key value with no lookup row (original text) and its row count."""
+
+    value: str
+    rows: int
+
+
+class JoinSummary(BaseModel):
+    """What a lookup join did. Every count and share is computed in Python."""
+
+    main_key: str
+    lookup_key: str
+    lookup_filename: str
+    main_rows: int
+    matched_rows: int
+    match_share: str  # matched / main rows, 4 dp half-up
+    unmatched_rows: int
+    unmatched_examples: list[UnmatchedKey]
+    unused_lookup_rows: int
+    added_columns: list[str]
+    renamed: dict[str, str]  # lookup column -> name in the joined table
+
+
+class JoinSuggestion(BaseModel):
+    """A candidate key pair. `main_rows` counts main rows with a key value."""
+
+    main_key: str
+    lookup_key: str
+    matched_rows: int
+    main_rows: int
+    match_share: str
+    lookup_unique: bool
