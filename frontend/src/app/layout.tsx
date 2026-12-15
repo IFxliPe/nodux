@@ -26,7 +26,7 @@ const bigShoulders = Big_Shoulders({
 export const metadata: Metadata = {
   title: "Nodux Studio",
   description:
-    "Nodux Studio, where your data ties together. Upload a CSV or Excel file and explore it: every number is computed in Python.",
+    "Nodux Studio, where your data ties together. Open a sample or a CSV or Excel file and get a dashboard of findings: every number is computed in Python.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

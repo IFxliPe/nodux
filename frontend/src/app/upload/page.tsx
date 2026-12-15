@@ -8,7 +8,7 @@ import { UploadWorkspace } from "@/components/upload/UploadWorkspace";
 export const metadata: Metadata = {
   title: "Upload data · Nodux Studio",
   description:
-    "Upload any table, a CSV or an Excel sheet: Nodux Studio profiles every column and builds an explorer you can filter.",
+    "Open a synthetic sample or upload any table, a CSV or an Excel sheet: Nodux Studio cleans it, profiles every column and builds a dashboard you can filter.",
 };
 
 export default function UploadPage() {
