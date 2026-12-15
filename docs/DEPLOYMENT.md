@@ -80,11 +80,11 @@ Run them on the deployed URLs before sharing the link.
 
 ### M16 release checks (truthful front door, v0.12.0)
 
-- [ ] Health reports `0.12.0`.
-- [ ] Landing in en, es and fr: no "AI"/"IA", "sales CSV", "4 languages" or "Sign in"; the answer card shows the value of `landing-facts.json` (en "Germany: 3.77", es "Germany: 3,77").
-- [ ] The landing answer equals what Ask answers live for the same question on the survey sample.
-- [ ] `https://nodux-studio.vercel.app/upload?sample=survey` opens the Dashboard; the address bar loses `?sample=`; a reload shows the plain upload page.
-- [ ] Lighthouse mobile live `/` and `/upload` recorded below; 0 console errors.
+- [x] Health reports `0.12.0` (2026-12-15).
+- [x] Landing in en, es and fr: no "AI"/"IA", "sales CSV", "4 languages" or "Sign in"; the answer card shows the value of `landing-facts.json` (en "Germany: 3.77", es "Germany: 3,77").
+- [x] The landing answer equals what Ask answers live for the same question on the survey sample (live `/query` with `sample=survey` in en, es and fr: Germany 3.7671, shown as 3.77 / 3,77).
+- [x] `https://nodux-studio.vercel.app/upload?sample=survey` opens the Dashboard (1.4 s); the address bar loses `?sample=`; a reload shows the plain upload page.
+- [x] Lighthouse mobile live `/` and `/upload` recorded below; 0 console errors (landing en/es/fr + deep link; footer shows API v0.12.0).
 - Note: after a sample or the engine changes, run `backend\.venv\Scripts\python.exe backend\scripts\make_landing_facts.py` (the backend test `test_landing_facts_match_engine` fails until the file is regenerated).
 
 Lighthouse mobile, local production build (2026-12-15, after the E2E run had finished; two earlier runs taken while the PC was still busy from it gave perf 72-77 with TBT 1.1-1.9 s and are not counted):
@@ -93,6 +93,13 @@ Lighthouse mobile, local production build (2026-12-15, after the E2E run had fin
 |---|---|---|---|---|---|---|---|
 | `/` | 97, 99 | 100 | 100 | 100 | 1.3 s | 120-200 ms | 0 |
 | `/upload` | 99, 99 | 100 | 100 | 100 | 0.9 s | 110-150 ms | 0 |
+
+Lighthouse mobile, live (Vercel + Render, 2026-12-15, two runs each):
+
+| Page | Perf | A11y | BP | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| `/` | 96, 98 | 100 | 100 | 100 | 1.3-1.7 s | 180-230 ms | 0 |
+| `/upload` | 96, 98 | 100 | 100 | 100 | 0.9 s | 160-250 ms | 0 |
 
 ### M15c release checks (first visit, v0.11.0)
 
