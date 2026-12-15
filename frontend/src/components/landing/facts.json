@@ -1,0 +1,82 @@
+{
+  "ask": {
+    "en": {
+      "question": "average satisfaction by country",
+      "chips": [
+        "how many respondents in Colombia",
+        "top 5 countries by average nps",
+        "average age by gender"
+      ],
+      "group": "Germany",
+      "value": "3.77",
+      "groups": 6,
+      "rows": 600,
+      "bars": [
+        "3.77",
+        "3.76",
+        "3.71",
+        "3.63",
+        "3.62"
+      ]
+    },
+    "es": {
+      "question": "promedio de satisfacción por country",
+      "chips": [
+        "cuántas respuestas por channel en Colombia",
+        "media de nps por gender",
+        "promedio de age por country"
+      ],
+      "group": "Germany",
+      "value": "3.77",
+      "groups": 6,
+      "rows": 600,
+      "bars": [
+        "3.77",
+        "3.76",
+        "3.71",
+        "3.63",
+        "3.62"
+      ]
+    },
+    "fr": {
+      "question": "moyenne de satisfaction par country",
+      "chips": [
+        "moyenne de nps par country",
+        "les 3 meilleurs country par somme de monthly spend",
+        "moyenne de age par gender"
+      ],
+      "group": "Germany",
+      "value": "3.77",
+      "groups": 6,
+      "rows": 600,
+      "bars": [
+        "3.77",
+        "3.76",
+        "3.71",
+        "3.63",
+        "3.62"
+      ]
+    }
+  },
+  "preview": {
+    "months": [
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12"
+    ],
+    "revenue": [
+      "6551.85",
+      "4250.33",
+      "5996.61",
+      "4399.44",
+      "4859.28",
+      "4726.66"
+    ],
+    "total": "30784.17",
+    "previous_total": "25796.21",
+    "change_pct": "19.3"
+  }
+}
