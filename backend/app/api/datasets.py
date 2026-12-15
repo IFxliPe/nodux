@@ -7,6 +7,8 @@ explore/export) keep the parsed table for a short while in RAM and answer
 with a random `table_token`; later calls send the token instead of the file.
 They also take `sample=<id>` (sales, survey, messy, countries) instead of a file: the
 public synthetic samples are kept parsed for the life of the process.
+The join endpoints (join/keys, join) take two tables as tokens or sample
+ids, never files, and keep the joined table as a new cache entry (M17).
 Nothing is written to disk. Retention rules: docs/SECURITY.md,
 "Short-lived processing cache".
 """
@@ -31,8 +33,8 @@ from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft, QueryResponse
 from app.schemas.dashboard import DashboardPack
 from app.schemas.datasets import DatasetValidationResponse
-from app.schemas.errors import ErrorResponse
-from app.schemas.explore import ExploreResponse, ProfileResponse
+from app.schemas.errors import ErrorDetail, ErrorResponse
+from app.schemas.explore import ExploreResponse, JoinKeysResponse, JoinResponse, ProfileResponse
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_question
 from app.services.ask_query import describe_query, execute_query
@@ -41,10 +43,11 @@ from app.services.dashboard_pack import build_pack
 from app.services.explore import explore_dataset
 from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explore_report_filename
 from app.services.filters import apply_filters, parse_filters
+from app.services.join import join_tables, suggest_keys
 from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
 from app.services.samples import SAMPLE_FILES, SampleStore, unknown_sample
-from app.services.table_cache import CachedLoad, TableCache, load_table_cached, typed_cached
+from app.services.table_cache import CachedLoad, TableCache, join_seed, load_table_cached, typed_cached
 from app.services.tabular import TableLimits
 from app.services.typing_rules import KINDS, ColumnKind, TypedTable
 from app.services.report import build_summary_csv, report_filename
@@ -405,6 +408,8 @@ def _dashboard(
     cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
 ) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
+    if load.token is not None and cache.is_joined(load.token):
+        sheet = None  # a joined table has no sheets; ignore a stale sheet from the client
     def build() -> DashboardPack:
         typed = typed_cached(cache, load, overrides)
         return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed)
@@ -580,3 +585,133 @@ async def forget_table(request: Request) -> Response:
         except Exception:  # noqa: BLE001 - a malformed form is answered like any other input
             pass
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- join (M17)
+
+JOIN_SIDES = ("main", "lookup")
+JOIN_FIELDS = tuple(
+    f"{side}_{name}" for side in JOIN_SIDES for name in ("token", "sample", "sheet", "key")
+)
+
+
+async def _read_join_form(request: Request) -> dict[str, str]:
+    """The join endpoints take text fields only: each side is a token or a sample id."""
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise AppError(
+            415, "unsupported_media_type",
+            "Send the join fields as multipart/form-data (main_token or main_sample, lookup_token or lookup_sample).",
+        )
+    async with request.form(max_files=0, max_fields=len(JOIN_FIELDS), max_part_size=FORM_OVERHEAD_BYTES) as form:
+        return {name: value for name in JOIN_FIELDS if isinstance(value := form.get(name), str)}
+
+
+def _join_side(
+    fields: dict[str, str], side: str, samples: SampleStore, cache: TableCache, limits: TableLimits,
+) -> CachedLoad:
+    token = fields.get(f"{side}_token") or None
+    sample = fields.get(f"{side}_sample") or None
+    sheet = fields.get(f"{side}_sheet") or None
+    if token is not None and sample is not None:
+        raise AppError(422, "file_and_token", f"Send only one of: {side}_token or {side}_sample.")
+    if token is None and sample is None:
+        raise AppError(
+            422, "missing_file",
+            f"No {side} table was sent. Profile the file first and send {side}_token, or send {side}_sample.",
+        )
+    if token is not None:
+        return load_table_cached(cache, limits, token=token, raw=None, filename=None, sheet=sheet)
+    return load_table_cached(
+        cache, limits, token=None, raw=None, filename=None, sheet=sheet, store=False, sample=samples.get(sample),
+    )
+
+
+def _join_inputs(request: Request, settings: Settings, fields: dict[str, str]) -> tuple[CachedLoad, CachedLoad]:
+    cache = _cache(request)
+    if cache.limits.max_bytes <= 0:
+        raise _join_needs_cache()
+    limits = _table_limits(settings)
+    main = _join_side(fields, "main", _samples(request), cache, limits)
+    lookup = _join_side(fields, "lookup", _samples(request), cache, limits)
+    return main, lookup
+
+
+def _join_needs_cache() -> AppError:
+    return AppError(
+        422, "join_needs_cache",
+        "Joining files needs the in-memory table cache, which is off or too small on this server.",
+    )
+
+
+def _join_keys(request: Request, settings: Settings, fields: dict[str, str]) -> JoinKeysResponse:
+    main_key, lookup_key = fields.get("main_key") or None, fields.get("lookup_key") or None
+    if (main_key is None) != (lookup_key is None):
+        missing = "lookup" if main_key is not None else "main"
+        raise AppError(
+            422, "join_unknown_column", "Send both main_key and lookup_key, or neither.",
+            [ErrorDetail(field="side", message=missing), ErrorDetail(field="column", message="")],
+        )
+    main, lookup = _join_inputs(request, settings, fields)
+    pair = (main_key, lookup_key) if main_key is not None else None
+    return JoinKeysResponse(suggestions=suggest_keys(main.table, lookup.table, pair))
+
+
+def _join(request: Request, settings: Settings, fields: dict[str, str]) -> JoinResponse:
+    main_key, lookup_key = fields.get("main_key") or "", fields.get("lookup_key") or ""
+    if not main_key or not lookup_key:
+        side = "main" if not main_key else "lookup"
+        raise AppError(
+            422, "join_unknown_column", "Choose the key column of both tables (main_key and lookup_key).",
+            [ErrorDetail(field="side", message=side), ErrorDetail(field="column", message="")],
+        )
+    cache = _cache(request)
+    main, lookup = _join_inputs(request, settings, fields)
+    main_name, lookup_name = PurePath(main.filename), PurePath(lookup.filename)
+    result = join_tables(
+        main.table, lookup.table, main_key, lookup_key, lookup_name.stem,
+        max_columns=settings.explore_max_columns, max_cells=settings.explore_max_cells,
+    )
+    filename = f"{main_name.stem}+{lookup_name.stem}{main_name.suffix}"
+    seed = join_seed(main.raw, lookup.raw, main.table.sheet, lookup.table.sheet, main_key, lookup_key)
+    token = cache.store_joined(result.table, filename, seed)
+    if token is None:
+        raise _join_needs_cache()
+    try:
+        load = CachedLoad(result.table, seed, filename, token, cache.expires_in(token))
+        profile = build_profile(result.table, filename, None, typed_cached(cache, load, None))
+        summary = result.summary.model_copy(update={"lookup_filename": lookup.filename})
+        return JoinResponse(
+            **profile.model_dump(exclude={"sales_template", "table_token", "table_expires_in"}),
+            sales_template=None, table_token=token, table_expires_in=load.expires_in, join=summary,
+        )
+    except BaseException:
+        cache.forget(token)
+        raise
+
+
+@router.post(
+    "/datasets/join/keys",
+    response_model=JoinKeysResponse,
+    responses=_TABLE_ERRORS,
+    summary="Suggest key pairs to join a lookup table onto the main table, or score one pair",
+)
+async def join_keys(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JoinKeysResponse:
+    fields = await _read_join_form(request)
+    return await run_in_threadpool(_join_keys, request, settings, fields)
+
+
+@router.post(
+    "/datasets/join",
+    response_model=JoinResponse,
+    responses=_TABLE_ERRORS,
+    summary="Add the columns of a lookup table to the main table (left join on one key)",
+)
+async def join_upload(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JoinResponse:
+    fields = await _read_join_form(request)
+    return await run_in_threadpool(_join, request, settings, fields)

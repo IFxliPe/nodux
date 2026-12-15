@@ -68,4 +68,4 @@ def test_dashboard_bad_overrides(client: TestClient) -> None:
 
 
 def test_health_reports_090(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.12.0"
+    assert client.get("/api/v1/health").json()["version"] == "0.13.0"

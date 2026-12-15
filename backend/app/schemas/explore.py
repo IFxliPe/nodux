@@ -213,3 +213,13 @@ class JoinSuggestion(BaseModel):
     main_rows: int
     match_share: str
     lookup_unique: bool
+
+
+class JoinKeysResponse(BaseModel):
+    suggestions: list[JoinSuggestion]
+
+
+class JoinResponse(ProfileResponse):
+    """Profile of the joined table (new token) plus what the join did."""
+
+    join: JoinSummary
