@@ -1,14 +1,22 @@
 # Nodux Studio
 
-> Where your data ties together. (Formerly NEXUS BI: renamed in M13, 2026-12-10.)
+**Drop in a spreadsheet, get a dashboard you can question.**
 
-**Turn business data into decisions.**
+Nodux Studio reads any CSV or Excel table, works out what each column is, and builds an interactive dashboard on its own: key figures, the findings worth a look, and charts you can click to filter. You can then ask questions about the file in English, Spanish or French. Python computes every number; the browser only adds and divides parts that Python already computed, and nothing is invented by an AI model. Files are never saved: they stay in server memory while you work. (Formerly NEXUS BI, renamed in M13.)
 
-Nodux Studio is a web application for exploring business data. The goal: upload a CSV file, validate it, calculate KPIs with deterministic code, and explore them in an interactive dashboard.
+## Try it in 30 seconds
 
-**Live demo:** <https://nodux-studio.vercel.app> (try `/upload` with the synthetic sample file). The API runs on a free Render instance: if it has been idle, the first request can take up to a minute.
+Live: <https://nodux-studio.vercel.app/upload>
 
-> **Status: working demo for retail sales files and any CSV or XLSX table.** Upload, validation, metrics, dashboard, insights and CSV export work end to end. Any CSV or XLSX file can also be explored, and questions about it can be asked in English, Spanish or French (Ask, rule-based, no LLM). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+1. Open `/upload`.
+2. Click **Try Customer survey** (a synthetic file). The Dashboard opens.
+3. Click a bar to filter the whole dashboard, then open **Ask** and type a question such as "average satisfaction by country".
+
+![Demo: the Customer survey sample opens on the Dashboard, a click on a bar filters it, and Ask answers "average satisfaction by country" with a bar chart.](docs/media/demo.gif)
+
+The API runs on a free server: after a quiet hour the first request can take up to a minute.
+
+> **Status:** working demo (v0.11.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
