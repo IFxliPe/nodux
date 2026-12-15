@@ -2,28 +2,29 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { formatCount, formatMoney } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
+import { askFacts, barHeights, fillSlots } from "./facts";
 
 const TYPE_DELAY_MS = 150;
 const CHAR_MS = 32;
 const ANSWER_DELAY_MS = 350;
 
-/** Relative bar heights of the synthetic mini chart; the third bar is the answer. */
-const BARS = [45, 58, 92, 50, 66];
-
 /**
- * The example AI prompt. When `active` turns true it types the question,
+ * The Ask example: a real question and the engine's real answer on the
+ * synthetic survey sample (landing-facts.json). When `active` turns true it types the question,
  * then shows the answer card; when `active` turns false it resets.
  * Text is written straight to the DOM (no React state), so typing does not
  * re-render the page every 32 ms. Screen readers get the full question.
  */
 export function AskDemo({ active }: { active: boolean }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const facts = askFacts(locale);
   const reduced = usePrefersReducedMotion();
   const typedRef = useRef<HTMLSpanElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
-  const question = t.ask.question;
+  const question = facts.question;
 
   useEffect(() => {
     const typed = typedRef.current;
@@ -71,21 +72,25 @@ export function AskDemo({ active }: { active: boolean }) {
       </div>
 
       <ul className="ld-chips">
-        <li className="glass">{t.ask.chipRegion}</li>
-        <li className="glass">{t.ask.chipMargin}</li>
-        <li className="glass">{t.ask.chipCompare}</li>
+        {facts.chips.map((chip) => (
+          <li key={chip} className="glass">
+            {chip}
+          </li>
+        ))}
       </ul>
 
       <div ref={answerRef} className="ld-answer glass">
         <div>
           <small className="ld-kicker">{t.ask.answerLabel}</small>
-          <b>{t.ask.answerValue}</b>
-          <small>{t.ask.answerDetail}</small>
+          <b>{fillSlots(t.ask.answerTop, { group: facts.group, value: formatMoney(facts.value, locale) })}</b>
+          <small>
+            {fillSlots(t.ask.answerDetail, { groups: facts.groups, rows: formatCount(facts.rows, locale) })}
+          </small>
           <small className="ld-synthetic">{t.common.synthetic}</small>
         </div>
         <div className="ld-bars" aria-hidden="true">
-          {BARS.map((h, i) => (
-            <i key={i} className={i === 2 ? "ld-bar-hi" : undefined} style={{ height: `${h}%` }} />
+          {barHeights(facts.bars).map((h, i) => (
+            <i key={i} className={i === 0 ? "ld-bar-hi" : undefined} style={{ height: `${h}%` }} />
           ))}
         </div>
       </div>

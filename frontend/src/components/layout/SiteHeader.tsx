@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useId } from "react";
 import { NoduxLogo } from "@/components/brand/NoduxLogo";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { LanguageMenu } from "./LanguageMenu";
@@ -21,7 +20,6 @@ type Props = {
 export function SiteHeader({ variant = "page", ref }: Props) {
   const { t } = useLocale();
   const onHome = usePathname() === "/";
-  const tipId = useId();
   const anchor = (id: string) => (onHome ? `#${id}` : `/#${id}`);
 
   return (
@@ -44,14 +42,6 @@ export function SiteHeader({ variant = "page", ref }: Props) {
       <div className="site-header__actions">
         <LanguageMenu />
         <ThemeToggle labels={{ toLight: t.header.themeToLight, toDark: t.header.themeToDark }} />
-        <span className="site-header__signin">
-          <button type="button" aria-disabled="true" aria-describedby={tipId}>
-            <span>{t.header.signIn}</span>
-          </button>
-          <span role="tooltip" id={tipId}>
-            {t.header.signInSoon}
-          </span>
-        </span>
       </div>
     </header>
   );

@@ -41,3 +41,4 @@ def test_preview_values(facts: dict) -> None:
     assert total == sum(map(Decimal, preview["revenue"]))
     change = ((total / previous - 1) * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)
     assert preview["change_pct"] == str(change)
+    assert preview["total_thousands"] == str((total / 1000).quantize(Decimal("0.1"), ROUND_HALF_UP))

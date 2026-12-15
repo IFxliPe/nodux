@@ -1,7 +1,7 @@
 """Write the landing page's figures from the real engine (M16).
 
 Runs the API in-process on the public synthetic samples and writes
-frontend/src/components/landing/facts.json. The landing imports that file
+frontend/src/components/landing/landing-facts.json. The landing imports that file
 statically, so it shows real engine output without calling the API.
 tests/test_landing_facts.py fails when the file drifts from the engine.
 
@@ -24,7 +24,7 @@ from app.main import create_app  # noqa: E402
 from app.services.ask_query import DEFAULT_GROUP_LIMIT  # noqa: E402
 from app.services.samples import SAMPLE_FILES, SAMPLES_DIR  # noqa: E402
 
-FACTS = BACKEND.parent / "frontend" / "src" / "components" / "landing" / "facts.json"
+FACTS = BACKEND.parent / "frontend" / "src" / "components" / "landing" / "landing-facts.json"
 LOCALES = ("en", "es", "fr")
 BASE = "/api/v1/datasets"
 
@@ -86,6 +86,7 @@ def _preview(client: TestClient) -> dict:
         "months": [m["key"] for m in last],
         "revenue": [m["revenue"] for m in last],
         "total": str(total),
+        "total_thousands": str((total / 1000).quantize(Decimal("0.1"), ROUND_HALF_UP)),
         "previous_total": str(previous),
         "change_pct": str(change),
     }
