@@ -16,7 +16,7 @@ Live: <https://nodux-studio.vercel.app/upload>
 
 The API runs on a free server: after a quiet hour the first request can take up to a minute.
 
-> **Status:** working demo (v0.11.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+> **Status:** working demo (v0.11.1). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 

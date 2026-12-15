@@ -80,12 +80,31 @@ Run them on the deployed URLs before sharing the link.
 
 ### M15c release checks (first visit, v0.11.0)
 
-- [ ] Health reports `0.11.0`.
-- [ ] `/profile` with `sample=survey` (no file) answers 200 with 600 rows and a `table_token`; `sample=nope` answers 422 `unknown_sample`; `sample` + file answers 422 `file_and_token`.
-- [ ] `/dashboard` with `sample=messy` answers 200; the second call is faster (pack memoised).
-- [ ] Browser: /upload shows three sample cards above "Or use your own file"; "Try Customer survey" opens the Dashboard; the request carries `sample`, not the file; "Try Messy Excel" shows the "Fixes made while reading this file" line; 0 console errors.
-- [ ] Timings (warm Render): sample click to Dashboard ≤ 2 s; own-file `/profile` messy and ADEME ≤ 6 s. Record them under "M15c timings".
+- [x] Health reports `0.11.0` (2026-12-15).
+- [x] `/profile` with `sample=survey` (no file) answers 200 with 600 rows and a `table_token`; `sample=nope` answers 422 `unknown_sample`; `sample` + file answers 422 `file_and_token`.
+- [x] `/dashboard` with `sample=messy` answers 200; the second call is faster (pack memoised).
+- [x] Browser: /upload shows three sample cards above "Or use your own file"; "Try Customer survey" opens the Dashboard; the request carries `sample`, not the file; "Try Messy Excel" shows the "Fixes made while reading this file" line; 0 console errors.
+- [ ] Timings (warm Render): sample click to Dashboard ≤ 2 s (survey met; messy missed on v0.11.0, fixed in v0.11.1, waiting for its deploy); own-file `/profile` messy and ADEME ≤ 6 s (met). See "M15c timings".
+- [ ] v0.11.1 deployed: health `0.11.1`; "Try Messy Excel" opens the Dashboard in ≤ 2 s.
 - Note: after a sample file is regenerated, run `backend\.venv\Scripts\python.exe backend\scripts\sync_samples.py` (the backend test `test_sample_files_match_frontend` fails until the copies match).
+
+### M15c timings
+
+Live (Render free, v0.11.0, measured 2026-12-15 from a home connection; client-side wall time; 5 runs each, median):
+
+| File | Call | M15b (v0.10.0) | M15c (v0.11.0) | Target |
+|---|---|---|---|---|
+| Survey sample | `/profile` with `sample=survey` | 0.7-0.8 s (file) | 0.22-0.54 s (median 0.23 s) | 2 s |
+| Survey sample | `/dashboard` with `sample=survey` | - | 0.19-0.22 s (median 0.20 s) | 2 s |
+| Retail sample | `/profile` / `/dashboard` with `sample=sales` | - | median 0.22 s / 0.21 s | 2 s |
+| Messy sample | `/profile` with `sample=messy` | 9.2 s (file) | 0.97-1.21 s (median 1.10 s) | 2 s |
+| Messy sample | `/dashboard` with `sample=messy` | 4.8 s (token) | 0.21-0.39 s (median 0.24 s, memo) | 2 s |
+| Messy sample xlsx (own file) | `/profile` (file) | 8.8-9.5 s (median 9.2 s) | 5.40-6.20 s (median 5.79 s) | 6 s, met |
+| ADEME xlsx (own file) | `/profile` (file) | 7.4-8.0 s (median 7.8 s) | 3.90-4.68 s (median 4.13 s) | 6 s, met |
+
+Browser, click to Dashboard (live Vercel, 1440, Playwright, 4 runs): "Try Customer survey" 0.9-1.4 s (target met). "Try Messy Excel" about 6.5-7 s on v0.11.0 (target missed). Network log of that click: `/profile` 1.1 s, then `/explore` 3.2 s and `/dashboard` 2.5 s queued behind it on the single worker. Cause: after the profile the web app sends `sheet=Survey` (the sheet the profile answered), and the pack memo only matched `sheet` empty, so the pack was rebuilt; `/explore` was never memoised. Fix in v0.11.1 (84c378a): the default answers of `/profile`, `/explore` (no filters) and `/dashboard` are memoised per sample, a sheet equal to the sample's default sheet counts as the default view, and the answers are built in the startup thread. Local, same call sequence: first visit 0.19 + 0.34 + 0.41 s, later visits about 0.01 s each. Live numbers for v0.11.1 to be recorded after the owner's deploy.
+
+Cross-checks with plain Python (csv / openpyxl, no app code): survey 600 rows, 11 columns, mean `satisfaction` 3.6617 = live profile; messy 4000 rows, 39 columns, mean `Âge` 48.9397 = live profile. Lifecycle: token from `sample=survey`, `/table/forget` 204, the token afterwards 410 `table_expired`, `sample=survey` again 200. Health `0.11.0`, CORS origin = the Vercel origin. Browser en and es: three sample cards, survey opens on "Dashboard" / "Panel", messy shows the cleaned line in each language, footer `v0.11.0`, 0 console errors. Rate limit note: the 30 requests/minute per IP limit applies to these scripted checks too (wait a minute between batches).
 
 ### M15a timings
 
