@@ -12,6 +12,7 @@ Nothing is written to disk. Retention rules: docs/SECURITY.md,
 """
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -47,6 +48,8 @@ from app.services.table_cache import CachedLoad, TableCache, load_table_cached, 
 from app.services.tabular import TableLimits
 from app.services.typing_rules import KINDS, ColumnKind, TypedTable
 from app.services.report import build_summary_csv, report_filename
+
+logger = logging.getLogger("nodux.api")
 
 router = APIRouter(tags=["datasets"])
 
@@ -329,9 +332,21 @@ def _cached_run(
         raise
 
 
-def _profile(cache: TableCache, load: CachedLoad, overrides) -> ProfileResponse:
-    typed = typed_cached(cache, load, overrides)
-    return _with_token(build_profile(load.table, load.filename, overrides, typed), load)
+def _default_sample(samples: SampleStore, load: CachedLoad, sheet: str | None, overrides) -> bool:
+    """A pinned sample asked for its default view: its default answers are memoised."""
+    return load.sample is not None and samples.is_default(load.sample, sheet, overrides)
+
+
+def _profile(
+    cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
+) -> ProfileResponse:
+    def build() -> ProfileResponse:
+        typed = typed_cached(cache, load, overrides)
+        return build_profile(load.table, load.filename, overrides, typed)
+
+    if _default_sample(samples, load, sheet, overrides):
+        return _with_token(samples.answer("profile", load.sample, build), load)
+    return _with_token(build(), load)
 
 
 @router.post(
@@ -348,13 +363,24 @@ async def profile_upload(
     overrides = _overrides(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _profile(_cache(request), load, overrides),
+        lambda load: _profile(_cache(request), _samples(request), load, _sheet(upload), overrides),
     )
 
 
 def _explore(cache: TableCache, load: CachedLoad, overrides, clauses) -> ExploreResponse:
     typed = typed_cached(cache, load, overrides)
     return explore_dataset(load.table, load.filename, overrides, clauses, typed)
+
+
+def _explore_answer(
+    cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides, clauses,
+) -> ExploreResponse:
+    def build() -> ExploreResponse:
+        return _explore(cache, load, overrides, clauses)
+
+    if not clauses and _default_sample(samples, load, sheet, overrides):
+        return _with_token(samples.answer("explore", load.sample, build), load)
+    return _with_token(build(), load)
 
 
 @router.post(
@@ -371,7 +397,7 @@ async def explore_upload(
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _with_token(_explore(_cache(request), load, overrides, clauses), load),
+        lambda load: _explore_answer(_cache(request), _samples(request), load, _sheet(upload), overrides, clauses),
     )
 
 
@@ -383,7 +409,7 @@ def _dashboard(
         typed = typed_cached(cache, load, overrides)
         return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed)
 
-    if load.sample is not None and sheet is None and not overrides:
+    if _default_sample(samples, load, sheet, overrides):
         return _with_token(samples.pack(load.sample, build), load)
     return _with_token(build(), load)
 
@@ -404,6 +430,25 @@ async def dashboard_upload(
         _cached_run, request, _table_limits(settings), upload,
         lambda load: _dashboard(_cache(request), _samples(request), load, _sheet(upload), overrides),
     )
+
+
+def warm_sample_answers(cache: TableCache, samples: SampleStore, limits: TableLimits) -> None:
+    """Build the default profile, explore and dashboard answers of every sample.
+
+    Runs in the startup thread after `samples.warm()`. A sample that fails
+    is logged and built on first request instead.
+    """
+    for sample_id in SAMPLE_FILES:
+        try:
+            load = load_table_cached(
+                cache, limits, token=None, raw=None, filename=None, sheet=None,
+                store=False, sample=samples.get(sample_id),
+            )
+            _profile(cache, samples, load, None, {})
+            _explore_answer(cache, samples, load, None, {}, [])
+            _dashboard(cache, samples, load, None, {})
+        except Exception:  # noqa: BLE001 - startup must never crash on a sample
+            logger.warning("Sample %r answers could not be built at startup", sample_id, exc_info=True)
 
 
 def _locale(upload: _Upload) -> str:

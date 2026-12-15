@@ -12,7 +12,7 @@ def test_health_returns_contract(client: TestClient) -> None:
     assert response.json() == {
         "status": "ok",
         "service": "Nodux Studio API",
-        "version": "0.11.0",
+        "version": "0.11.1",
         "environment": "test",
     }
 

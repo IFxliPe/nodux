@@ -16,11 +16,16 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, TypeVar
+
+from pydantic import BaseModel
 
 from app.core.errors import AppError
 from app.schemas.dashboard import DashboardPack
 from app.services.tabular import LoadedTable, TableLimits, load_table
 from app.services.typing_rules import TypedTable, type_table
+
+T = TypeVar("T", bound=BaseModel)
 
 logger = logging.getLogger("nodux.samples")
 
@@ -50,7 +55,7 @@ class SampleStore:
         self._limits = limits
         self._folder = folder
         self._samples: dict[str, PinnedSample] = {}
-        self._packs: dict[str, DashboardPack] = {}
+        self._answers: dict[tuple[str, str], Any] = {}
         self._lock = threading.Lock()
 
     def get(self, sample_id: str) -> PinnedSample:
@@ -75,15 +80,26 @@ class SampleStore:
             except Exception:  # noqa: BLE001 - startup must never crash on a sample
                 logger.warning("Sample %r could not be loaded at startup", sample_id, exc_info=True)
 
-    def pack(self, sample_id: str, build: Callable[[], DashboardPack]) -> DashboardPack:
-        """The default dashboard pack (no sheet, overrides or filters), built once.
+    def is_default(self, sample_id: str, sheet: str | None, overrides) -> bool:
+        """True for the default view: no overrides, and no sheet or the default sheet's own name."""
+        return not overrides and sheet in (None, self.get(sample_id).table.sheet)
 
-        Stored without token fields; callers add their own token to a copy.
+    def answer(self, kind: str, sample_id: str, build: Callable[[], T]) -> T:
+        """The default answer of one endpoint (`kind`) for a sample, built once.
+
+        Only for the default view (see `is_default`, and no filters). Stored
+        without token fields; callers add their own token to a copy. The
+        stored model is shared between requests and never mutated.
         """
+        key = (kind, sample_id)
         with self._lock:
-            found = self._packs.get(sample_id)
+            found = self._answers.get(key)
         if found is not None:
             return found
         built = build().model_copy(update={"table_token": None, "table_expires_in": None})
         with self._lock:
-            return self._packs.setdefault(sample_id, built)
+            return self._answers.setdefault(key, built)
+
+    def pack(self, sample_id: str, build: Callable[[], DashboardPack]) -> DashboardPack:
+        """The default dashboard pack (no sheet, overrides or filters), built once."""
+        return self.answer("dashboard", sample_id, build)

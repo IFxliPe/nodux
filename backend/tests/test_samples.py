@@ -40,6 +40,15 @@ def by_token(client: TestClient, endpoint: str, token: str, **data: str):
     return client.post(f"{BASE}/{endpoint}", files=multipart(table_token=token, **data))
 
 
+@pytest.fixture(autouse=True)
+def join_warm_threads():
+    """Startup warm-up threads must not outlive their test: later spies would count their calls."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name == "nodux-samples-warm":
+            thread.join(timeout=120)
+
+
 @pytest.fixture
 def clock() -> FakeClock:
     return FakeClock()
@@ -238,3 +247,81 @@ def test_startup_does_not_wait_for_samples(clock: FakeClock, monkeypatch: pytest
             assert time.monotonic() - started < 2
     finally:
         release.set()
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch, name: str) -> list[int]:
+    import app.api.datasets as datasets
+
+    calls: list[int] = []
+    real = getattr(datasets, name)
+
+    def spy(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(datasets, name, spy)
+    return calls
+
+
+def test_dashboard_memo_with_default_sheet_name(clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The web app sends the sheet the profile answered ("Survey") on later calls.
+    client, _ = make_client(clock)
+    calls = _spy(monkeypatch, "build_pack")
+    first = by_sample(client, "dashboard", "messy")
+    sheet = by_sample(client, "profile", "messy").json()["sheet"]
+    assert sheet
+    again = by_token(client, "dashboard", first.json()["table_token"], sheet=sheet)
+    assert again.status_code == 200
+    assert len(calls) == 1
+    assert strip(again.json()) == strip(first.json())
+
+
+@pytest.mark.parametrize("endpoint, builder", [("explore", "explore_dataset"), ("profile", "build_profile")])
+def test_default_answer_memo(
+    endpoint: str, builder: str, clock: FakeClock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _ = make_client(clock)
+    calls = _spy(monkeypatch, builder)
+    first = by_sample(client, endpoint, "messy")
+    sheet = first.json()["sheet"] if endpoint == "profile" else by_sample(client, "profile", "messy").json()["sheet"]
+    second = by_sample(client, endpoint, "messy")
+    token_call = by_token(client, endpoint, first.json()["table_token"], sheet=sheet)
+    assert first.status_code == second.status_code == token_call.status_code == 200
+    assert len(calls) == 1
+    assert first.json()["table_token"] != second.json()["table_token"]
+    assert strip(first.json()) == strip(second.json()) == strip(token_call.json())
+    # Overrides build a new answer.
+    by_sample(client, endpoint, "survey")
+    by_sample(client, endpoint, "survey", overrides=json.dumps({"age": "category"}))
+    assert len(calls) == 3
+
+
+def test_explore_memo_not_used_with_filters(clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = make_client(clock)
+    calls = _spy(monkeypatch, "explore_dataset")
+    whole = by_sample(client, "explore", "survey")
+    filtered = by_sample(
+        client, "explore", "survey",
+        filters=json.dumps([{"column": "country", "op": "eq", "value": "Germany"}]),
+    )
+    again = by_sample(client, "explore", "survey")
+    assert whole.status_code == filtered.status_code == again.status_code == 200
+    assert len(calls) == 2
+    assert filtered.json()["overview"]["rows"] < whole.json()["overview"]["rows"]
+    assert strip(again.json()) == strip(whole.json())
+
+
+def test_startup_warms_default_answers(clock: FakeClock, monkeypatch: pytest.MonkeyPatch) -> None:
+    # After a restart the first "Try ..." click must not pay for the answers either.
+    _, app = make_client(clock)
+    with TestClient(app) as client:
+        expected = {(kind, sample) for kind in ("profile", "explore", "dashboard") for sample in SAMPLE_FILES}
+        deadline = time.monotonic() + 60
+        while set(app.state.samples._answers) != expected and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert set(app.state.samples._answers) == expected
+        calls = _spy(monkeypatch, "explore_dataset")
+        response = by_sample(client, "explore", "messy")
+        assert response.status_code == 200
+        assert response.json()["table_token"]
+        assert calls == []

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.datasets import FORM_OVERHEAD_BYTES, _table_limits
+from app.api.datasets import FORM_OVERHEAD_BYTES, _table_limits, warm_sample_answers
 from app.api.datasets import router as datasets_router
 from app.api.health import router as health_router
 from app.core.config import Settings, get_settings
@@ -26,7 +26,12 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], float] =
         # answers at once and the first "Try ..." click is fast. A request that
         # comes first loads its sample itself (the store is locked); a sample
         # that fails is loaded again on first use.
-        threading.Thread(target=samples.warm, name="nodux-samples-warm", daemon=True).start()
+        # Then build their default answers (profile, explore, dashboard).
+        def warm() -> None:
+            samples.warm()
+            warm_sample_answers(app.state.table_cache, samples, _table_limits(settings))
+
+        threading.Thread(target=warm, name="nodux-samples-warm", daemon=True).start()
         yield
 
     app = FastAPI(
