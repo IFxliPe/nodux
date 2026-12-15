@@ -4,6 +4,7 @@ import Image, { getImageProps, type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { sampleHref } from "@/lib/explore/samples";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { useTheme } from "@/lib/useTheme";
 import { AskDemo } from "./AskDemo";
@@ -223,10 +224,10 @@ export function LandingStage({ isStatic, stageRef, askActive, touchMotion = fals
             <h2 id="act-start-title">{t.start.title}</h2>
             <p>{t.start.body}</p>
             <div className="ld-final-actions">
-              <Link href="/upload" className="ld-btn ld-btn--primary">
+              <Link href={sampleHref("survey")} className="ld-btn ld-btn--primary">
                 {t.start.upload}
               </Link>
-              <Link href="/upload#sample" className="ld-btn ld-btn--secondary">
+              <Link href="/upload" className="ld-btn ld-btn--secondary">
                 {t.start.example}
               </Link>
             </div>

@@ -18,3 +18,14 @@ export async function loadSample(url: string): Promise<File> {
     : "text/csv";
   return new File([blob], name, { type });
 }
+
+/** The sample named by `?sample=<id>`, or null for a missing or unknown id. */
+export function sampleFromSearch(search: string): SampleId | null {
+  const value = new URLSearchParams(search).get("sample");
+  return SAMPLES.find((sample) => sample.id === value)?.id ?? null;
+}
+
+/** Link that opens a sample straight on its Dashboard. */
+export function sampleHref(id: SampleId): string {
+  return `/upload?sample=${id}`;
+}

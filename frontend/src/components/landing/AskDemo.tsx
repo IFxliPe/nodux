@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { sampleHref } from "@/lib/explore/samples";
 import { formatCount, formatMoney } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/useLocale";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
@@ -66,7 +67,7 @@ export function AskDemo({ active }: { active: boolean }) {
           <span ref={typedRef} aria-hidden="true" />
           <span className="ld-caret" aria-hidden="true" />
         </p>
-        <Link href="/upload" className="ld-btn ld-btn--primary">
+        <Link href={sampleHref("survey")} className="ld-btn ld-btn--primary">
           {t.ask.button}
         </Link>
       </div>

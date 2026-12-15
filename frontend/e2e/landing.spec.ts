@@ -10,9 +10,9 @@ test.describe("landing", () => {
 
     // Scroll through the acts to the last one; its call to action must be reachable.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const upload = page.locator("#act-start").getByRole("link", { name: "Upload a CSV" });
+    const upload = page.locator("#act-start").getByRole("link", { name: "Try a sample" });
     await expect(upload).toBeVisible();
-    await expect(upload).toHaveAttribute("href", "/upload");
+    await expect(upload).toHaveAttribute("href", "/upload?sample=survey");
     await expectNoHorizontalScroll(page);
     expect(errors).toEqual([]);
   });
@@ -61,7 +61,7 @@ test.describe("landing", () => {
     await expect(page.getByRole("menuitemradio", { name: "Deutsch" })).toHaveCount(0);
     await page.getByRole("menuitemradio", { name: "Español" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
-    await expect(page.locator("#act-start").getByRole("link", { name: "Subir un CSV" })).toBeAttached();
+    await expect(page.locator("#act-start").getByRole("link", { name: "Probar un ejemplo" })).toBeAttached();
   });
 
   test("reduced motion shows the acts as static sections", async ({ page }) => {

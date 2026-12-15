@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, forgetTable, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import { rememberSample } from "@/lib/api/tableTokens";
-import { SAMPLES, loadSample, type SampleId } from "@/lib/explore/samples";
+import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { useDelayedFlag } from "@/lib/useDelayedFlag";
@@ -124,6 +124,25 @@ export function UploadWorkspace() {
       setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: t.upload.sampleFailed });
     }
   }
+
+  // Deep link /upload?sample=<id> (landing): open that sample once. The
+  // parameter is removed when the sample starts, so a reload shows the plain
+  // upload page. Started from a timer, not inside the effect: a Strict Mode
+  // re-run clears the first timer and schedules the only one that runs.
+  useEffect(() => {
+    const id = sampleFromSearch(window.location.search);
+    const sample = SAMPLES.find((s) => s.id === id);
+    if (!sample) return;
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("sample");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      void trySample(sample.id, sample.url);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // trySample only uses state setters and refs; this runs on mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const busy = status.kind === "loading";
   const slow = useDelayedFlag(busy, 4000);
