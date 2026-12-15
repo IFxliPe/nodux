@@ -405,3 +405,76 @@ def test_typed_cached_dropped_with_entry():
     assert cache.stats() == (0, 0)
     # A forgotten token still types (the caller already holds the table).
     assert typed_cached(cache, load, None).typing["age"].kind == "integer"
+
+
+# ---------------------------------------------------------------- joined entries (M17)
+
+from app.services.table_cache import join_seed  # noqa: E402
+
+
+def _joined(cache: TableCache, seed: bytes = b"nodux-join:seed") -> tuple[str, LoadedTable]:
+    table = _table(4)
+    token = cache.store_joined(table, "a+b.csv", seed)
+    assert token is not None and TOKEN.match(token)
+    return token, table
+
+
+def test_store_joined_returns_token_and_table():
+    cache = TableCache(_limits(), clock=FakeClock())
+    token, table = _joined(cache)
+    load = load_table_cached(cache, LIMITS, token=token, raw=None, filename=None, sheet=None)
+    assert load.table is table and load.raw == b"nodux-join:seed" and load.filename == "a+b.csv"
+    assert load.token == token and load.expires_in == 900 and load.sample is None
+    assert cache.is_joined(token) and cache.stats() == (1, _frame_bytes(table))
+
+
+def test_joined_entry_ignores_sheet(monkeypatch):
+    cache = TableCache(_limits(), clock=FakeClock())
+    token, table = _joined(cache)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("load_table must not run for a joined entry")
+
+    monkeypatch.setattr("app.services.table_cache.load_table", boom)
+    load = load_table_cached(cache, LIMITS, token=token, raw=None, filename=None, sheet="Survey")
+    assert load.table is table
+    assert typed_cached(cache, load, None) is typed_cached(cache, load, None)
+
+
+def test_joined_entry_ttl_and_lru():
+    clock = FakeClock()
+    cache = TableCache(_limits(entries=2), clock=clock)
+    token, _ = _joined(cache)
+    clock.advance(900)
+    with pytest.raises(AppError) as e:
+        load_table_cached(cache, LIMITS, token=token, raw=None, filename=None, sheet=None)
+    assert e.value.status == 410
+    first, _ = _joined(cache)
+    clock.advance(1)
+    cache.store(CSV, "a.csv", None, _table())
+    clock.advance(1)
+    cache.store(CSV, "b.csv", None, _table())
+    assert cache.lookup(first) is None and cache.stats()[0] == 2
+
+
+def test_join_seed_differs_by_key_and_sheet():
+    base = join_seed(b"m", b"l", None, None, "a", "b")
+    swapped = join_seed(b"m", b"l", None, None, "b", "a")
+    sheet = join_seed(b"m", b"l", "S", None, "a", "b")
+    assert base.startswith(b"nodux-join:")
+    assert len({base, swapped, sheet}) == 3
+    assert base == join_seed(b"m", b"l", None, None, "a", "b")
+    assert base != join_seed(b"m", b"l2", None, None, "a", "b")
+
+
+def test_store_joined_cache_off():
+    cache = TableCache(_limits(max_bytes=0), clock=FakeClock())
+    assert cache.store_joined(_table(), "a+b.csv", b"s") is None
+    small = TableCache(_limits(max_bytes=10), clock=FakeClock())
+    assert small.store_joined(_table(), "a+b.csv", b"s") is None
+
+
+def test_plain_entry_is_not_joined():
+    cache = TableCache(_limits(), clock=FakeClock())
+    token = cache.store(CSV, "a.csv", None, _table())
+    assert not cache.is_joined(token) and not cache.is_joined("nope")

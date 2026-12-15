@@ -5,7 +5,7 @@ discard it: to change the mapping or the filters, the client sends the same
 file again. Generic endpoints (profile, explore, dashboard, query,
 explore/export) keep the parsed table for a short while in RAM and answer
 with a random `table_token`; later calls send the token instead of the file.
-They also take `sample=<id>` (sales, survey, messy) instead of a file: the
+They also take `sample=<id>` (sales, survey, messy, countries) instead of a file: the
 public synthetic samples are kept parsed for the life of the process.
 Nothing is written to disk. Retention rules: docs/SECURITY.md,
 "Short-lived processing cache".

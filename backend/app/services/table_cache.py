@@ -13,8 +13,13 @@ the byte cap or the entry cap is reached.
 A public sample (app/services/samples.py) gets a normal token whose entry
 shares the pinned table and typed table: only SHARED_ENTRY_BYTES are counted
 for it, and sheets or typed tables added later count as usual.
+
+A joined table (M17, services/join.py) gets its own entry: it has one table,
+no sheets, and `raw` is a seed made from both sources and the key pair, so
+the dashboard fingerprint differs from the main file's.
 """
 
+import hashlib
 import math
 import re
 import secrets
@@ -65,11 +70,25 @@ class _Entry:
     typed: OrderedDict[TypedKey, tuple[TypedTable, int]] = field(default_factory=OrderedDict)
     size: int = 0
     sample: str | None = None
+    joined: bool = False  # one table, read for any sheet; raw is a seed, never parsed
 
 
 def table_expired() -> AppError:
     """A new error each time: an exception instance keeps its traceback."""
     return AppError(410, "table_expired", "This table is no longer in memory. Send the file again.")
+
+
+def join_seed(
+    main_raw: bytes, lookup_raw: bytes,
+    main_sheet: str | None, lookup_sheet: str | None,
+    main_key: str, lookup_key: str,
+) -> bytes:
+    """The `raw` of a joined entry: unique per (sources, sheets, keys)."""
+    parts = "\x1f".join(part or "" for part in (main_sheet, lookup_sheet, main_key, lookup_key))
+    return (
+        b"nodux-join:" + hashlib.sha256(main_raw).digest() + hashlib.sha256(lookup_raw).digest()
+        + parts.encode("utf-8")
+    )
 
 
 def _frame_bytes(table: LoadedTable) -> int:
@@ -133,6 +152,26 @@ class TableCache:
             self._entries[token] = entry
             self._bytes += size
         return token
+
+    def store_joined(self, table: LoadedTable, filename: str, seed: bytes) -> str | None:
+        """Keep a joined table under a new token; None when it cannot be kept."""
+        size = _frame_bytes(table)
+        if self.limits.max_bytes <= 0 or size > self.limits.max_bytes:
+            return None
+        token = secrets.token_urlsafe(16)
+        with self._lock:
+            now = self._clock()
+            self._make_room(size, extra_entry=True, keep=None, now=now)
+            entry = _Entry(raw=seed, filename=filename, created=now, last_used=now, size=size, joined=True)
+            entry.tables[""] = table
+            self._entries[token] = entry
+            self._bytes += size
+        return token
+
+    def is_joined(self, token: str) -> bool:
+        with self._lock:
+            entry = self._entries.get(token) if isinstance(token, str) else None
+            return entry is not None and entry.joined
 
     def sample_of(self, token: str) -> str | None:
         with self._lock:
@@ -285,7 +324,10 @@ def load_table_cached(
         if found is None:
             raise table_expired()
         cached_raw, cached_name = found
-        table = cache.sheet(token, sheet)
+        joined = cache.is_joined(token)
+        table = cache.sheet(token, None if joined else sheet)
+        if table is None and joined:
+            raise table_expired()  # dropped between the two reads; never parse a seed
         if table is None:
             table = load_table(cached_raw, cached_name, limits, sheet)
             cache.add_sheet(token, sheet, table)

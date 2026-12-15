@@ -325,3 +325,21 @@ def test_startup_warms_default_answers(clock: FakeClock, monkeypatch: pytest.Mon
         assert response.status_code == 200
         assert response.json()["table_token"]
         assert calls == []
+
+
+def test_countries_sample() -> None:
+    name = SAMPLE_FILES["countries"]
+    assert name == "nodux-countries-lookup-synthetic.csv"
+    text = (SAMPLES_DIR / name).read_bytes().decode("utf-8")
+    assert not text.startswith("﻿")  # LF is written; core.autocrlf may make it CRLF on checkout
+    lines = text.splitlines()
+    assert lines[0] == "country,region,main_language,support_team,market_tier"
+    assert [line.split(",")[0] for line in lines[1:]] == ["Colombia", "France", "Germany", "mexico", "Spain", "Italy"]
+    assert "Canada" not in text
+    if FRONTEND_SAMPLES.is_dir():
+        assert (FRONTEND_SAMPLES / name).read_bytes() == text.encode("utf-8")
+
+
+def test_unknown_sample_lists_countries(client: TestClient) -> None:
+    response = by_sample(client, "profile", "nope")
+    assert "countries" in response.json()["error"]["message"]

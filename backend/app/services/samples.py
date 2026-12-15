@@ -1,4 +1,4 @@
-"""The three public synthetic samples, parsed and typed once per process.
+"""The public synthetic samples, parsed and typed once per process.
 
 A visitor who clicks "Try ..." sends the sample id (form field `sample`)
 instead of the file. The store keeps each sample's bytes, parsed table and
@@ -34,11 +34,12 @@ SAMPLE_FILES: dict[str, str] = {
     "sales": "nodux-retail-sample-synthetic.csv",
     "survey": "nodux-survey-sample-synthetic.csv",
     "messy": "nodux-messy-sample-synthetic.xlsx",
+    "countries": "nodux-countries-lookup-synthetic.csv",  # M17 join lookup
 }
 
 
 def unknown_sample() -> AppError:
-    return AppError(422, "unknown_sample", "Unknown sample. Use one of: sales, survey, messy.")
+    return AppError(422, "unknown_sample", "Unknown sample. Use one of: sales, survey, messy, countries.")
 
 
 @dataclass(frozen=True)
