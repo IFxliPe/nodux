@@ -9,7 +9,7 @@ import { rememberSample, sampleFor } from "@/lib/api/tableTokens";
 import { COUNTRIES_SAMPLE, loadSample } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
-import { suggestionLabel } from "@/lib/join/view";
+import { duplicatesLine, suggestionLabel } from "@/lib/join/view";
 
 type Props = {
   /** The main table: the file on screen and its sheet. */
@@ -72,7 +72,10 @@ export function JoinSection({ main, mainSheet, mainProfile, busy, onJoined }: Pr
 
   function fail(controller: AbortController, cause: unknown) {
     if (controller.signal.aborted) return;
-    setError(cause instanceof ApiError ? errorText(t, cause.code, cause.message) : t.join.failed);
+    if (cause instanceof ApiError) {
+      const repeated = duplicatesLine(t, cause.details);
+      setError(errorText(t, cause.code, cause.message) + (repeated ? `\n${repeated}` : ""));
+    } else setError(t.join.failed);
     setWorking(null);
   }
 
@@ -335,7 +338,7 @@ export function JoinSection({ main, mainSheet, mainProfile, busy, onJoined }: Pr
       <div aria-live="polite" className="mt-4 min-h-6">
         {working && <p className="text-fg-soft">{working}</p>}
         {error && (
-          <p role="alert" className="border border-warn/60 px-4 py-3 text-fg-soft">
+          <p role="alert" className="whitespace-pre-line border border-warn/60 px-4 py-3 text-fg-soft">
             {error}
           </p>
         )}

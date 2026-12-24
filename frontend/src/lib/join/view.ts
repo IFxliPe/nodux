@@ -1,3 +1,4 @@
+import type { ErrorDetails } from "@/lib/api/client";
 import type { JoinSuggestion, JoinSummary } from "@/lib/api/joinTypes";
 import { formatCount, formatPct } from "@/lib/format";
 import { fill, type AppMessages } from "@/lib/i18n/app";
@@ -32,6 +33,14 @@ export function suggestionLabel(t: AppMessages, s: JoinSuggestion, locale: Local
     rows: formatCount(s.main_rows, locale),
     share: shareText(s.match_share, locale),
   });
+}
+
+/** "Repeated: Spain, France" from a lookup_key_not_unique error, or null. */
+export function duplicatesLine(t: AppMessages, details: ErrorDetails | null): string | null {
+  const examples = (details ?? []).filter((d) => d.field === "example").map((d) => d.message);
+  if (examples.length === 0) return null;
+  const count = Number((details ?? []).find((d) => d.field === "duplicates")?.message ?? examples.length);
+  return fill(t.join.duplicates, { examples: [...examples, ...(count > examples.length ? ["…"] : [])].join(", ") });
 }
 
 export interface BannerParts {

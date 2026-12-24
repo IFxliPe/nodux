@@ -27,13 +27,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 0.75rem;
-  margin-top: 0.75rem;
+  margin-block: 0.75rem;
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--color-line);
   border-radius: 10px;
   background: var(--color-surface);
   color: var(--color-fg-soft);
   font-size: 0.875rem;
+}
+
+.dv-keynote__close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-left: auto;
+  color: var(--color-fg-soft);
+  font-size: 1.25rem;
 }
 
 /* ---------- Ctrl+K palette ---------- */
@@ -126,6 +134,88 @@
   padding: 1rem 1.1rem;
   color: var(--color-fg-soft);
   font-size: 0.875rem;
+}
+
+/* ---------- dimensions dialog ---------- */
+.dv-dims {
+  width: min(32rem, 100%);
+}
+
+.dv-dims__title {
+  margin: 0;
+  padding: 1.1rem 1.25rem 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.dv-dims__intro {
+  margin: 0;
+  padding: 0.25rem 1.25rem 0.6rem;
+  color: var(--color-fg-soft);
+  font-size: 0.875rem;
+}
+
+.dv-dims__list {
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border-block: 1px solid var(--color-line);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dv-dims__option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.dv-dims__option:hover {
+  background: color-mix(in srgb, var(--dv-bar) 8%, var(--color-surface));
+}
+
+.dv-dims__option[data-off] {
+  color: var(--color-fg-mute);
+  cursor: not-allowed;
+}
+
+.dv-dims__option input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--dv-bar-strong);
+}
+
+.dv-dims__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dv-dims__weak {
+  color: var(--color-fg-mute);
+  font-size: 0.8125rem;
+}
+
+.dv-dims__foot {
+  padding: 0.75rem 1.25rem 1rem;
+}
+
+.dv-dims__hint {
+  margin: 0;
+  color: var(--color-fg-soft);
+  font-size: 0.8125rem;
+}
+
+.dv-dims__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
 }
 
 /* ---------- notes ---------- */

@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api/client";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
-import { chosenKeys, keysToFetch, packKeys, roomFor, sameKeys, staleKeys } from "./keys";
+import { chosenKeys, currentKeys, keysToFetch, packKeys, replaceLast, roomFor, sameKeys, staleKeys } from "./keys";
 import { loadPack } from "./loadPack";
 import { autoState, rekey, type DashboardState, type History, type Note } from "./state";
 import { loadKeys, saveState, STORAGE_PREFIX } from "./storage";
@@ -91,6 +91,29 @@ describe("pack keys", () => {
     const pack = chosenPack(["country"]);
     pack.cube = { ...pack.cube, dropped_dimensions: ["nps", "gender"] };
     expect(chosenKeys(pack)).toEqual(["country", "gender", "nps"]);
+  });
+});
+
+describe("replaceLast", () => {
+  it("puts the column in the place of the last key when full", () => {
+    expect(replaceLast(["a", "b", "c"], "d", 3)).toEqual(["a", "b", "d"]);
+  });
+
+  it("adds the column when a slot is free", () => {
+    expect(replaceLast(["a", "b"], "d", 3)).toEqual(["a", "b", "d"]);
+  });
+
+  it("changes nothing when the column is a key already", () => {
+    expect(replaceLast(["a", "b", "c"], "b", 3)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("currentKeys", () => {
+  it("is the choice, dropped keys included, else the automatic keys", () => {
+    expect(currentKeys(survey)).toEqual(["subscribed", "gender", "country"]);
+    const pack = chosenPack(["country"]);
+    pack.cube = { ...pack.cube, dropped_dimensions: ["gender"] };
+    expect(currentKeys(pack)).toEqual(["country", "gender"]);
   });
 });
 

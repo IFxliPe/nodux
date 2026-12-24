@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ApiError, dashboardPack } from "@/lib/api/client";
+import { joinFor } from "@/lib/api/tableTokens";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
-import { loadPack } from "@/lib/dashboard/loadPack";
+import { currentKeys, replaceLast, roomFor } from "@/lib/dashboard/keys";
+import { loadPack, rememberKeys } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
 import { describeFilter } from "@/lib/explore/filters";
@@ -34,6 +36,7 @@ import type { MenuItem } from "./BlockMenu";
 import { BlockChart } from "./charts/BlockChart";
 import { blockText, labelText, type BlockText } from "./blockText";
 import { CommandPalette } from "./CommandPalette";
+import { DimensionsDialog } from "./DimensionsDialog";
 import { NoteEditor, NoteList, type NoteTarget } from "./Notes";
 import { Presentation, type Slide } from "./Presentation";
 import { Simulator } from "./Simulator";
@@ -67,6 +70,9 @@ type Load = {
   error: { code: string | null; message: string } | null;
 };
 
+/** What a change of key columns gave; null when it was cancelled. */
+type Rebuilt = { pack: DashboardPack } | { error: string } | null;
+
 /** The dashboard page: one /dashboard request per file, sheet and types
  * (and one per choice of key columns); every filter, drill and edit after that is answered from the cube. */
 export function DashboardPage({
@@ -98,6 +104,30 @@ export function DashboardPage({
     return () => controller.abort();
   }, [file, sheet, overrides, key]);
 
+  // Other key columns: the old dashboard stays until the new pack is here.
+  const rebuild = useRef<AbortController | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  useEffect(() => () => rebuild.current?.abort(), [key]);
+  const cancelKeys = useCallback(() => rebuild.current?.abort(), []);
+  const applyKeys = async (keys: string[] | null): Promise<Rebuilt> => {
+    rebuild.current?.abort();
+    const controller = new AbortController();
+    rebuild.current = controller;
+    setRebuilding(true);
+    try {
+      const pack = await dashboardPack(file, { sheet, overrides, keys }, controller.signal);
+      if (controller.signal.aborted) return null;
+      rememberKeys(file, sheet, keys);
+      setLoad((l) => (l?.key === key ? { key, pack, reset: [], error: null } : l));
+      return { pack };
+    } catch (error) {
+      if (controller.signal.aborted) return null;
+      return { error: error instanceof ApiError ? errorText(t, error.code, error.message) : d.buildFailed };
+    } finally {
+      if (rebuild.current === controller) setRebuilding(false);
+    }
+  };
+
   const current = load && load.key === key ? load : null;
   const source = useMemo(() => ({ file, sheet, overrides }), [file, sheet, overrides]);
   if (current?.error) {
@@ -124,6 +154,9 @@ export function DashboardPage({
     <Dashboard
       pack={current.pack}
       reset={current.reset}
+      rebuilding={rebuilding}
+      onKeys={applyKeys}
+      onCancelKeys={cancelKeys}
       source={source}
       explore={explore}
       onPickExplore={onPickExplore}
@@ -132,6 +165,11 @@ export function DashboardPage({
     />
   );
 }
+
+/** Joined tables whose hint about dimensions was closed. */
+const closedHints = new WeakSet<File>();
+/** Ctrl+K offers at most this many "Use … as a dimension". */
+const KEY_COMMANDS_MAX = 10;
 
 type NoteDraft = { blockId: string; column: string | null; code: number | null; id: string | null; text: string };
 
@@ -152,6 +190,9 @@ function codesOf(cube: PackCube, column: string): number[] {
 function Dashboard({
   pack,
   reset,
+  rebuilding,
+  onKeys,
+  onCancelKeys,
   source,
   explore,
   onPickExplore,
@@ -160,6 +201,9 @@ function Dashboard({
 }: {
   pack: DashboardPack;
   reset: string[];
+  rebuilding: boolean;
+  onKeys(keys: string[] | null): Promise<Rebuilt>;
+  onCancelKeys(): void;
   source: DashboardSource;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
@@ -186,6 +230,10 @@ function Dashboard({
   const [flash, setFlash] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<{ text: string; n: number } | null>(null);
   const [toolMessage, setToolMessage] = useState("");
+  const dimsButton = useRef<HTMLButtonElement>(null);
+  const [dimsOpen, setDimsOpen] = useState(false);
+  const [dimsError, setDimsError] = useState<string | null>(null);
+  const [hintClosed, setHintClosed] = useState(() => closedHints.has(source.file));
 
   const slice = sliceOf(state);
   const filtered = Object.keys(slice.where).length > 0 || slice.time !== null;
@@ -347,6 +395,45 @@ function Dashboard({
     setPaletteOpen(false);
     opener.current?.focus();
   };
+  const spareOptions = (pack.key_options ?? []).filter((option) => !currentKeys(pack).includes(option.column));
+  const canChoose = (pack.key_options ?? []).length > 0;
+  const joinHint = joinFor(source.file) !== undefined && pack.keys_source !== "user" && spareOptions.length > 0;
+  const dropped = pack.keys_source === "user" ? pack.cube.dropped_dimensions : [];
+  const openDims = () => {
+    if (presenting) return;
+    // the dialog is about the whole page, and a zoomed block covers it
+    setZoom(null);
+    setDimsError(null);
+    setDimsOpen(true);
+  };
+  const closeDims = () => {
+    onCancelKeys();
+    setDimsOpen(false);
+    dimsButton.current?.focus();
+  };
+  const changeKeys = async (keys: string[] | null) => {
+    setDimsError(null);
+    setToolMessage("");
+    const result = await onKeys(keys);
+    if (result === null) return;
+    if ("error" in result) {
+      setDimsError(result.error);
+      setToolMessage(result.error);
+      return;
+    }
+    // these point at blocks and bars of the old pack
+    setZoom(null);
+    setSimFor(null);
+    setGhost(null);
+    setToolMessage(fill(d.dimensionsDone, { columns: currentKeys(result.pack).join(", ") }));
+    setDimsOpen(false);
+    dimsButton.current?.focus();
+  };
+  const closeHint = () => {
+    closedHints.add(source.file);
+    setHintClosed(true);
+    dimsButton.current?.focus();
+  };
   const closePresentation = useCallback(() => setPresenting(false), []);
   const latestOpen = useRef(openPalette);
   useEffect(() => {
@@ -399,6 +486,14 @@ function Dashboard({
           run: () => setLocale(l),
         })),
     ];
+    if (canChoose) items.push({ id: "a:dims", group: "actions", label: d.chooseDimensions, run: openDims });
+    for (const { column } of spareOptions.slice(0, KEY_COMMANDS_MAX))
+      items.push({
+        id: `k:${column}`,
+        group: "actions",
+        label: fill(d.useAsDimension, { column }),
+        run: () => void changeKeys(replaceLast(currentKeys(pack), column, roomFor(pack))),
+      });
     if (canUndo) items.push({ id: "a:undo", group: "actions", label: d.undo, run: () => dispatch({ type: "undo" }) });
     if (canRedo) items.push({ id: "a:redo", group: "actions", label: d.redo, run: () => dispatch({ type: "redo" }) });
     if (!isAuto) items.push({ id: "a:restore", group: "actions", label: d.restore, run: () => dispatch({ type: "restore" }) });
@@ -520,7 +615,7 @@ function Dashboard({
 
   return (
     <HoverProvider>
-      <div className="dv-page">
+      <div className="dv-page" aria-busy={rebuilding}>
         <p className="dv-print-only">{fill(tools.printTitle, { file: pack.facts.filename })}</p>
         <p className="text-small text-fg-mute tabular-nums">
           {fill(d.facts, {
@@ -553,6 +648,17 @@ function Dashboard({
           <button type="button" className="btn-secondary dv-toolbtn" onClick={() => setPresenting(true)}>
             {tools.present}
           </button>
+          {canChoose && (
+            <button
+              ref={dimsButton}
+              type="button"
+              className="btn-secondary dv-toolbtn"
+              aria-haspopup="dialog"
+              onClick={openDims}
+            >
+              {d.dimensions}
+            </button>
+          )}
           <button type="button" className="btn-secondary dv-toolbtn" onClick={() => window.print()}>
             {tools.pdf}
           </button>
@@ -576,10 +682,27 @@ function Dashboard({
           </button>
           <p className="dv-toolbar__said" aria-live="polite">
             <span key={announcement?.n}>{said}</span>
+            {rebuilding && !dimsOpen && <span className="dv-toolbar__msg">{d.building}</span>}
             {toolMessage && <span className="dv-toolbar__msg">{toolMessage}</span>}
           </p>
         </div>
         <FilterBar pack={pack} cube={cube} state={state} dispatch={dispatch} />
+        {dropped.length > 0 && (
+          <p role="status" className="dv-keynote" data-no-print>
+            {fill(d.keysDropped, { columns: dropped.join(", ") })}
+          </p>
+        )}
+        {joinHint && !hintClosed && (
+          <div className="dv-keynote" data-no-print>
+            <p>{d.joinHint}</p>
+            <button type="button" className="link-quiet" aria-haspopup="dialog" onClick={openDims}>
+              {d.joinHintAction}
+            </button>
+            <button type="button" className="dv-keynote__close" aria-label={d.joinHintClose} onClick={closeHint}>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        )}
         <KpiStrip pack={pack} cube={cube} slice={slice} filtered={filtered} />
 
         <div ref={grid} className="dv-grid" aria-label={d.blocks} role="region">
@@ -746,6 +869,15 @@ function Dashboard({
           </section>
         )}
         {paletteOpen && <CommandPalette items={paletteItems} onAsk={askFrom} onClose={closePalette} />}
+        {dimsOpen && (
+          <DimensionsDialog
+            pack={pack}
+            busy={rebuilding}
+            error={dimsError}
+            onApply={(keys) => void changeKeys(keys)}
+            onClose={closeDims}
+          />
+        )}
         {presenting && <Presentation slides={slides} onClose={closePresentation} />}
       </div>
     </HoverProvider>

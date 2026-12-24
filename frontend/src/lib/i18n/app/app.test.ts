@@ -36,6 +36,9 @@ describe("errorText", () => {
   test("a known code gives the dictionary text", () => {
     expect(errorText(t, "empty_file", "x")).toBe(t.errors.empty_file);
   });
+  test("a refused dimension has its own text in every language", () => {
+    for (const l of LOCALES) expect(errorText(appMessages[l], "invalid_keys", "backend")).not.toBe("backend");
+  });
   test("an unknown code keeps the backend message", () => {
     expect(errorText(t, "unknown_code", "Backend says")).toBe("Backend says");
   });

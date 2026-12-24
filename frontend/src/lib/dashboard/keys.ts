@@ -21,6 +21,18 @@ export function chosenKeys(pack: DashboardPack): string[] | null {
   return [...packKeys(pack), ...[...pack.cube.dropped_dimensions].reverse()];
 }
 
+/** The keys in force: the choice, or what the automatic pick compares. */
+export function currentKeys(pack: DashboardPack): string[] {
+  return chosenKeys(pack) ?? packKeys(pack);
+}
+
+/** Keys with this column in: in a free slot, else in the place of the last
+ * (lowest-ranked) one. */
+export function replaceLast(keys: string[], column: string, room: number): string[] {
+  if (keys.includes(column)) return keys;
+  return [...keys.slice(0, room - 1), column];
+}
+
 /** How many columns can be chosen: the time column takes one place. */
 export function roomFor(pack: DashboardPack): number {
   return MAX_KEYS - (pack.facts.time_column ? 1 : 0);
