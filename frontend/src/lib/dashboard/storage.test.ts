@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 import { autoState, type DashboardState } from "./state";
-import { loadState, saveState, STORAGE_PREFIX } from "./storage";
+import { loadKeys, loadState, saveState, STORAGE_PREFIX } from "./storage";
 
 const pack = fixtureCase("survey").pack;
 const retail = fixtureCase("retail").pack;
@@ -56,7 +56,7 @@ describe("storage", () => {
   it("stores only the layout and filters, never rows", () => {
     saveState(fp, edited());
     const raw = JSON.parse(memory.data.get(STORAGE_PREFIX + fp) as string);
-    expect(Object.keys(raw).sort()).toEqual(["blocks", "custom", "drill", "notes", "pins", "time", "version", "where"]);
+    expect(Object.keys(raw).sort()).toEqual(["blocks", "custom", "drill", "keys", "notes", "pins", "time", "version", "where"]);
   });
 
   it("drops unknown blocks and codes", () => {
@@ -146,6 +146,27 @@ describe("storage", () => {
     const { blocks, where, time, drill } = edited();
     memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ version: 1, blocks, where, time, drill }));
     expect(loadState(fp, pack)).toEqual({ ...edited(), notes: [], custom: [], pins: [] });
+  });
+
+  it("loads v2 as keys null", () => {
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...edited(), version: 2, keys: undefined }));
+    expect(loadState(fp, pack)).toEqual({ ...edited(), version: 3, keys: null });
+    expect(loadKeys(fp)).toBe(null);
+  });
+
+  it("round-trips v3 keys", () => {
+    const chosen = { ...pack, keys_source: "user" as const };
+    const state = { ...edited(), keys: ["subscribed", "gender", "country"] };
+    saveState(fp, state);
+    expect(loadKeys(fp)).toEqual(state.keys);
+    expect(loadState(fp, chosen)).toEqual(state);
+  });
+
+  it("reads broken keys as null", () => {
+    for (const keys of [[], ["a", 1], "a", {}]) {
+      memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...edited(), keys }));
+      expect(loadKeys(fp)).toBe(null);
+    }
   });
 
   it("keeps valid custom blocks, pins and notes; drops broken ones", () => {

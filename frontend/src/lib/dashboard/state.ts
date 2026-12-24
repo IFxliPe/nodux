@@ -9,6 +9,9 @@ import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { Slice, TimeRange, Where } from "@/lib/pack/cube";
 import { blockParts, type Agg } from "@/lib/pack/findings";
 
+import { validCustom } from "./customBlocks";
+import { chosenKeys } from "./keys";
+
 export type Width = "half" | "full";
 export type View = "chart" | "table";
 
@@ -55,7 +58,7 @@ export function isPinId(id: string): boolean {
 }
 
 export interface DashboardState {
-  version: 2;
+  version: 3;
   blocks: BlockState[];
   where: Where;
   time: TimeRange;
@@ -64,6 +67,8 @@ export interface DashboardState {
   /** Ids of blocks the person added (not in the automatic layout). */
   custom: string[];
   pins: Pin[];
+  /** Key columns the person chose, in order; null = the automatic pick. */
+  keys: string[] | null;
 }
 
 export type Action =
@@ -104,7 +109,7 @@ export function newBlock(pack: DashboardPack, id: string, agg: Agg = "mean"): Bl
 
 export function autoState(pack: DashboardPack): DashboardState {
   return {
-    version: 2,
+    version: 3,
     blocks: pack.layout.map((id) => newBlock(pack, id)),
     where: {},
     time: null,
@@ -112,6 +117,7 @@ export function autoState(pack: DashboardPack): DashboardState {
     notes: [],
     custom: [],
     pins: [],
+    keys: chosenKeys(pack),
   };
 }
 
@@ -263,6 +269,40 @@ export function reduce(
   const present = apply(history.present, action, auto, pack);
   if (present === history.present) return history;
   return { past: [...history.past, history.present].slice(-HISTORY_LIMIT), present, future: [] };
+}
+
+/**
+ * The history after the key columns changed: a new pack of the same table.
+ * It starts empty (undo cannot rebuild a pack). The new layout is used;
+ * added blocks and pins stay on top, block settings are kept, and filters
+ * stay on the columns that are still keys. A value keeps its code in every
+ * pack of the table: codes depend on the column alone. Notes all stay: one
+ * without a place is listed as loose.
+ */
+export function rekey(history: History, from: DashboardPack, to: DashboardPack): History {
+  const state = history.present;
+  const auto = autoState(to);
+  const layout = new Set(to.layout);
+  const candidates = new Set(to.candidates.map((c) => c.id));
+  const custom = state.custom.filter((id) => !layout.has(id) && (candidates.has(id) || validCustom(to, id)));
+  // a block added over the old layout may be automatic in the new one, and
+  // an old automatic block is not an added one: only `custom` and pins stay
+  const extra = new Set([...custom, ...state.pins.map((pin) => pin.id)]);
+  const old = new Map(state.blocks.map((block) => [block.id, block]));
+  const columns = new Set(to.cube.dimensions.map((dim) => dim.column));
+  const present: DashboardState = {
+    ...auto,
+    blocks: [
+      ...state.blocks.filter((block) => extra.has(block.id)),
+      ...auto.blocks.map((block) => old.get(block.id) ?? block),
+    ],
+    where: Object.fromEntries(Object.entries(state.where).filter(([column]) => columns.has(column))),
+    time: from.facts.time_column === to.facts.time_column ? state.time : null,
+    notes: state.notes,
+    custom,
+    pins: state.pins,
+  };
+  return { past: [], present, future: [] };
 }
 
 /** Where filters with drill steps on top: a step's code replaces the

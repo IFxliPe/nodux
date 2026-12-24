@@ -10,6 +10,7 @@ import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { TimeRange, Where } from "@/lib/pack/cube";
 
 import { validCustom } from "./customBlocks";
+import { chosenKeys } from "./keys";
 import {
   isPinId,
   NOTE_MAX_CHARS,
@@ -141,17 +142,38 @@ function readNotes(raw: unknown): Note[] {
   return notes;
 }
 
-export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
-  let raw: unknown;
+/** The stored entry of a known version, or null. v1 (M14b) has no notes,
+ * custom blocks or pins and v2 (M14c) no keys: those read as empty. */
+function readEntry(fingerprint: string): Record<string, unknown> | null {
   try {
     const text = localStorage.getItem(STORAGE_PREFIX + fingerprint);
-    if (text === null) return null;
-    raw = JSON.parse(text);
+    const raw: unknown = text === null ? null : JSON.parse(text);
+    return isRecord(raw) && [1, 2, 3].includes(raw.version as number) ? raw : null;
   } catch {
     return null;
   }
-  // v1 (M14b) has no notes, custom blocks or pins: they read as empty
-  if (!isRecord(raw) || (raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.blocks)) return null;
+}
+
+/** The key columns chosen for this file, readable before their pack is here. */
+export function loadKeys(fingerprint: string): string[] | null {
+  const keys = readEntry(fingerprint)?.keys;
+  return isStringArray(keys) && keys.length > 0 ? keys : null;
+}
+
+/** Forget the chosen keys and nothing else of the stored entry. */
+export function clearKeys(fingerprint: string): void {
+  const raw = readEntry(fingerprint);
+  if (!raw) return;
+  try {
+    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify({ ...raw, keys: null }));
+  } catch {
+    // private mode or quota
+  }
+}
+
+export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
+  const raw = readEntry(fingerprint);
+  if (!raw || !Array.isArray(raw.blocks)) return null;
   const candidates = new Set(pack.candidates.map((c) => c.id));
   const pins = readPins(raw.pins);
   const pinIds = new Set(pins.map((p) => p.id));
@@ -173,7 +195,7 @@ export function loadState(fingerprint: string, pack: DashboardPack): DashboardSt
   if (blocks.length === 0) return null;
   const dims = new Map(pack.cube.dimensions.map((d) => [d.column, d]));
   return {
-    version: 2,
+    version: 3,
     blocks,
     where: readWhere(raw.where, dims),
     time: readTime(raw.time, pack),
@@ -181,15 +203,16 @@ export function loadState(fingerprint: string, pack: DashboardPack): DashboardSt
     notes: readNotes(raw.notes),
     custom: custom.filter((id) => seen.has(id)),
     pins: pins.filter((p) => seen.has(p.id)),
+    keys: chosenKeys(pack),
   };
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {
-  const { version, blocks, where, time, drill, notes, custom, pins } = state;
+  const { version, blocks, where, time, drill, notes, custom, pins, keys } = state;
   try {
     localStorage.setItem(
       STORAGE_PREFIX + fingerprint,
-      JSON.stringify({ version, blocks, where, time, drill, notes, custom, pins }),
+      JSON.stringify({ version, blocks, where, time, drill, notes, custom, pins, keys }),
     );
   } catch {
     // private mode or quota: the dashboard still works, it just forgets

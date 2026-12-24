@@ -509,6 +509,7 @@ export const appFr: AppMessages = {
     aboutFiltered: "Des filtres de l’explorateur sont actifs, ce résumé est donc masqué ici.",
     clearExploreFilters: "Retirer les filtres de l’explorateur",
     emptyBlock: "Aucune ligne pour ces filtres.",
+    keysReset: "Les dimensions sont de nouveau automatiques. Plus disponibles : {columns}.",
     chart: {
       agg: "Comment combiner les valeurs",
       mean: "Moyenne",

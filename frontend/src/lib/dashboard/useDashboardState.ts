@@ -13,6 +13,7 @@ import {
   type History,
   type HistoryAction,
   reduce,
+  rekey,
 } from "./state";
 import { loadState, saveState } from "./storage";
 
@@ -43,7 +44,13 @@ function isTyping(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
-/** Dashboard state for one pack: loaded once per pack, saved 300 ms after
+/** The same table with other key columns (M18): the edits move on to the new
+ * pack, and are saved because `initial` is not the new state. */
+function rekeyedStore(store: Store, pack: DashboardPack): Store {
+  return { pack, initial: store.initial, history: rekey(store.history, store.pack, pack) };
+}
+
+/** Dashboard state for one pack: loaded once per table, saved 300 ms after
  * the last change, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z bound on window. */
 export function useDashboardState(pack: DashboardPack): {
   state: DashboardState;
@@ -54,7 +61,12 @@ export function useDashboardState(pack: DashboardPack): {
   announcement: Announcement | null;
 } {
   const [store, setStore] = useState<Store>(() => freshStore(pack));
-  const current = store.pack === pack ? store : freshStore(pack);
+  const current =
+    store.pack === pack
+      ? store
+      : store.pack.facts.fingerprint === pack.facts.fingerprint
+        ? rekeyedStore(store, pack)
+        : freshStore(pack);
   if (current !== store) setStore(current);
 
   const auto = useMemo(() => autoState(pack), [pack]);

@@ -8,6 +8,7 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
+import { loadPack } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
 import { describeFilter } from "@/lib/explore/filters";
@@ -61,11 +62,13 @@ type Props = {
 type Load = {
   key: object;
   pack: DashboardPack | null;
+  /** Stored key columns that could not be used, named once. */
+  reset: string[];
   error: { code: string | null; message: string } | null;
 };
 
-/** The dashboard page: one /dashboard request per file, sheet and types;
- * every filter, drill and edit after that is answered from the cube. */
+/** The dashboard page: one /dashboard request per file, sheet and types
+ * (and one per choice of key columns); every filter, drill and edit after that is answered from the cube. */
 export function DashboardPage({
   file,
   sheet,
@@ -84,13 +87,13 @@ export function DashboardPage({
 
   useEffect(() => {
     const controller = new AbortController();
-    dashboardPack(file, { sheet, overrides }, controller.signal)
-      .then((pack) => setLoad({ key, pack, error: null }))
+    loadPack(file, sheet, (keys) => dashboardPack(file, { sheet, overrides, keys }, controller.signal))
+      .then(({ pack, reset }) => setLoad({ key, pack, reset, error: null }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const failure =
           error instanceof ApiError ? { code: error.code, message: error.message } : { code: null, message: "" };
-        setLoad({ key, pack: null, error: failure });
+        setLoad({ key, pack: null, reset: [], error: failure });
       });
     return () => controller.abort();
   }, [file, sheet, overrides, key]);
@@ -120,6 +123,7 @@ export function DashboardPage({
   return (
     <Dashboard
       pack={current.pack}
+      reset={current.reset}
       source={source}
       explore={explore}
       onPickExplore={onPickExplore}
@@ -147,6 +151,7 @@ function codesOf(cube: PackCube, column: string): number[] {
 
 function Dashboard({
   pack,
+  reset,
   source,
   explore,
   onPickExplore,
@@ -154,6 +159,7 @@ function Dashboard({
   onOpenAsk,
 }: {
   pack: DashboardPack;
+  reset: string[];
   source: DashboardSource;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
@@ -522,6 +528,11 @@ function Dashboard({
             columns: formatCount(pack.facts.columns, locale),
           })}
         </p>
+        {reset.length > 0 && (
+          <p role="status" className="dv-keynote" data-no-print>
+            {fill(d.keysReset, { columns: reset.join(", ") })}
+          </p>
+        )}
         <Headline
           headline={headline}
           summary={summary}

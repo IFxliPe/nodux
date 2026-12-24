@@ -512,6 +512,7 @@ export const appEn = {
     aboutFiltered: "Explorer filters are on, so this summary is hidden here.",
     clearExploreFilters: "Clear explorer filters",
     emptyBlock: "No rows for these filters.",
+    keysReset: "Dimensions are back to automatic. No longer available: {columns}.",
     chart: {
       agg: "How to combine values",
       mean: "Mean",

@@ -505,6 +505,7 @@ export const appEs: AppMessages = {
     aboutFiltered: "Hay filtros del explorador activos, así que este resumen se oculta aquí.",
     clearExploreFilters: "Quitar los filtros del explorador",
     emptyBlock: "No hay filas para estos filtros.",
+    keysReset: "Las dimensiones vuelven a ser automáticas. Ya no disponibles: {columns}.",
     chart: {
       agg: "Cómo combinar los valores",
       mean: "Promedio",

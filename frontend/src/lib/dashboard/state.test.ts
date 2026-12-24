@@ -25,7 +25,8 @@ function run(history: History, ...actions: (Action | { type: "undo" } | { type: 
 
 describe("autoState", () => {
   it("builds blocks from the pack layout with automatic widths", () => {
-    expect(auto.version).toBe(2);
+    expect(auto.version).toBe(3);
+    expect(auto.keys).toBe(null);
     expect(auto.blocks.map((b) => b.id)).toEqual(pack.layout);
     expect(auto.blocks.every((b) => b.view === "chart" && b.agg === "mean" && !b.hidden)).toBe(true);
     expect(auto.blocks.every((b) => b.width === "half")).toBe(true);
