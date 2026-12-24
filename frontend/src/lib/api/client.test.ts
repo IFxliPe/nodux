@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ApiError,
   askDataset,
   dashboardPack,
   exploreDataset,
@@ -217,6 +218,22 @@ describe("dashboardPack", () => {
     expect(form.get("sheet")).toBe("Data");
     expect(JSON.parse(form.get("overrides") as string)).toEqual({ age: "category" });
     expect(form.get("filters")).toBe(null);
+  });
+
+  it("sends keys as JSON, in the chosen order", async () => {
+    const fetchMock = stubFetch(fixtureCase("survey").pack);
+    await dashboardPack(file, { sheet: null, overrides: {}, keys: ["country", "channel"] });
+    const form = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect(JSON.parse(form.get("keys") as string)).toEqual(["country", "channel"]);
+  });
+
+  it("leaves keys out when empty or null", async () => {
+    for (const keys of [[], null, undefined]) {
+      const fetchMock = stubFetch(fixtureCase("survey").pack);
+      await dashboardPack(file, { sheet: null, overrides: {}, keys });
+      const form = fetchMock.mock.calls[0][1]?.body as FormData;
+      expect(form.has("keys")).toBe(false);
+    }
   });
 
   it("rejects a body that is not a pack", async () => {
@@ -618,5 +635,38 @@ describe("join", () => {
     rememberSample(lookup, "countries");
     stub({ status: 200, body: { suggestions: [{ main_key: 1 }] } });
     await expect(joinKeys({ file: main }, { file: lookup })).rejects.toMatchObject({ code: "invalid_response" });
+  });
+});
+
+describe("ApiError details", () => {
+  const file = new File(["a,b\n1,2"], "t.csv", { type: "text/csv" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function failWith(details: unknown): Promise<ApiError> {
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ error: { code: "invalid_keys", message: "bad", details } }), {
+        status: 422,
+      }),
+    );
+    const error = await dashboardPack(file, { sheet: null, overrides: {} }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    return error as ApiError;
+  }
+
+  it("keeps the error details", async () => {
+    const details = [
+      { field: "column", message: "region" },
+      { field: "column", message: "city" },
+    ];
+    expect((await failWith(details)).details).toEqual(details);
+  });
+
+  it("reads details as null when missing or malformed", async () => {
+    for (const details of [null, undefined, "region", {}, [{ field: "column" }], [{ field: 1, message: "x" }]]) {
+      expect((await failWith(details)).details).toBe(null);
+    }
   });
 });

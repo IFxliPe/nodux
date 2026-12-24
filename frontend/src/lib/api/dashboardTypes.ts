@@ -73,6 +73,15 @@ export interface DatasetFacts {
   grain: "day" | "month" | "year" | null;
 }
 
+/** A column that may be a key dimension of the cube (M18), best first. */
+export interface KeyOption {
+  column: string;
+  kind: "category" | "boolean" | "scale";
+  in_use: boolean;
+  /** Many missing or near-unique values: a poor grouping. */
+  weak: boolean;
+}
+
 export interface DashboardPack {
   /** Set when the server keeps the parsed table in memory (M15a). */
   table_token?: string | null;
@@ -85,6 +94,10 @@ export interface DashboardPack {
   kpis: KpiSpec[];
   associations: AssociationData[];
   extras: Record<string, NumericSummary>;
+  /** Missing on a backend older than v0.14.0. */
+  key_options?: KeyOption[];
+  /** "user" when the request named the keys. */
+  keys_source?: "auto" | "user";
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

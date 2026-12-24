@@ -44,12 +44,28 @@ const DEFAULT_TIMEOUT_MS = 5000;
 // Uploads send up to a few megabytes and the backend checks every row.
 const UPLOAD_TIMEOUT_MS = 60_000;
 
+export type ErrorDetails = { field: string; message: string }[];
+
+/** The details list of an error body, or null when it is not a clean list. */
+function readDetails(raw: unknown): ErrorDetails | null {
+  if (!Array.isArray(raw)) return null;
+  const clean = raw.every(
+    (d: unknown) =>
+      typeof d === "object" &&
+      d !== null &&
+      typeof (d as Record<string, unknown>).field === "string" &&
+      typeof (d as Record<string, unknown>).message === "string",
+  );
+  return clean ? (raw as ErrorDetails) : null;
+}
+
 /** Error raised for any failed API call, with a code the UI can switch on. */
 export class ApiError extends Error {
   constructor(
     public readonly code: string,
     message: string,
     public readonly status: number | null = null,
+    public readonly details: ErrorDetails | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -84,7 +100,12 @@ async function requestJson(
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     if (isApiErrorResponse(body)) {
-      throw new ApiError(body.error.code, body.error.message, response.status);
+      throw new ApiError(
+        body.error.code,
+        body.error.message,
+        response.status,
+        readDetails(body.error.details),
+      );
     }
     throw new ApiError("http_error", `Unexpected status ${response.status}.`, response.status);
   }
@@ -371,14 +392,19 @@ export async function exportExplore(
 /** The dashboard pack (M14a): exact cube, layout and KPIs for one file. */
 export async function dashboardPack(
   file: File,
-  options: { sheet: string | null; overrides: KindOverrides },
+  options: { sheet: string | null; overrides: KindOverrides; keys?: string[] | null },
   signal?: AbortSignal,
 ): Promise<DashboardPack> {
   const tableOptions = { sheet: options.sheet, overrides: options.overrides };
   return tableJson(
     "/datasets/dashboard",
     file,
-    (token, sample) => tableForm(file, tableOptions, token, sample),
+    (token, sample) => {
+      const form = tableForm(file, tableOptions, token, sample);
+      // no keys = the automatic pick
+      if (options.keys && options.keys.length > 0) form.append("keys", JSON.stringify(options.keys));
+      return form;
+    },
     isDashboardPack,
     signal,
   );
