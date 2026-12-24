@@ -11,9 +11,10 @@ from app.schemas.dashboard import (
     BlockCandidate,
     DashboardPack,
     DatasetFacts,
+    KeyOption,
     KpiSpec,
 )
-from app.services.dashboard_candidates import EtaScorer, KeyColumns, score_candidates, select_keys
+from app.services.dashboard_candidates import EtaScorer, KeyColumns, key_options, score_candidates, select_keys
 from app.services.dashboard_cube import build_cube
 from app.services.profiling import clean_float, numeric_summary
 from app.services.tabular import LoadedTable
@@ -88,18 +89,22 @@ def build_pack(
     sheet: str | None,
     overrides: dict[str, ColumnKind] | None,
     typed: TypedTable | None = None,
+    keys: list[str] | None = None,
 ) -> DashboardPack:
     # `typed`, when given, must equal type_table(loaded.frame, overrides) (the cached copy).
     if typed is None:
         typed = type_table(loaded.frame, overrides)
     scorer = EtaScorer(typed)
-    keys = select_keys(typed, scorer)
-    cube = build_cube(typed, keys)
+    chosen = keys or None
+    options = key_options(typed, scorer)
+    key_cols = select_keys(typed, scorer, chosen, options)
+    cube = build_cube(typed, key_cols)
+    in_use = {d.column for d in cube.dimensions}
 
-    known = {d.column for d in cube.dimensions} | set(keys.measures)
+    known = {d.column for d in cube.dimensions} | set(key_cols.measures)
     candidates = [
         c
-        for c in score_candidates(typed, keys, scorer)
+        for c in score_candidates(typed, key_cols, scorer)
         if all(name in known for name in (c.measure, c.dimension, c.second) if name is not None)
     ]
     layout = pick_layout(candidates)
@@ -117,8 +122,8 @@ def build_pack(
         rows=len(typed.frame),
         columns=len(typed.frame.columns),
         fingerprint=_fingerprint(raw, resolved_sheet),
-        time_column=keys.time[0] if keys.time else None,
-        grain=keys.time[1] if keys.time else None,
+        time_column=key_cols.time[0] if key_cols.time else None,
+        grain=key_cols.time[1] if key_cols.time else None,
     )
     return DashboardPack(
         facts=facts,
@@ -126,7 +131,9 @@ def build_pack(
         candidates=candidates,
         layout=layout,
         headline=layout[0] if layout else None,
-        kpis=pick_kpis(candidates, keys),
+        kpis=pick_kpis(candidates, key_cols),
         associations=[_association(typed, c) for c in candidates if c.type == "association"],
         extras={m.column: numeric_summary(typed.frame[m.column]) for m in cube.measures},
+        key_options=[KeyOption(column=name, kind=kind, in_use=name in in_use, weak=weak) for name, kind, weak in options],
+        keys_source="user" if chosen else "auto",
     )

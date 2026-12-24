@@ -234,3 +234,48 @@ def test_high_cardinality_dimension_is_weak():
 
     t = typed({"d": [f"v{i % 20}" for i in range(30)], "y": [str(i) for i in range(30)]})
     assert is_weak(t, "d")  # 20 distinct / 30 present > 0.5
+
+
+# --- M18: chosen keys and key options -------------------------------------
+
+
+def test_key_options_rank_order():
+    from app.services.dashboard_candidates import key_options
+
+    options = key_options(typed_sample(SURVEY))
+    names = [name for name, _, _ in options]
+    assert names[:3] == ["subscribed", "gender", "country"]
+    kinds = [kind for _, kind, _ in options]
+    first_scale = kinds.index("scale")
+    assert all(kind == "scale" for kind in kinds[first_scale:])
+    assert "submitted_at" not in names and "monthly_spend" not in names
+
+
+def test_chosen_keys_validated_and_ordered():
+    keys = select_keys(typed_sample(SURVEY), chosen=["country", "channel"])
+    assert keys.dimensions == [("country", "category"), ("channel", "category")]
+    assert keys.time == ("submitted_at", "month")
+
+
+def test_empty_chosen_is_automatic():
+    t = typed_sample(SURVEY)
+    assert select_keys(t, chosen=[]) == select_keys(t)
+
+
+@pytest.mark.parametrize(
+    "chosen, field",
+    [
+        (["nope"], "column"),
+        (["country", "country"], "column"),
+        (["submitted_at"], "column"),
+        (["monthly_spend"], "column"),
+        (["country", "gender", "channel", "subscribed"], "keys"),
+    ],
+)
+def test_invalid_keys(chosen, field):
+    from app.core.errors import AppError
+
+    with pytest.raises(AppError) as info:
+        select_keys(typed_sample(SURVEY), chosen=chosen)
+    assert info.value.status == 422 and info.value.code == "invalid_keys"
+    assert info.value.details[0].field == field

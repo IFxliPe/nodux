@@ -9,7 +9,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from app.core.errors import AppError
 from app.schemas.dashboard import BlockCandidate, BlockType
+from app.schemas.errors import ErrorDetail
 from app.services.explore import dimensions_of, measures_of, periods_of, relationships, time_key
 from app.services.typing_rules import TypedTable
 
@@ -209,16 +211,9 @@ def score_candidates(
     return sorted(candidates, key=lambda c: (-c.score, c.id))
 
 
-def select_keys(typed: TypedTable, scorer: EtaScorer | None = None) -> KeyColumns:
-    """Key dimensions, up to 6 measures, the time column.
-
-    Dimension-role columns come first, ranked by their best rank_bars score;
-    rating scales only fill the slots left (a scale against another scale
-    repeats their Spearman association). Weak dimensions (M15b) come after
-    every other dimension; a measure's own brackets do not count as a score.
-    """
-    scorer = scorer or EtaScorer(typed)
-    measures = measures_of(typed)[:MAX_MEASURES]
+def _ranked_options(
+    typed: TypedTable, measures: list[str], scorer: EtaScorer
+) -> list[tuple[str, str, bool]]:
     options = [(name, typed.typing[name].kind) for name in dimensions_of(typed, DIM_MAX)]
     options += [(name, "scale") for name in measures_of(typed) if is_scale(typed, name)]
 
@@ -231,6 +226,70 @@ def select_keys(typed: TypedTable, scorer: EtaScorer | None = None) -> KeyColumn
     order = {option: i for i, option in enumerate(options)}
     weak = {option: is_weak(typed, option[0]) for option in options}
     ranked = sorted(options, key=lambda option: (option[1] == "scale", weak[option], -best(option), order[option]))
+    return [(name, kind, weak[(name, kind)]) for name, kind in ranked]
+
+
+def key_options(typed: TypedTable, scorer: EtaScorer | None = None) -> list[tuple[str, str, bool]]:
+    """Every column that may be a key dimension: (column, kind, weak), best first.
+
+    Dimension-role columns come first, ranked by their best rank_bars score;
+    rating scales come after them (a scale against another scale repeats
+    their Spearman association). Weak dimensions (M15b) come after every
+    other dimension; a measure's own brackets do not count as a score.
+    """
+    scorer = scorer or EtaScorer(typed)
+    return _ranked_options(typed, measures_of(typed)[:MAX_MEASURES], scorer)
+
+
+def _chosen_dimensions(
+    options: list[tuple[str, str, bool]], chosen: list[str], time: tuple[str, str] | None, room: int
+) -> list[tuple[str, str]]:
+    """The visitor's key columns (M18), validated, in their order."""
+    if len(chosen) > room:
+        raise AppError(
+            422,
+            "invalid_keys",
+            f"At most {room} key column(s) can be chosen.",
+            [ErrorDetail(field="keys", message=f"{len(chosen)} > {room}")],
+        )
+    kinds = {name: kind for name, kind, _ in options}
+    seen: set[str] = set()
+    dimensions: list[tuple[str, str]] = []
+    for name in chosen:
+        if name in seen or name not in kinds or (time is not None and name == time[0]):
+            reason = "is chosen twice" if name in seen else "cannot be a key column"
+            raise AppError(
+                422,
+                "invalid_keys",
+                f"Column {name!r} {reason}.",
+                [ErrorDetail(field="column", message=name)],
+            )
+        seen.add(name)
+        dimensions.append((name, kinds[name]))
+    return dimensions
+
+
+def select_keys(
+    typed: TypedTable,
+    scorer: EtaScorer | None = None,
+    chosen: list[str] | None = None,
+    options: list[tuple[str, str, bool]] | None = None,
+) -> KeyColumns:
+    """Key dimensions, up to 6 measures, the time column.
+
+    Automatic: the best `key_options` fill the free slots. With `chosen`
+    (non-empty, M18) those columns are validated and used in their order;
+    any problem raises 422 invalid_keys. `options`, when given, must be
+    key_options(typed), so the ranking is not computed twice.
+    """
+    scorer = scorer or EtaScorer(typed)
+    measures = measures_of(typed)[:MAX_MEASURES]
+    if options is None:
+        options = _ranked_options(typed, measures, scorer)
     time = time_key(typed)
     room = MAX_KEY_DIMENSIONS - (1 if time else 0)
-    return KeyColumns(dimensions=ranked[:room], measures=measures, time=time)
+    if chosen:
+        dimensions = _chosen_dimensions(options, chosen, time, room)
+    else:
+        dimensions = [(name, kind) for name, kind, _ in options[:room]]
+    return KeyColumns(dimensions=dimensions, measures=measures, time=time)

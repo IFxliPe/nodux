@@ -12976,6 +12976,33 @@
      "time_column": "order_date"
     },
     "headline": "rank_bars:unit_cost:product:-",
+    "key_options": [
+     {
+      "column": "product",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "category",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "region",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "quantity",
+      "in_use": false,
+      "kind": "scale",
+      "weak": false
+     }
+    ],
+    "keys_source": "auto",
     "kpis": [
      {
       "dimension": null,
@@ -20892,6 +20919,45 @@
      "time_column": "submitted_at"
     },
     "headline": "association:satisfaction:-:nps",
+    "key_options": [
+     {
+      "column": "subscribed",
+      "in_use": true,
+      "kind": "boolean",
+      "weak": false
+     },
+     {
+      "column": "gender",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "country",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "channel",
+      "in_use": false,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "nps",
+      "in_use": false,
+      "kind": "scale",
+      "weak": false
+     },
+     {
+      "column": "satisfaction",
+      "in_use": false,
+      "kind": "scale",
+      "weak": false
+     }
+    ],
+    "keys_source": "auto",
     "kpis": [
      {
       "dimension": null,
@@ -28666,6 +28732,27 @@
      "time_column": "day"
     },
     "headline": "distribution:qty:-:-",
+    "key_options": [
+     {
+      "column": "region",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "flag",
+      "in_use": true,
+      "kind": "boolean",
+      "weak": false
+     },
+     {
+      "column": "qty",
+      "in_use": true,
+      "kind": "scale",
+      "weak": false
+     }
+    ],
+    "keys_source": "auto",
     "kpis": [
      {
       "dimension": null,
@@ -35271,6 +35358,39 @@
      "time_column": null
     },
     "headline": "association:age:-:spend",
+    "key_options": [
+     {
+      "column": "age_bracket",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "country",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "region",
+      "in_use": true,
+      "kind": "category",
+      "weak": false
+     },
+     {
+      "column": "notes_cat",
+      "in_use": true,
+      "kind": "category",
+      "weak": true
+     },
+     {
+      "column": "satisfaction",
+      "in_use": false,
+      "kind": "scale",
+      "weak": false
+     }
+    ],
+    "keys_source": "auto",
     "kpis": [
      {
       "dimension": null,

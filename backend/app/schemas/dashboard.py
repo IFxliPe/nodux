@@ -81,6 +81,15 @@ class DatasetFacts(BaseModel):
     grain: Literal["day", "month", "year"] | None
 
 
+class KeyOption(BaseModel):
+    """A column that may be a cube key dimension (M18), in ranking order."""
+
+    column: str
+    kind: Literal["category", "boolean", "scale"]
+    in_use: bool
+    weak: bool
+
+
 class DashboardPack(BaseModel):
     facts: DatasetFacts
     cube: Cube
@@ -90,6 +99,8 @@ class DashboardPack(BaseModel):
     kpis: list[KpiSpec]
     associations: list[AssociationData]
     extras: dict[str, NumericSummary]
+    key_options: list[KeyOption] = []
+    keys_source: Literal["auto", "user"] = "auto"
     # Set by the API when the parsed table is kept in memory (M15a).
     table_token: str | None = None
     table_expires_in: int | None = None

@@ -163,3 +163,56 @@ def test_pick_layout_type_cap_skips_third_of_a_kind():
     cands = [_cand("distribution", 0.9 - i / 10, measure=f"m{i}") for i in range(3)]
     cands.append(_cand("rank_bars", 0.1, measure="m0", dimension="d"))
     assert [c.split(":")[0] for c in pick_layout(cands)] == ["distribution", "distribution", "rank_bars"]
+
+
+# --- M18: chosen keys -------------------------------------------------------
+
+
+def _keyed(keys, path=SURVEY) -> DashboardPack:
+    return build_pack(load(path), path.name, path.read_bytes(), None, None, keys=keys)
+
+
+def test_pack_key_options_auto():
+    p = _pack(SURVEY)
+    assert p.keys_source == "auto"
+    in_use = [o.column for o in p.key_options if o.in_use]
+    assert in_use == ["subscribed", "gender", "country"]
+    assert {o.kind for o in p.key_options} <= {"category", "boolean", "scale"}
+
+
+def test_chosen_keys_order_kept():
+    p = _keyed(["country", "channel"])
+    assert [d.column for d in p.cube.dimensions] == ["submitted_at", "country", "channel"]
+    assert p.keys_source == "user"
+    assert [o.column for o in p.key_options if o.in_use] == ["country", "channel"]
+
+
+def test_explicit_auto_keys_same_pack():
+    auto = _pack(SURVEY)
+    user = _keyed(["subscribed", "gender", "country"])
+    assert user.keys_source == "user"
+    assert user.cube == auto.cube and user.layout == auto.layout and user.headline == auto.headline
+    assert user.kpis == auto.kpis and user.candidates == auto.candidates
+    assert user.facts == auto.facts
+
+
+def test_scale_key_allowed():
+    p = _keyed(["satisfaction", "country"])
+    kinds = {d.column: d.kind for d in p.cube.dimensions}
+    assert kinds["satisfaction"] == "scale" and kinds["country"] == "category"
+
+
+def test_auto_pack_unchanged():
+    import json
+    from pathlib import Path
+
+    fixture = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "pack" / "__fixtures__" / "packs.json"
+    cases = json.loads(fixture.read_text(encoding="utf-8"))["cases"]
+    stored = next(c["pack"] for c in cases if c["pack"]["facts"]["filename"] == SURVEY.name)
+    new_fields = {"key_options", "keys_source"}
+    fresh = _pack(SURVEY).model_dump(mode="json", exclude={"table_token", "table_expires_in"} | new_fields)
+    stored = {k: v for k, v in stored.items() if k not in new_fields}
+    # The fixture script reads the CSV with LF line ends: another fingerprint.
+    fresh["facts"].pop("fingerprint")
+    stored["facts"] = {k: v for k, v in stored["facts"].items() if k != "fingerprint"}
+    assert fresh == stored
