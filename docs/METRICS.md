@@ -206,7 +206,7 @@ Floats are rounded to 4 decimals; NaN and ±inf become `null`. Percentages are 0
 
 ## Dashboard pack
 
-`POST /api/v1/datasets/dashboard` (v0.8.0) takes the same form as `/explore` without filters: `file` (.csv/.xlsx), optional `sheet`, optional `overrides`. It returns a `DashboardPack` (`schemas/dashboard.py`), computed once per upload. The M14 dashboard combines its parts in the browser so filters, brushes and drill-downs need no network.
+`POST /api/v1/datasets/dashboard` (v0.8.0) takes the same form as `/explore` without filters: `file` (.csv/.xlsx), optional `sheet`, optional `overrides`, optional `keys` (v0.14.0, see "Chosen keys"). It returns a `DashboardPack` (`schemas/dashboard.py`), computed once per upload. The M14 dashboard combines its parts in the browser so filters, brushes and drill-downs need no network.
 
 ### Number rule
 
@@ -226,6 +226,16 @@ Python computes every base number. The browser may only combine Python's parts: 
 - Dimension options: dimension-role columns (category, boolean) with 2–30 distinct values, then integer measures with 2–11 distinct values (rating scales, kind `scale`). A code column (see "Derived columns") is not an option: its label column is.
 - Priority: dimension-role columns first, then scales; inside each group, non-weak before weak, then the best `rank_bars` score (eta²) against the key measures, a measure's own brackets left out. Scales come second because a scale against another scale only repeats their Spearman association. A dimension is **weak** when more than 20 % of its rows are blank or it has more than one distinct value per two present rows.
 - The time key is the first time column at the explore grain (day ≤ 90 days, month ≤ 3 × 365 days, year beyond). It takes one of the 4 slots.
+
+### Chosen keys
+
+The person can replace the automatic key dimensions (M18). Python then builds the whole pack again for those columns: cube, candidates, layout, headline and KPIs. The browser computes nothing new.
+
+- `keys` is a JSON array of 1 to `room` column names, `room` = 4, minus 1 when the table has a time key. The order is kept (it is the cube's dimension order after time). Missing or `[]` = automatic.
+- Every name must be in `key_options`. A repeated or unknown name, the time column, too many names or a value that is not an array of strings gives `422 invalid_keys`; its details name the column (`field: "column"`) or the shape problem (`field: "keys"`).
+- `key_options` lists every column that may be a key, in the priority order above: `column`, `kind` (category, boolean, scale), `in_use` (really in the cube) and `weak`. `keys_source` is `auto` or `user`.
+- The cell cap still applies: when the chosen columns make too many combinations, the last ones are left out and listed in `cube.dropped_dimensions`; the Dashboard says which.
+- The time key and the measures stay automatic. The fingerprint does not change, and a value keeps its code whatever the other keys are, so filters stay valid on a column that is still a key.
 
 ### Candidates and scores
 
@@ -281,7 +291,9 @@ The first explorer page (M14b) draws the dashboard pack. The browser only adds t
 - **Network:** the association block's ρ under filters (`/explore` with the filters as clauses) and a drill-down into Other or by a dimension the cube cap dropped (`/query`; "inside Other" = one `ne` clause per kept value, which drops blanks like the cube). Filters on Other or missing values cannot be sent: those items say so.
 - **Why?:** exact driver contributions (`lib/pack/drivers.ts`): a mean KPI under filters vs all rows, a rank block's top group vs the block's slice (Mean only), a mean trend's last vs first period. Contributions add up to the gap; the popover shows the two biggest that push the same way.
 - **Empty:** filters that leave no rows give "No rows match these filters.", KPIs "—", and empty blocks; nothing reads as 0.
-- **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 2` (M14c; a `version: 1` entry from M14b still loads): block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by), notes, added blocks and pinned questions. Never rows and never answers. A bad, old or foreign entry is ignored. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
+- **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 3` (M18; `version: 1` and `2` entries still load): the chosen key columns, block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by), notes, added blocks and pinned questions. Never rows and never answers. A bad, old or foreign entry is ignored. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
+
+- **Dimensions (M18):** the "Dimensions" button, or Ctrl+K, chooses the key columns; the old Dashboard stays until the new pack arrives. The new automatic layout is used; added blocks and pinned questions that still fit, block settings, notes and filters on kept columns stay; the drill path and the undo history are cleared. On a reload the automatic pack is asked first, then the stored keys when they differ. Stored keys that are no longer options go back to automatic, with a note shown once.
 
 ### Power tools (M14c)
 

@@ -88,7 +88,7 @@ backend/app/
     └── samples                                                       the public samples (3 cards + the countries lookup), parsed once per process (app/samples/)
 ```
 
-Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
+Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id; `dashboard` also takes `keys`, the key columns the person chose); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
 
 - Middleware order: security headers > CORS > rate limit > body size.
 - CORS: only the listed origins, `GET` and `POST`, no credentials. Production refuses non-`https` origins.

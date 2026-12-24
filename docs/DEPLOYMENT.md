@@ -78,6 +78,15 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M18 release checks (choose the Dashboard dimensions, v0.14.0)
+
+- [ ] Health reports `0.14.0`.
+- [ ] Live `/dashboard` with `sample=survey` and `keys=["country","channel"]`: dimensions as asked after the time column, `keys_source` `user`, 600 rows; without `keys`, `keys_source` `auto`.
+- [ ] Survey joined with the countries list, `keys=["region","gender"]`: region values `Europe`, `Latin America`; 383 and 176 rows, cross-checked with plain Python on the two CSVs.
+- [ ] `keys=["ghost"]` answers 422 `invalid_keys` with the column name in the details.
+- [ ] Browser on `https://nodux-studio.vercel.app/upload`, en and es: Dimensions dialog, reload keeps the choice, "Back to automatic", join hint and `region` with the Europe filter, footer API v0.14.0, 0 console errors; timings recorded in "M18 timings".
+- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+
 ### M17 release checks (join two files, v0.13.0)
 
 - [x] Health reports `0.13.0` (2026-12-24).
