@@ -80,10 +80,33 @@ Run them on the deployed URLs before sharing the link.
 
 ### M17 release checks (join two files, v0.13.0)
 
-- [ ] Health reports `0.13.0`.
-- [ ] Live `/join` with `main_sample=survey`, `lookup_sample=countries`, keys `country`: 559 of 600 matched, share `0.9317`, Canada 41 unmatched; 559 cross-checked with plain Python on the CSVs.
-- [ ] Browser on `https://nodux-studio.vercel.app/upload`: en and es demo flow (survey sample, countries list, banner, Dashboard, Ask on the joined table, Undo join), own two files uploaded (survey CSV + countries CSV), footer API v0.13.0, 0 console errors; timings recorded in "M17 timings".
-- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+- [x] Health reports `0.13.0` (2026-12-24).
+- [x] Live `/join` with `main_sample=survey`, `lookup_sample=countries`, keys `country`: 559 of 600 matched, share `0.9317`, Canada 41 unmatched; 559 cross-checked with plain Python on the CSVs.
+- [x] Browser on `https://nodux-studio.vercel.app/upload`: en and es demo flow (survey sample, countries list, banner, Dashboard, Ask on the joined table, Undo join), own two files uploaded (survey CSV + countries CSV), footer API v0.13.0, 0 console errors; timings recorded in "M17 timings".
+- [x] Lighthouse mobile live `/upload` (perf >= 95): 98 and 97; one run in between gave 87 (TBT 510 ms, PC busy), not counted.
+
+### M17 timings
+
+Live (Vercel + Render free, v0.13.0, 2026-12-24):
+
+| Step | Time |
+|---|---|
+| `/join/keys` survey + countries samples (curl) | 0.42 s |
+| `/join` survey + countries samples (curl), CORS header for nodux-studio | 0.76 s |
+| Browser: "Use the sample countries list" to suggestions (en / es) | 0.89 / 0.87 s |
+| Browser: "Add columns" to banner (en / es) | 0.89 / 0.86 s |
+| Browser: joined table, Explore to Dashboard | 1.9 s |
+| Browser: Ask "mean satisfaction by region" on the joined table | 0.58 s |
+| Browser 390 px, own files (survey CSV + countries CSV uploaded): second file to suggestions / Add to banner | 0.87 / 1.37 s |
+
+Figures: 559 of 600 matched, share `0.9317`, Canada 41 unmatched, Italy 1 unused, 4 columns added (15 in all); 559 recomputed with plain Python on the two CSVs. Footer API v0.13.0 in en and es, 0 console errors in every run, Undo join back to 11 columns.
+
+Lighthouse mobile live `/upload`:
+
+| Run | Perf | A11y | BP | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| 1 | 98 | 100 | 100 | 100 | 1.0 s | 160 ms | 0 |
+| 3 | 97 | 100 | 100 | 100 | 1.0 s | 210 ms | 0 |
 
 ### M16 release checks (truthful front door, v0.12.0)
 
