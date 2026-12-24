@@ -7,6 +7,18 @@ export const SAMPLES = [
 
 export type SampleId = (typeof SAMPLES)[number]["id"];
 
+/**
+ * Synthetic lookup table for the join demo (M17): country -> region and
+ * more. Not a sample card: offered only as the second file of a join.
+ */
+export const COUNTRIES_SAMPLE = {
+  id: "countries",
+  url: "/samples/nodux-countries-lookup-synthetic.csv",
+} as const;
+
+/** Every sample id the server keeps preloaded, the join lookup included. */
+export type TableSampleId = SampleId | (typeof COUNTRIES_SAMPLE)["id"];
+
 /** Fetch a sample and wrap it as a File, as if the user had picked it. */
 export async function loadSample(url: string): Promise<File> {
   const response = await fetch(url, { cache: "force-cache" });

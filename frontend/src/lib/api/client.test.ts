@@ -6,11 +6,13 @@ import {
   exploreDataset,
   exportExplore,
   forgetTable,
+  joinKeys,
+  joinTables,
   profileDataset,
   reportFilename,
   tableForm,
 } from "./client";
-import { rememberSample, rememberToken, sampleFor, tokenFor } from "./tableTokens";
+import { joinFor, rememberSample, rememberToken, sampleFor, tokenFor } from "./tableTokens";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 describe("reportFilename", () => {
@@ -432,5 +434,189 @@ describe("table token", () => {
     expect((init as RequestInit).keepalive).toBe(true);
     expect(((init as RequestInit).body as FormData).get("table_token")).toBe(TOKEN);
     expect(tokenFor(file)).toBe(undefined);
+  });
+});
+
+describe("join", () => {
+  const MAIN_TOKEN = "tok_main_aaaaaaaaaaaa";
+  const LOOKUP_TOKEN = "tok_look_aaaaaaaaaaaa";
+  const JOINED_TOKEN = "tok_join_aaaaaaaaaaaa";
+  const NEW_JOINED = "tok_join_bbbbbbbbbbbb";
+  const expired = { error: { code: "table_expired", message: "Send the file again.", details: null } };
+  const summary = {
+    main_key: "country",
+    lookup_key: "country",
+    lookup_filename: "nodux-countries-lookup-synthetic.csv",
+    main_rows: 600,
+    matched_rows: 559,
+    match_share: "0.9317",
+    unmatched_rows: 41,
+    unmatched_examples: [{ value: "Canada", rows: 41 }],
+    unused_lookup_rows: 1,
+    added_columns: ["region"],
+    renamed: {},
+  };
+  const joined = (token: string) => ({
+    filename: "survey+countries.csv",
+    file_type: "csv",
+    sheets: [],
+    sheet: null,
+    rows: 600,
+    columns_count: 12,
+    duplicate_rows: 0,
+    columns: [],
+    warnings: [],
+    notices: [],
+    sales_template: null,
+    table_token: token,
+    table_expires_in: 900,
+    join: summary,
+  });
+  const suggestions = {
+    suggestions: [
+      { main_key: "country", lookup_key: "country", matched_rows: 559, main_rows: 600, match_share: "0.9317", lookup_unique: true },
+    ],
+  };
+
+  function stub(...replies: Array<{ status: number; body: unknown }>) {
+    let call = 0;
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
+      const reply = replies[Math.min(call++, replies.length - 1)];
+      return new Response(JSON.stringify(reply.body), { status: reply.status });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const urlOf = (m: ReturnType<typeof stub>, i: number) => m.mock.calls[i][0];
+  const formOf = (m: ReturnType<typeof stub>, i: number) => (m.mock.calls[i][1] as RequestInit).body as FormData;
+  const csv = (name: string) => new File(["a,b\n1,2"], name, { type: "text/csv" });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends tokens for both sides", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberToken(main, MAIN_TOKEN);
+    rememberToken(lookup, LOOKUP_TOKEN);
+    const fetchMock = stub({ status: 200, body: suggestions });
+    const answer = await joinKeys({ file: main }, { file: lookup, sheet: "Countries" });
+    expect(answer.suggestions[0].match_share).toBe("0.9317");
+    expect(urlOf(fetchMock, 0)).toMatch(/\/datasets\/join\/keys$/);
+    const form = formOf(fetchMock, 0);
+    expect(form.get("main_token")).toBe(MAIN_TOKEN);
+    expect(form.get("lookup_token")).toBe(LOOKUP_TOKEN);
+    expect(form.get("lookup_sheet")).toBe("Countries");
+    expect(form.get("main_key")).toBe(null);
+    expect(form.get("file")).toBe(null);
+  });
+
+  it("scores one chosen pair", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberToken(main, MAIN_TOKEN);
+    rememberToken(lookup, LOOKUP_TOKEN);
+    const fetchMock = stub({ status: 200, body: suggestions });
+    await joinKeys({ file: main }, { file: lookup }, { mainKey: "country", lookupKey: "name" });
+    const form = formOf(fetchMock, 0);
+    expect(form.get("main_key")).toBe("country");
+    expect(form.get("lookup_key")).toBe("name");
+  });
+
+  it("sends sample ids for sample sides", async () => {
+    const main = csv("nodux-survey-sample-synthetic.csv");
+    const lookup = csv("nodux-countries-lookup-synthetic.csv");
+    rememberSample(main, "survey");
+    rememberSample(lookup, "countries");
+    const fetchMock = stub({ status: 200, body: joined(JOINED_TOKEN) });
+    const { file, profile } = await joinTables({ main: { file: main }, lookup: { file: lookup }, mainKey: "country", lookupKey: "country" });
+    const form = formOf(fetchMock, 0);
+    expect(urlOf(fetchMock, 0)).toMatch(/\/datasets\/join$/);
+    expect(form.get("main_sample")).toBe("survey");
+    expect(form.get("lookup_sample")).toBe("countries");
+    expect(form.get("main_key")).toBe("country");
+    expect(form.get("lookup_key")).toBe("country");
+    expect(file.name).toBe("survey+countries.csv");
+    expect(file.size).toBe(0);
+    expect(tokenFor(file)).toBe(JOINED_TOKEN);
+    expect(joinFor(file)?.mainKey).toBe("country");
+    expect(profile.join.matched_rows).toBe(559);
+  });
+
+  it("profiles a side without token first", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberToken(main, MAIN_TOKEN);
+    const fetchMock = stub(
+      { status: 200, body: { filename: "lookup.csv", rows: 5, columns: [], sheets: [], table_token: LOOKUP_TOKEN, table_expires_in: 900 } },
+      { status: 200, body: suggestions },
+    );
+    await joinKeys({ file: main }, { file: lookup });
+    expect(urlOf(fetchMock, 0)).toMatch(/\/datasets\/profile$/);
+    expect(formOf(fetchMock, 0).get("file")).toBeInstanceOf(File);
+    expect(formOf(fetchMock, 1).get("lookup_token")).toBe(LOOKUP_TOKEN);
+  });
+
+  it("re-profiles an expired side and retries once", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberToken(main, MAIN_TOKEN);
+    rememberToken(lookup, LOOKUP_TOKEN);
+    const fetchMock = stub(
+      { status: 410, body: expired },
+      { status: 200, body: { filename: "main.csv", rows: 5, columns: [], sheets: [], table_token: "tok_main_cccccccccccc" } },
+      { status: 200, body: { filename: "lookup.csv", rows: 5, columns: [], sheets: [], table_token: "tok_look_cccccccccccc" } },
+      { status: 200, body: suggestions },
+    );
+    await joinKeys({ file: main }, { file: lookup });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(formOf(fetchMock, 1).get("file")).toBeInstanceOf(File);
+    expect(formOf(fetchMock, 3).get("main_token")).toBe("tok_main_cccccccccccc");
+    expect(formOf(fetchMock, 3).get("lookup_token")).toBe("tok_look_cccccccccccc");
+  });
+
+  it("rebuilds a joined table on 410", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberSample(main, "survey");
+    rememberSample(lookup, "countries");
+    const recipe = { main: { file: main }, lookup: { file: lookup }, mainKey: "country", lookupKey: "country" };
+    stub({ status: 200, body: joined(JOINED_TOKEN) });
+    const { file } = await joinTables(recipe);
+    const explore = { profile: joined(NEW_JOINED), overview: {}, relationships: {}, insights: [], limitations: [], table_token: NEW_JOINED };
+    const fetchMock = stub(
+      { status: 410, body: expired },
+      { status: 200, body: joined(NEW_JOINED) },
+      { status: 200, body: explore },
+    );
+    await exploreDataset(file, { sheet: "Survey" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(formOf(fetchMock, 0).get("table_token")).toBe(JOINED_TOKEN);
+    expect(urlOf(fetchMock, 1)).toMatch(/\/datasets\/join$/);
+    expect(formOf(fetchMock, 2).get("table_token")).toBe(NEW_JOINED);
+    expect(formOf(fetchMock, 2).get("file")).toBe(null);
+    expect(tokenFor(file)).toBe(NEW_JOINED);
+    expect(joinFor(file)).toBe(recipe);
+  });
+
+  it("joinTables rejects an invalid answer", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberSample(main, "survey");
+    rememberSample(lookup, "countries");
+    stub({ status: 200, body: { filename: "x.csv", rows: 1, columns: [], sheets: [] } });
+    await expect(
+      joinTables({ main: { file: main }, lookup: { file: lookup }, mainKey: "country", lookupKey: "country" }),
+    ).rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("joinKeys rejects an invalid answer", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberSample(main, "survey");
+    rememberSample(lookup, "countries");
+    stub({ status: 200, body: { suggestions: [{ main_key: 1 }] } });
+    await expect(joinKeys({ file: main }, { file: lookup })).rejects.toMatchObject({ code: "invalid_response" });
   });
 });

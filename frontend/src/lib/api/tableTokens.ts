@@ -1,4 +1,5 @@
-import type { SampleId } from "@/lib/explore/samples";
+import type { TableSampleId } from "@/lib/explore/samples";
+import type { JoinRecipe } from "./joinTypes";
 
 /**
  * Server table tokens, one per File object (M15a).
@@ -31,12 +32,28 @@ export function dropToken(file: File): void {
  * also when a token has expired. Only files made by "Try ..." are marked:
  * an uploaded file named like a sample is always sent as a file.
  */
-const samples = new WeakMap<File, SampleId>();
+const samples = new WeakMap<File, TableSampleId>();
 
-export function rememberSample(file: File, id: SampleId): void {
+export function rememberSample(file: File, id: TableSampleId): void {
   samples.set(file, id);
 }
 
-export function sampleFor(file: File): SampleId | undefined {
+export function sampleFor(file: File): TableSampleId | undefined {
   return samples.get(file);
+}
+
+/**
+ * Joined tables (M17). A joined table is a server-side table only: the
+ * client holds it as an empty File named like the join, whose token comes
+ * from /datasets/join. The recipe lets the client join again when that
+ * token expires, then move the new token onto the same File.
+ */
+const joins = new WeakMap<File, JoinRecipe>();
+
+export function rememberJoin(file: File, recipe: JoinRecipe): void {
+  joins.set(file, recipe);
+}
+
+export function joinFor(file: File): JoinRecipe | undefined {
+  return joins.get(file);
 }

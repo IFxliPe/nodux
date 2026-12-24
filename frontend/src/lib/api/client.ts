@@ -20,8 +20,16 @@ import {
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 import { isDashboardPack, type DashboardPack } from "./dashboardTypes";
 import type { Locale } from "@/lib/i18n/locale";
-import { dropToken, rememberToken, sampleFor, tokenFor } from "./tableTokens";
-import type { SampleId } from "@/lib/explore/samples";
+import { dropToken, joinFor, rememberJoin, rememberToken, sampleFor, tokenFor } from "./tableTokens";
+import {
+  isJoinKeysResponse,
+  isJoinResponse,
+  type JoinKeysResponse,
+  type JoinRecipe,
+  type JoinResponse,
+  type JoinSide,
+} from "./joinTypes";
+import type { TableSampleId } from "@/lib/explore/samples";
 
 /**
  * Base URL of the Nodux Studio backend.
@@ -215,7 +223,7 @@ export function tableForm(
   file: File,
   { sheet, overrides, filters }: TableOptions,
   token?: string,
-  sample?: SampleId,
+  sample?: TableSampleId,
 ): FormData {
   const form = new FormData();
   if (token) form.append("table_token", token);
@@ -229,14 +237,15 @@ export function tableForm(
   return form;
 }
 
-type TableBuild = (token: string | undefined, sample: SampleId | undefined) => FormData;
+type TableBuild = (token: string | undefined, sample: TableSampleId | undefined) => FormData;
 
 /**
  * Send a generic-endpoint form, with the file's table token when one is
  * known (else the sample id for a public sample). If the server no longer has
  * the table (410 table_expired), drop the token and send the same form with
- * the sample id or the file, once. Any other error, or an abort, is rethrown
- * as is.
+ * the sample id or the file, once. A joined table (M17) has no bytes: it is
+ * joined again from its recipe, and the form goes with the new token. Any
+ * other error, or an abort, is rethrown as is.
  */
 async function sendWithTable<T>(
   file: File,
@@ -251,6 +260,10 @@ async function sendWithTable<T>(
     const expired = error instanceof ApiError && error.status === 410 && error.code === "table_expired";
     if (!token || !expired) throw error;
     dropToken(file);
+    if (joinFor(file)) {
+      await rejoin(file);
+      return send(build(tokenFor(file), undefined));
+    }
     return send(build(undefined, sample));
   }
 }
@@ -369,4 +382,144 @@ export async function dashboardPack(
     isDashboardPack,
     signal,
   );
+}
+
+// ---------------------------------------------------------------- join (M17)
+
+function isExpired(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 410 && error.code === "table_expired";
+}
+
+/**
+ * How one join side goes to the server: its token, else its sample id. A
+ * file the server has never seen is profiled first to get a token.
+ */
+async function sideRef(
+  side: JoinSide,
+  signal?: AbortSignal,
+): Promise<{ token?: string; sample?: TableSampleId }> {
+  const token = tokenFor(side.file);
+  if (token) return { token };
+  const sample = sampleFor(side.file);
+  if (sample) return { sample };
+  await profileDataset(side.file, { sheet: side.sheet ?? null }, signal);
+  const fresh = tokenFor(side.file);
+  if (!fresh) {
+    throw new ApiError(
+      "join_needs_cache",
+      "Joining files needs the in-memory table cache, which is off on this server.",
+    );
+  }
+  return { token: fresh };
+}
+
+async function joinForm(
+  main: JoinSide,
+  lookup: JoinSide,
+  pair: { mainKey: string; lookupKey: string } | undefined,
+  signal?: AbortSignal,
+): Promise<FormData> {
+  const form = new FormData();
+  for (const [name, side] of [["main", main], ["lookup", lookup]] as const) {
+    const ref = await sideRef(side, signal);
+    if (ref.token) form.append(`${name}_token`, ref.token);
+    else if (ref.sample) form.append(`${name}_sample`, ref.sample);
+    if (side.sheet) form.append(`${name}_sheet`, side.sheet);
+  }
+  if (pair) {
+    form.append("main_key", pair.mainKey);
+    form.append("lookup_key", pair.lookupKey);
+  }
+  return form;
+}
+
+/**
+ * POST a join form. The 410 answer does not say which side expired, so on
+ * table_expired both sides drop their tokens, are profiled again (samples
+ * never expire) and the call is sent once more.
+ */
+async function sendJoin(
+  path: string,
+  main: JoinSide,
+  lookup: JoinSide,
+  pair: { mainKey: string; lookupKey: string } | undefined,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const send = async () =>
+    requestJson(
+      path,
+      { method: "POST", body: await joinForm(main, lookup, pair, signal), timeoutMs: UPLOAD_TIMEOUT_MS },
+      signal,
+    );
+  try {
+    return await send();
+  } catch (error) {
+    if (!isExpired(error)) throw error;
+    dropToken(main.file);
+    dropToken(lookup.file);
+    return send();
+  }
+}
+
+/** Key pairs to join `lookup` onto `main` (top 3), or the score of one chosen pair. */
+export async function joinKeys(
+  main: JoinSide,
+  lookup: JoinSide,
+  pair?: { mainKey: string; lookupKey: string },
+  signal?: AbortSignal,
+): Promise<JoinKeysResponse> {
+  const body = await sendJoin("/datasets/join/keys", main, lookup, pair, signal);
+  if (!isJoinKeysResponse(body)) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
+}
+
+async function joinResponse(recipe: JoinRecipe, signal?: AbortSignal): Promise<JoinResponse> {
+  const pair = { mainKey: recipe.mainKey, lookupKey: recipe.lookupKey };
+  const body = await sendJoin("/datasets/join", recipe.main, recipe.lookup, pair, signal);
+  if (!isJoinResponse(body) || !body.table_token) {
+    throw new ApiError("invalid_response", "The backend answer does not match the contract.");
+  }
+  return body;
+}
+
+/**
+ * Add the lookup columns to the main table. The joined table lives on the
+ * server: the client gets an empty File named like it, holding the new
+ * token and the recipe, and passes that File to every other call.
+ */
+export async function joinTables(
+  recipe: JoinRecipe,
+  signal?: AbortSignal,
+): Promise<{ file: File; profile: JoinResponse }> {
+  const profile = await joinResponse(recipe, signal);
+  const type = profile.filename.toLowerCase().endsWith(".xlsx")
+    ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    : "text/csv";
+  const file = new File([], profile.filename, { type });
+  rememberToken(file, profile.table_token);
+  rememberJoin(file, recipe);
+  return { file, profile };
+}
+
+// Calls that hit 410 together share one rejoin.
+const rejoining = new WeakMap<File, Promise<void>>();
+
+/** Join a forgotten joined table again and put the new token on the same File. */
+function rejoin(file: File): Promise<void> {
+  const running = rejoining.get(file);
+  if (running) return running;
+  const recipe = joinFor(file);
+  if (!recipe) return Promise.reject(new ApiError("table_expired", "The joined table expired."));
+  const task = joinResponse(recipe)
+    .then((profile) => rememberToken(file, profile.table_token))
+    .finally(() => rejoining.delete(file));
+  rejoining.set(file, task);
+  return task;
+}
+
+/** Drop the lookup table of a join from the server (section closed, main file changed). */
+export function forgetJoinSides(recipe: JoinRecipe): void {
+  forgetTable(recipe.lookup.file);
 }
