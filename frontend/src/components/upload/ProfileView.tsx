@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import {
   OVERRIDE_KINDS,
@@ -18,10 +18,14 @@ import { useAppText } from "@/lib/i18n/app/useAppText";
 type Props = {
   profile: ProfileResponse;
   busy: boolean;
+  /** False while a join is active: the sales dashboard reads the original file. */
+  salesAllowed?: boolean;
   onSheet(sheet: string): void;
   onOverrides(overrides: KindOverrides): void;
   onExplore(): void;
   onSales(): void;
+  /** Shown below the column table (the join section). */
+  children?: ReactNode;
 };
 
 /** Overrides the backend applied, read back from the profile. */
@@ -42,7 +46,16 @@ function sameOverrides(a: KindOverrides, b: KindOverrides): boolean {
  * What the backend found in the file: one row per column with its detected
  * type, which the user can change before exploring.
  */
-export function ProfileView({ profile, busy, onSheet, onOverrides, onExplore, onSales }: Props) {
+export function ProfileView({
+  profile,
+  busy,
+  salesAllowed = true,
+  onSheet,
+  onOverrides,
+  onExplore,
+  onSales,
+  children,
+}: Props) {
   const { t, locale } = useAppText();
   const applied = appliedOverrides(profile);
   const [draft, setDraft] = useState<KindOverrides>(applied);
@@ -114,7 +127,7 @@ export function ProfileView({ profile, busy, onSheet, onOverrides, onExplore, on
         >
           {t.profile.explore}
         </button>
-        {profile.sales_template !== null && (
+        {salesAllowed && profile.sales_template !== null && (
           <div>
             <button
               type="button"
@@ -206,6 +219,7 @@ export function ProfileView({ profile, busy, onSheet, onOverrides, onExplore, on
           {t.profile.applyTypes}
         </button>
       </form>
+      {children}
     </section>
   );
 }

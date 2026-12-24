@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { ApiError, forgetTable, profileDataset } from "@/lib/api/client";
+import { ApiError, forgetJoinSides, forgetTable, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
+import type { JoinRecipe, JoinResponse, JoinSummary } from "@/lib/api/joinTypes";
 import { rememberSample } from "@/lib/api/tableTokens";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
@@ -12,6 +13,8 @@ import { useDelayedFlag } from "@/lib/useDelayedFlag";
 
 import { Explorer } from "@/components/explorer/Explorer";
 
+import { JoinBanner } from "./JoinBanner";
+import { JoinSection } from "./JoinSection";
 import { ProfileView } from "./ProfileView";
 import { SalesWorkspace } from "./SalesWorkspace";
 
@@ -24,6 +27,19 @@ type Status =
 
 /** What the current profile was built from: restored when a re-profile fails. */
 type ProfileInput = { sheet: string | null; overrides: KindOverrides };
+
+/**
+ * An active join (M17): the joined File is on screen; the main File, its
+ * sheet and type changes are kept for "Undo join".
+ */
+type ActiveJoin = {
+  joined: File;
+  main: File;
+  mainSheet: string | null;
+  mainOverrides: KindOverrides;
+  recipe: JoinRecipe;
+  summary: JoinSummary;
+};
 
 /**
  * Upload any table (CSV or XLSX). The backend profiles every column; the
@@ -47,13 +63,34 @@ export function UploadWorkspace() {
   const requestRef = useRef<AbortController | null>(null);
   // The file the server may hold a table for: forgotten when replaced or when the page is left.
   const fileRef = useRef<File | null>(null);
+  const [join, setJoin] = useState<ActiveJoin | null>(null);
+  const joinRef = useRef<ActiveJoin | null>(null);
   const inputId = useId();
+
+  function setActiveJoin(next: ActiveJoin | null) {
+    joinRef.current = next;
+    setJoin(next);
+  }
+
+  /** Forget the tables a join keeps alive (main and lookup). */
+  function dropJoin() {
+    const active = joinRef.current;
+    if (!active) return;
+    forgetJoinSides(active.recipe);
+    forgetTable(active.main);
+    setActiveJoin(null);
+  }
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
   useEffect(() => {
     const onPageHide = () => {
       if (fileRef.current) forgetTable(fileRef.current);
+      const active = joinRef.current;
+      if (active) {
+        forgetJoinSides(active.recipe);
+        forgetTable(active.main);
+      }
     };
     window.addEventListener("pagehide", onPageHide);
     return () => window.removeEventListener("pagehide", onPageHide);
@@ -68,6 +105,8 @@ export function UploadWorkspace() {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
+    const active = joinRef.current;
+    if (active && next !== active.joined && next !== active.main) dropJoin();
     if (fileRef.current && fileRef.current !== next) forgetTable(fileRef.current);
     fileRef.current = next;
     setFile(next);
@@ -102,6 +141,39 @@ export function UploadWorkspace() {
       setStatus({ kind: "error", name: next.name, message });
       return false;
     }
+  }
+
+  /** A join finished: the joined table replaces the main one on screen. */
+  function joined(next: File, result: JoinResponse, recipe: JoinRecipe) {
+    if (!file) return;
+    requestRef.current?.abort();
+    setActiveJoin({
+      joined: next,
+      main: file,
+      mainSheet: sheet,
+      mainOverrides: lastGoodRef.current.overrides,
+      recipe,
+      summary: result.join,
+    });
+    // The main table stays on the server for "Undo join": not forgotten here.
+    fileRef.current = next;
+    setFile(next);
+    setSheet(null);
+    setOverrides({});
+    setProfile(result);
+    lastGoodRef.current = { sheet: null, overrides: {} };
+    setProfileKey((k) => k + 1);
+    setStatus({ kind: "idle" });
+    setView("profile");
+  }
+
+  /** Back to the main table, as it was before the join. */
+  function undoJoin() {
+    const active = joinRef.current;
+    if (!active) return;
+    setActiveJoin(null);
+    forgetJoinSides(active.recipe);
+    void runProfile(active.main, active.mainSheet, active.mainOverrides, false);
   }
 
   function pick(files: FileList | null) {
@@ -253,16 +325,32 @@ export function UploadWorkspace() {
         )}
       </div>
 
+      {file && profile && join && join.joined === file && (
+        <JoinBanner summary={join.summary} busy={busy} onUndo={undoJoin} />
+      )}
+
       {file && profile && (
         <ProfileView
           key={profileKey}
           profile={profile}
           busy={busy}
+          salesAllowed={join === null}
           onSheet={(next) => void runProfile(file, next, {}, true)}
           onOverrides={(next) => void runProfile(file, sheet, next, true)}
           onExplore={() => setView("explore")}
           onSales={() => setView("sales")}
-        />
+        >
+          {join === null && (
+            <JoinSection
+              key={profileKey}
+              main={file}
+              mainSheet={sheet}
+              mainProfile={profile}
+              busy={busy}
+              onJoined={joined}
+            />
+          )}
+        </ProfileView>
       )}
     </div>
   );

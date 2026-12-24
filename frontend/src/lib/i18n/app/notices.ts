@@ -12,6 +12,7 @@ export const NOTICE_CODES = [
   "title_rows_skipped",
   "total_rows_dropped",
   "empty_columns_dropped",
+  "join_renamed",
 ] as const;
 
 type NoticeCode = (typeof NOTICE_CODES)[number];

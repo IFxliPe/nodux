@@ -18,6 +18,7 @@ const SLOTS: Record<(typeof NOTICE_CODES)[number], string[]> = {
   title_rows_skipped: ["count"],
   total_rows_dropped: ["count"],
   empty_columns_dropped: ["count"],
+  join_renamed: ["column", "name"],
 };
 
 describe("noticeText", () => {
