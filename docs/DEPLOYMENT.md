@@ -78,6 +78,13 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M17 release checks (join two files, v0.13.0)
+
+- [ ] Health reports `0.13.0`.
+- [ ] Live `/join` with `main_sample=survey`, `lookup_sample=countries`, keys `country`: 559 of 600 matched, share `0.9317`, Canada 41 unmatched; 559 cross-checked with plain Python on the CSVs.
+- [ ] Browser on `https://nodux-studio.vercel.app/upload`: en and es demo flow (survey sample, countries list, banner, Dashboard, Ask on the joined table, Undo join), own two files uploaded (survey CSV + countries CSV), footer API v0.13.0, 0 console errors; timings recorded in "M17 timings".
+- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+
 ### M16 release checks (truthful front door, v0.12.0)
 
 - [x] Health reports `0.12.0` (2026-12-15).

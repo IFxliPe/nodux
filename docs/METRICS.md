@@ -291,3 +291,32 @@ The first explorer page (M14b) draws the dashboard pack. The browser only adds t
 - **Ask dock:** asks under the dashboard filters when they can be sent as clauses, else on all rows (and says so). "Pin to dashboard": a count, sum or mean by one cube dimension (no question filters, every group shown, not folded into Other), or by the time column at the pack grain, becomes an added block that follows the filters. Anything else is a fixed pin: the question, the query and the filters it was asked under are stored, and `/query` is asked again each time it is shown.
 - **Simulator** (rank blocks, Mean): overall mean over the block's slice if one group's mean were `v` (at most 2 decimals, bounded by the measure's min and max), `(S − S_g + v·n_g) / N`, or if its size changed by `k` % (−50 to +100, same group mean), `(100·S + k·S_g) / (100·N + k·n_g)`. Exact BigInt (`lib/pack/simulate.ts`); `make_pack_fixtures.py` writes Python's answers for each sample and `simulate.test.ts` must match them. Always labelled "Simulation", never saved, never changes other figures; a dashed ghost bar shows the simulated mean.
 - **Zoom, PNG, PDF, presentation:** zoom is the block itself full screen (a modal; Escape closes). PNG is drawn in the browser (`html-to-image` 1.11.13, loaded on click); nothing is uploaded. "Export PDF" prints a light print sheet (headline, KPIs, blocks with notes; no tools) through the browser's "Save as PDF". Presentation: slide 1 = headline, summary and KPIs, then one slide per visible block with its notes; the charts are read-only there.
+
+## Joining two files (M17)
+
+`POST /api/v1/datasets/join/keys` and `POST /api/v1/datasets/join` add the columns of a second table (the *lookup*) to the profiled table (the *main* table). Code: `backend/app/services/join.py`.
+
+### Rules
+
+- **Left join only.** The result has exactly the main rows, in the same order, with the main columns byte-identical. The lookup adds its other columns; a main row with no matching lookup row gets empty cells.
+- **The lookup key must be unique** after normalisation, so a join never multiplies rows. Otherwise `422 lookup_key_not_unique` (details: the column, the number of duplicated keys and up to 5 examples, first original spelling each).
+- **Key normalisation** (both sides): strip whitespace, `casefold()`, and integer-valued float text `"7.0"` becomes `"7"`. Leading zeros are kept (`"007"` stays `"007"`). An empty or missing key never matches: the row is kept, counted unmatched, and never listed among the unmatched examples.
+- **Same key name on both sides** (`country`/`country`): the lookup key column is dropped, no rename. Any other lookup column whose name exists in the main table is renamed ` (<lookup stem>)`, then `_2`, `_3`…, with one `join_renamed` notice each.
+- **Limits:** the joined table must fit `NODUX_EXPLORE_MAX_COLUMNS` and `NODUX_EXPLORE_MAX_CELLS` (`422 join_too_large`) and the table cache (`422 join_needs_cache`; the cache off also gives this code).
+- **Inputs:** no files. Each side is a table the server already holds: `<side>_token` (from `/profile`) or `<side>_sample` (`sales`, `survey`, `messy`, `countries`), plus `<side>_sheet`; side is `main` or `lookup`. `main_key` and `lookup_key` name the columns (`422 join_unknown_column` when missing or unknown).
+
+### Summary (all computed in Python)
+
+`main_rows`, `matched_rows`, `match_share` (matched / main rows as a 4-dp decimal string, half-up, like every other ratio), `unmatched_rows`, `unmatched_examples` (up to 5 most frequent unmatched key values with their row counts, original text), `unused_lookup_rows`, `added_columns` (names in the joined table), `renamed`. The web app only formats these: the share is shown as a percent by moving the decimal point in the text, then rounded to 1 dp for display.
+
+### Suggestions
+
+`/join/keys` without keys scores every pair of a main column and a lookup column and returns the top 3 by match share; pairs under 0.2 are dropped and lookup columns with more than 50 000 distinct values are skipped. With `main_key` and `lookup_key` it scores that pair only (the web app's manual picker). Each suggestion says whether the lookup column is unique after normalisation (`lookup_unique`). `main_rows` there counts main rows with a key value.
+
+### The joined table
+
+The joined table is a new table-cache entry with its own token, file name `<main stem>+<lookup stem>.<main ext>`, no sheets and no sales template. Every generic endpoint (`/profile`, `/explore`, `/dashboard`, `/query`, `/explore/export`) works on it unchanged; its fingerprint seed is built from both sources, their sheets and the keys, so a stored dashboard layout never mixes with the main table's. A stale `sheet` sent with a joined token is ignored. When the joined token expires, the web app joins again from its recipe and resends the call once.
+
+### Demo (synthetic)
+
+Survey sample + `countries` sample (`backend/scripts/generate_country_lookup.py`: `country, region, main_language, support_team, market_tier`; Canada missing on purpose, Italy extra, `mexico` lowercase) on `country`: 600 main rows, 559 matched, share `0.9317` (93.2 %), 41 unmatched (Canada), 1 unused lookup row (Italy), 4 columns added. Europe (France, Germany, Spain) = 383 rows.

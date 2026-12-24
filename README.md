@@ -48,6 +48,7 @@ The API runs on a free server: after a quiet hour the first request can take up 
 | Dashboard page, the first explorer page (a headline and summary that change with the filters, KPIs, six finding blocks; click a bar or a word to cross-filter, time brush, drill-down, "Why?" with exact drivers, tooltips, block menu, drag to reorder, undo/redo, layout remembered per file; all figures combined exactly from the pack) | Implemented (M14b) |
 | Dashboard power tools (Ctrl+K palette, notes on bars and periods, zoom, PNG per block, PDF via print, what-if simulator, presentation mode, Ask dock with pinned answers, added blocks) | Implemented (M14c) |
 | Truthful front door (landing copy in en/es/fr matches the product, landing figures generated from the engine, no sign-in button, deep link `/upload?sample=<id>`, case study rewritten) | Implemented (M16, v0.12.0) |
+| Join two files ("Add columns from another file": a lookup table, uploaded or the synthetic countries list, adds its columns on a shared key; suggested key pairs with their match share, a banner with matched and unmatched rows, Undo join; every page works on the joined table; `POST /api/v1/datasets/join/keys` and `/join`, rules in `docs/METRICS.md`) | Implemented (M17, v0.13.0) |
 
 Roadmap: [ROADMAP.md](ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
