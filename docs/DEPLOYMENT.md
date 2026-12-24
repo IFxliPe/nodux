@@ -80,12 +80,33 @@ Run them on the deployed URLs before sharing the link.
 
 ### M18 release checks (choose the Dashboard dimensions, v0.14.0)
 
-- [ ] Health reports `0.14.0`.
-- [ ] Live `/dashboard` with `sample=survey` and `keys=["country","channel"]`: dimensions as asked after the time column, `keys_source` `user`, 600 rows; without `keys`, `keys_source` `auto`.
-- [ ] Survey joined with the countries list, `keys=["region","gender"]`: region values `Europe`, `Latin America`; 383 and 176 rows, cross-checked with plain Python on the two CSVs.
-- [ ] `keys=["ghost"]` answers 422 `invalid_keys` with the column name in the details.
-- [ ] Browser on `https://nodux-studio.vercel.app/upload`, en and es: Dimensions dialog, reload keeps the choice, "Back to automatic", join hint and `region` with the Europe filter, footer API v0.14.0, 0 console errors; timings recorded in "M18 timings".
-- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+- [x] Health reports `0.14.0` (2026-12-24).
+- [x] Live `/dashboard` with `sample=survey` and `keys=["country","channel"]`: dimensions `submitted_at, country, channel`, `keys_source` `user`, 600 rows; without `keys`, `keys_source` `auto`, and the automatic pack is the same before and after a chosen one (only the table token changes).
+- [x] Survey joined with the countries list, `keys=["region","gender"]`: region values `Europe`, `Latin America`; 383 and 176 rows (41 without a region, 600 in all), equal to a plain Python count on the two CSVs.
+- [x] `keys=["ghost"]` answers 422 `invalid_keys` with the column name in the details.
+- [x] Browser on `https://nodux-studio.vercel.app/upload`, en and es at 1440 px, es at 390 px: Dimensions dialog, reload keeps the choice, "Back to automatic", join hint and `region` with the Europe filter (383 rows), footer API v0.14.0, 0 console errors; timings recorded in "M18 timings".
+- [x] Lighthouse mobile live `/upload` (perf >= 95): 100 and 100.
+
+### M18 timings
+
+Live (Vercel + Render free, v0.14.0, 2026-12-24):
+
+| Step | Time |
+|---|---|
+| `/dashboard` survey sample, automatic keys (memoised) | 0.22-0.38 s |
+| `/dashboard` survey sample, `keys=["country","channel"]` | 0.68 s |
+| `/dashboard` joined table, `keys=["region","gender"]` | 0.81 s |
+| Browser: Apply, `channel` instead of `subscribed` (en / es / es 390 px) | 1.43 / 0.96 / 1.43 s |
+| Browser: Apply, `region` on the joined table (en / es / es 390 px) | 0.93 / 0.93 / 1.46 s |
+| Browser: back to automatic (en / es / es 390 px) | 0.29 / 0.50 / 0.53 s |
+| Browser: open `/upload` and the sample again with stored keys (two pack requests) | 1.5-2.0 s |
+
+Lighthouse mobile live `/upload`:
+
+| Run | Perf | A11y | BP | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| 1 | 100 | 100 | 100 | 100 | 1.0 s | 50 ms | 0 |
+| 2 | 100 | 100 | 100 | 100 | 1.0 s | 50 ms | 0 |
 
 ### M17 release checks (join two files, v0.13.0)
 
