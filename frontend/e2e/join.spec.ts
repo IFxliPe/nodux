@@ -53,13 +53,23 @@ test.describe("join", () => {
 
     await page.getByRole("button", { name: "Explore", exact: true }).click();
     await expect(page.locator(".dv-headline")).toBeVisible();
-    // region is not one of the 3 Dashboard cube keys (subscribed, gender, country):
-    // it is filtered with the explorer filters, which take any column.
-    const nav = page.getByRole("navigation", { name: "Explorer pages" });
-    await nav.getByRole("button", { name: "Columns" }).click();
-    await page.getByRole("button", { name: "Filter region = Europe" }).click();
-    await expect(page.getByText(`${rowsInRegion("Europe")} of 600 rows`, { exact: true })).toBeVisible();
+    // region is not an automatic dimension: the hint leads to the choice
+    const hint = page.getByText("Columns from the join can be compared here.");
+    await expect(hint).toBeVisible();
+    await page.getByRole("button", { name: "Choose dimensions", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Choose dimensions" });
+    await dialog.getByRole("checkbox", { name: /subscribed/ }).uncheck();
+    await dialog.getByRole("checkbox", { name: /region/ }).check();
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(hint).toHaveCount(0);
+    const rows = page.getByRole("region", { name: "Key figures" }).locator(".dv-kpi__value").first();
+    await expect(rows).toHaveText("600");
+    const region = page.locator('.dv-grid > [data-block*=":region:"]').first();
+    await region.getByRole("button", { name: /^Europe/ }).click();
+    await expect(rows).toHaveText(String(rowsInRegion("Europe")));
 
+    const nav = page.getByRole("navigation", { name: "Explorer pages" });
     await nav.getByRole("button", { name: "Ask" }).click();
     await page.getByLabel("Ask a question about this file").fill("mean satisfaction by region");
     await page.getByRole("search").getByRole("button", { name: "Ask" }).click();
@@ -89,6 +99,7 @@ test.describe("join", () => {
     await expect(joinSection(page).getByRole("alert")).toContainText(
       "The chosen column of the second file repeats some values",
     );
+    await expect(joinSection(page).getByRole("alert")).toContainText("Repeated: Spain");
     await expect(page.getByRole("button", { name: "Undo join" })).toHaveCount(0);
   });
 

@@ -15,6 +15,7 @@ import {
   isPinId,
   NOTE_MAX_CHARS,
   NOTES_MAX,
+  rekey,
   type BlockState,
   type DashboardState,
   type DrillStep,
@@ -160,17 +161,6 @@ export function loadKeys(fingerprint: string): string[] | null {
   return isStringArray(keys) && keys.length > 0 ? keys : null;
 }
 
-/** Forget the chosen keys and nothing else of the stored entry. */
-export function clearKeys(fingerprint: string): void {
-  const raw = readEntry(fingerprint);
-  if (!raw) return;
-  try {
-    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify({ ...raw, keys: null }));
-  } catch {
-    // private mode or quota
-  }
-}
-
 export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
   const raw = readEntry(fingerprint);
   if (!raw || !Array.isArray(raw.blocks)) return null;
@@ -205,6 +195,24 @@ export function loadState(fingerprint: string, pack: DashboardPack): DashboardSt
     pins: pins.filter((p) => seen.has(p.id)),
     keys: chosenKeys(pack),
   };
+}
+
+/** Forget chosen keys that cannot be used any more: the entry becomes one of
+ * the automatic pack, with its layout and the edits that still fit. */
+export function resetKeys(fingerprint: string, auto: DashboardPack): void {
+  const state = loadState(fingerprint, auto);
+  if (state) {
+    saveState(fingerprint, rekey({ past: [], present: state, future: [] }, auto, auto).present);
+    return;
+  }
+  // no block fits this pack: the automatic state is used, the rest stays
+  const raw = readEntry(fingerprint);
+  if (!raw) return;
+  try {
+    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify({ ...raw, keys: null }));
+  } catch {
+    // private mode or quota
+  }
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {

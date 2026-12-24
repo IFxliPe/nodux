@@ -86,7 +86,8 @@ test.describe("generic upload and explorer", () => {
 
     // Export: read the HTTP response, not the downloaded file (EPERM on Windows).
     const [response] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/api/v1/datasets/explore/export")),
+      // a 410 (token evicted by parallel workers) is answered by a resend
+      page.waitForResponse((r) => r.url().endsWith("/api/v1/datasets/explore/export") && r.status() !== 410),
       page.getByRole("button", { name: "Descargar esta vista (CSV)" }).click(),
     ]);
     expect(response.status()).toBe(200);

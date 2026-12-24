@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api/client";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 
 import { keysToFetch, staleKeys } from "./keys";
-import { clearKeys, loadKeys } from "./storage";
+import { loadKeys, resetKeys } from "./storage";
 
 export type FetchPack = (keys: string[] | null) => Promise<DashboardPack>;
 
@@ -53,6 +53,6 @@ export async function loadPack(
       reset = wanted;
     }
   }
-  if (reset.length > 0) clearKeys(pack.facts.fingerprint);
+  if (reset.length > 0) resetKeys(pack.facts.fingerprint, pack);
   return { pack, reset };
 }

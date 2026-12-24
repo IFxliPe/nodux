@@ -7,7 +7,7 @@ import { fixtureCase } from "@/lib/pack/fixtures";
 import { chosenKeys, currentKeys, keysToFetch, packKeys, replaceLast, roomFor, sameKeys, staleKeys } from "./keys";
 import { loadPack } from "./loadPack";
 import { autoState, rekey, type DashboardState, type History, type Note } from "./state";
-import { loadKeys, saveState, STORAGE_PREFIX } from "./storage";
+import { loadKeys, loadState, saveState, STORAGE_PREFIX } from "./storage";
 
 const survey = fixtureCase("survey").pack;
 const fp = survey.facts.fingerprint;
@@ -254,6 +254,27 @@ describe("loadPack", () => {
     expect((await loadPack(file(), null, fetchPack)).reset).toEqual([]);
     // only the keys are forgotten
     expect(JSON.parse(memory.data.get(STORAGE_PREFIX + fp)!).where).toEqual({ country: [3] });
+  });
+
+  it("a stale choice brings back the automatic layout, edits kept", async () => {
+    const auto = autoState(survey);
+    const kept = { ...auto.blocks[1], view: "table" as const };
+    const notes: Note[] = [{ id: "n1", blockId: kept.id, column: null, code: null, text: "a" }];
+    // saved under other keys: only one of its blocks is still automatic
+    saveState(fp, { ...auto, blocks: [kept, { ...kept, id: "share:-:region:-" }], notes, keys: ["region"] });
+    await loadPack(file(), null, backend(() => survey).fetchPack);
+    const state = loadState(fp, survey)!;
+    expect(state.blocks.map((b) => b.id)).toEqual(survey.layout);
+    expect(state.blocks[1].view).toBe("table");
+    expect(state.notes).toEqual(notes);
+  });
+
+  it("forgets stale keys also when no stored block fits any more", async () => {
+    const auto = autoState(survey);
+    saveState(fp, { ...auto, blocks: [{ ...auto.blocks[0], id: "share:-:region:-" }], keys: ["region"] });
+    const { fetchPack } = backend(() => survey);
+    expect((await loadPack(file(), null, fetchPack)).reset).toEqual(["region"]);
+    expect((await loadPack(file(), null, fetchPack)).reset).toEqual([]);
   });
 
   it("falls back to automatic when the server refuses the keys", async () => {
