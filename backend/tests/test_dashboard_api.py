@@ -3,11 +3,13 @@
 import io
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 from tests.pack_helpers import SURVEY, SURVEY_XLSX
 from tests.test_datasets_api import assert_error
+from tests.test_table_cache_api import BASE, FakeClock, make_client, multipart
 
 URL = "/api/v1/datasets/dashboard"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -67,5 +69,85 @@ def test_dashboard_bad_overrides(client: TestClient) -> None:
     assert_error(response, 422, "invalid_overrides")
 
 
-def test_health_reports_090(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.13.0"
+def test_health_version(client: TestClient) -> None:
+    assert client.get("/api/v1/health").json()["version"] == "0.14.0"
+
+
+# --- M18: the visitor's key columns -----------------------------------------
+
+
+def _form(client: TestClient, endpoint: str = "dashboard", **fields: str):
+    return client.post(f"{BASE}/{endpoint}", files=multipart(**fields))
+
+
+def _dims(body: dict) -> list[str]:
+    return [d["column"] for d in body["cube"]["dimensions"]]
+
+
+def _without_token(body: dict) -> dict:
+    return {k: v for k, v in body.items() if k not in ("table_token", "table_expires_in")}
+
+
+def test_dashboard_keys_field(client: TestClient) -> None:
+    response = post(client, SURVEY.read_bytes(), SURVEY.name, keys='["country", "channel"]')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _dims(body) == ["submitted_at", "country", "channel"]
+    assert body["keys_source"] == "user"
+    assert [o["column"] for o in body["key_options"] if o["in_use"]] == ["country", "channel"]
+
+
+@pytest.mark.parametrize("keys", ["", "[]"])
+def test_dashboard_empty_keys_is_automatic(client: TestClient, keys: str) -> None:
+    body = post(client, SURVEY.read_bytes(), SURVEY.name, keys=keys).json()
+    assert body["keys_source"] == "auto"
+    assert _dims(body) == ["submitted_at", "subscribed", "gender", "country"]
+
+
+def test_dashboard_keys_with_token() -> None:
+    client = make_client(FakeClock())[0]
+    token = _form(client, "profile", sample="messy").json()["table_token"]
+    option = _form(client, table_token=token).json()["key_options"][-1]["column"]
+    body = _form(client, table_token=token, keys=json.dumps([option])).json()
+    assert body["keys_source"] == "user" and body["table_token"] == token
+    assert [d["column"] for d in body["cube"]["dimensions"] if d["kind"] != "time"] == [option]
+    # A refused choice does not cost the visitor the parsed table.
+    assert_error(_form(client, table_token=token, keys='["nope"]'), 422, "invalid_keys")
+    assert _form(client, table_token=token).status_code == 200
+
+
+def test_sample_with_keys_not_memoised() -> None:
+    default = _without_token(_form(make_client(FakeClock())[0], sample="survey").json())
+    client = make_client(FakeClock())[0]
+    for _ in range(2):
+        body = _form(client, sample="survey", keys='["channel"]').json()
+        assert body["keys_source"] == "user" and _dims(body) == ["submitted_at", "channel"]
+    assert _without_token(_form(client, sample="survey").json()) == default
+    # Nor does a filled memo answer a request with keys.
+    assert _dims(_form(client, sample="survey", keys='["channel"]').json()) == ["submitted_at", "channel"]
+
+
+def test_dashboard_keys_on_joined_table() -> None:
+    client = make_client(FakeClock())[0]
+    joined = _form(
+        client, "join", main_sample="survey", lookup_sample="countries", main_key="country", lookup_key="country"
+    ).json()
+    response = _form(client, table_token=joined["table_token"], keys='["region", "gender"]')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _dims(body) == ["submitted_at", "region", "gender"]
+    region = body["cube"]["dimensions"][1]
+    assert sorted(region["values"]) == ["Europe", "Latin America"]
+
+
+@pytest.mark.parametrize("keys", ["{}", "[1]", "x", '"country"', "null"])
+def test_dashboard_bad_keys_shape(client: TestClient, keys: str) -> None:
+    response = post(client, SURVEY.read_bytes(), SURVEY.name, keys=keys)
+    assert_error(response, 422, "invalid_keys")
+    assert response.json()["error"]["details"][0]["field"] == "keys"
+
+
+def test_dashboard_unknown_key_named(client: TestClient) -> None:
+    response = post(client, SURVEY.read_bytes(), SURVEY.name, keys='["nope"]')
+    assert_error(response, 422, "invalid_keys")
+    assert response.json()["error"]["details"] == [{"field": "column", "message": "nope"}]

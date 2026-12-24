@@ -77,7 +77,7 @@ MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FORM_FIELDS = (
     "mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale",
-    "table_token", "sample",
+    "table_token", "sample", "keys",
 )
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
@@ -122,6 +122,20 @@ def _parse_categories(value: str | None) -> list[str]:
     if len(data) > MAX_FILTER_CATEGORIES:
         raise AppError(422, "invalid_filter", f"Select at most {MAX_FILTER_CATEGORIES} categories.")
     return sorted({item.strip() for item in data if item.strip()})
+
+
+def _parse_keys(value: str | None) -> list[str] | None:
+    """The Dashboard key columns the visitor chose; None means automatic."""
+    if not value:
+        return None
+    try:
+        data = json.loads(value)
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, list) or not all(isinstance(item, str) for item in data):
+        message = "keys must be a JSON list of column names."
+        raise AppError(422, "invalid_keys", message, [ErrorDetail(field="keys", message=message)])
+    return data or None
 
 
 @dataclass(frozen=True)
@@ -406,15 +420,16 @@ async def explore_upload(
 
 def _dashboard(
     cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
+    keys: list[str] | None = None,
 ) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
     if load.token is not None and cache.is_joined(load.token):
         sheet = None  # a joined table has no sheets; ignore a stale sheet from the client
     def build() -> DashboardPack:
         typed = typed_cached(cache, load, overrides)
-        return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed)
+        return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed, keys)
 
-    if _default_sample(samples, load, sheet, overrides):
+    if keys is None and _default_sample(samples, load, sheet, overrides):
         return _with_token(samples.pack(load.sample, build), load)
     return _with_token(build(), load)
 
@@ -430,10 +445,10 @@ async def dashboard_upload(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DashboardPack:
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
-    overrides = _overrides(upload)
+    overrides, keys = _overrides(upload), _parse_keys(upload.fields.get("keys"))
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _dashboard(_cache(request), _samples(request), load, _sheet(upload), overrides),
+        lambda load: _dashboard(_cache(request), _samples(request), load, _sheet(upload), overrides, keys),
     )
 
 

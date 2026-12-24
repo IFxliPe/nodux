@@ -164,4 +164,4 @@ def test_join_needs_multipart(client: TestClient) -> None:
 
 
 def test_health_version(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.13.0"
+    assert client.get("/api/v1/health").json()["version"] == "0.14.0"
