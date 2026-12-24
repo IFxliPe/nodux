@@ -9,7 +9,7 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
-import { currentKeys, replaceLast, roomFor } from "@/lib/dashboard/keys";
+import { currentKeys, packKeys, replaceLast, roomFor } from "@/lib/dashboard/keys";
 import { loadPack, rememberKeys } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
@@ -74,7 +74,8 @@ type Load = {
 type Rebuilt = { pack: DashboardPack } | { error: string } | null;
 
 /** The dashboard page: one /dashboard request per file, sheet and types
- * (and one per choice of key columns); every filter, drill and edit after that is answered from the cube. */
+ * (and one per choice of key columns); every filter, drill and edit after
+ * that is answered from the cube. */
 export function DashboardPage({
   file,
   sheet,
@@ -425,7 +426,7 @@ function Dashboard({
     setZoom(null);
     setSimFor(null);
     setGhost(null);
-    setToolMessage(fill(d.dimensionsDone, { columns: currentKeys(result.pack).join(", ") }));
+    setToolMessage(fill(d.dimensionsDone, { columns: packKeys(result.pack).join(", ") }));
     setDimsOpen(false);
     dimsButton.current?.focus();
   };
