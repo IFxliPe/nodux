@@ -80,13 +80,15 @@ Run them on the deployed URLs before sharing the link.
 
 ### M19 release checks (share a Dashboard view by link; web only, the API stays v0.14.0)
 
-- [ ] Vercel production deployment is the merge commit; health still reports `0.14.0`.
-- [ ] Sample link opened in a new browser, en at 1440 px and es at 390 px: filter, dimension and note arrive, the row count equals a plain count on the CSV, a reload shows the view again.
-- [ ] Own CSV link: the card asks for the file, another file is refused with no request to the API, the right file opens the view.
-- [ ] "Keep" saves the view; "Open my own dashboard" gives back the recipient's own one, untouched.
-- [ ] The `#view=` part appears in no request; 0 console errors.
-- [ ] The README tour has a shared link, checked by `readmeLink.test.ts`.
-- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+Checked 2026-12-25 on <https://nodux-studio.vercel.app>, each recipient in a new browser context.
+
+- [x] The live web app has the Share button (merge `1c03867`, CI green); health still reports `0.14.0`.
+- [x] Sample link, en at 1440 px: filter, chosen dimension (`channel`) and note arrive, 73 rows for Germany = a plain Python count on the CSV, a reload shows the view again; opened in 2.9 s. README link, es at 390 px: 73 rows, note, no sideways scroll; opened in 1.9 s.
+- [x] Own CSV link: the card asks for the file, another file is refused with no request to the API, the right file opens the view (73 rows).
+- [x] "Open my own dashboard" gives back the recipient's own one (132 rows, storage byte-identical); "Keep and replace" saves the shared view and the address becomes plain `/upload`.
+- [x] The `#view=` part appears in no request URL, body or referrer; 0 console errors.
+- [x] The README tour and the case study have a shared link, checked by `frontend/src/lib/share/readmeLink.test.ts`.
+- [ ] Lighthouse mobile live `/upload` (perf >= 95): **94, 96, 93**, one point short at the median; accessibility, best practices and SEO 100, LCP 0.9-1.0 s, CLS 0. Only the blocking time moved (235-303 ms), and the test PC was slower than usual: the same local build gave 100 and 100, then 96 an hour later. Side by side on that PC, local builds in turns: M18 93, 95, 95; M19 94, 95, 92. So M19 (6 KB more JavaScript) is not the cause. Measure again on a quiet PC.
 
 ### M18 release checks (choose the Dashboard dimensions, v0.14.0)
 

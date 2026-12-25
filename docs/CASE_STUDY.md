@@ -16,7 +16,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 4. **Explore and export.** Column profiles, relationships (Spearman, Cramér's V), trends, and a CSV export of the filtered view with headers in the visitor's language. Retail sales files also get a dedicated sales dashboard (revenue, cost, margin).
 5. **Samples.** Three synthetic sample files (retail sales, customer survey, a deliberately messy Excel workbook) open on the Dashboard in about one second.
 6. **Join.** A second table (a list of countries, products, customers) adds its columns on a shared key. The app suggests the key pairs with their match share and lists the rows that found no match.
-7. **Share.** A link opens the same Dashboard view, with its filters and notes, in another browser. The view travels inside the link; no server keeps it.
+7. **Share.** A link opens the same Dashboard view, with its filters and notes, in another browser. The view travels inside the link; no server keeps it. [Example: Germany in the survey sample, with a note](https://nodux-studio.vercel.app/upload?sample=survey#view=1.rZPdjtowEIVfxTpXW8lBsKH8-AWqfQaEVo49IRbJOPI4QIR49xUUWtqrSuXOMxqfczT65owaBrPVwr6X0-WimnuyrvZU18vVclbRrF77hYUGw4CjH06FDOlAYyG261sqZOTcUA5u4uQADYHhoW01Isz5ouFhzjhQkhAZptSo2uj2ArM5I3gYWJHogs0hshGbg9TW3YrCcC_QOAafGxg0tq2hcQh0hIFrbMrQaIL3xDC1bYU07G4Hg44s46LvDj5ITqEabqrciylM8XLdv6K_xEAam8gUZkfsKb1W08WBcxpfI5os7z8rm-TPNchQiUuhIv9_NluNY0OJrijdc8Nsyu1FI4eOHsT5FNr2UXDM9EQZd2PpY3sKh5Wb8hXUG4cf_57exXborlfwu3_reoKZamQ6ZRh8sPpBqbM8avVrMIkSFxOpcrL-ruqY1LORepvPVU-xb-mbsuwVRy6e_5aT-Uq9va8fQ5PbRtwgOXYwm61GH1h-vvY03i_wcvkC).
 
 ## How the numbers stay exact
 
@@ -52,9 +52,9 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Check | Result |
 |---|---|
 | Backend tests (pytest) | 725, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 599 |
+| Frontend unit tests (Vitest) | 601 |
 | End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 176 pass, 2 skipped by design |
-| Lighthouse mobile, local production build | See `docs/DEPLOYMENT.md` "M18 timings" |
+| Lighthouse mobile, live `/upload` | Performance 93 to 96, the rest 100 (`docs/DEPLOYMENT.md` "M19 release checks") |
 
 ## Measured speed (live, free Render instance)
 

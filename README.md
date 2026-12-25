@@ -11,6 +11,7 @@ Live: <https://nodux-studio.vercel.app/upload>
 1. Open <https://nodux-studio.vercel.app/upload?sample=survey>: the Customer survey sample (synthetic) opens on the Dashboard. From `/upload` you can also pick another sample card or your own CSV or Excel file.
 2. Look at the headline and the finding blocks.
 3. Click a bar to filter the whole dashboard, then open **Ask** and type a question such as "average satisfaction by country".
+4. Press **Share** to copy a link to what you see. [This shared view](https://nodux-studio.vercel.app/upload?sample=survey#view=1.rZPdjtowEIVfxTpXW8lBsKH8-AWqfQaEVo49IRbJOPI4QIR49xUUWtqrSuXOMxqfczT65owaBrPVwr6X0-WimnuyrvZU18vVclbRrF77hYUGw4CjH06FDOlAYyG261sqZOTcUA5u4uQADYHhoW01Isz5ouFhzjhQkhAZptSo2uj2ArM5I3gYWJHogs0hshGbg9TW3YrCcC_QOAafGxg0tq2hcQh0hIFrbMrQaIL3xDC1bYU07G4Hg44s46LvDj5ITqEabqrciylM8XLdv6K_xEAam8gUZkfsKb1W08WBcxpfI5os7z8rm-TPNchQiUuhIv9_NluNY0OJrijdc8Nsyu1FI4eOHsT5FNr2UXDM9EQZd2PpY3sKh5Wb8hXUG4cf_57exXborlfwu3_reoKZamQ6ZRh8sPpBqbM8avVrMIkSFxOpcrL-ruqY1LORepvPVU-xb-mbsuwVRy6e_5aT-Uq9va8fQ5PbRtwgOXYwm61GH1h-vvY03i_wcvkC) opens the survey filtered on Germany, with a note on what separates subscribers from the rest. The view is inside the link; no server keeps it.
 
 ![Demo: the Customer survey sample opens on the Dashboard, a click on a bar filters it, and Ask answers "average satisfaction by country" with a bar chart.](docs/media/demo.gif)
 
