@@ -388,14 +388,16 @@ function Dashboard({
     }
   };
   const openPalette = () => {
-    if (presenting) return;
+    // one dialog at a time
+    if (presenting || dimsOpen || paletteOpen) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPaletteOpen(true);
   };
-  const closePalette = () => {
-    setPaletteOpen(false);
-    opener.current?.focus();
-  };
+  const closePalette = () => setPaletteOpen(false);
+  // read when a dialog closes, so a palette command can still redirect it
+  const toOpener = () => opener.current;
+  const toDims = () => dimsButton.current;
+  const present = () => setPresenting(true);
   const spareOptions = (pack.key_options ?? []).filter((option) => !currentKeys(pack).includes(option.column));
   const canChoose = (pack.key_options ?? []).length > 0;
   const joinHint = joinFor(source.file) !== undefined && pack.keys_source !== "user" && spareOptions.length > 0;
@@ -410,7 +412,6 @@ function Dashboard({
   const closeDims = () => {
     onCancelKeys();
     setDimsOpen(false);
-    dimsButton.current?.focus();
   };
   const changeKeys = async (keys: string[] | null) => {
     setDimsError(null);
@@ -426,9 +427,10 @@ function Dashboard({
     setZoom(null);
     setSimFor(null);
     setGhost(null);
-    setToolMessage(fill(d.dimensionsDone, { columns: packKeys(result.pack).join(", ") }));
     setDimsOpen(false);
-    dimsButton.current?.focus();
+    // a frame later: a live region does not speak while the page is inert
+    const done = fill(d.dimensionsDone, { columns: packKeys(result.pack).join(", ") });
+    requestAnimationFrame(() => setToolMessage(done));
   };
   const closeHint = () => {
     closedHints.add(source.file);
@@ -475,7 +477,7 @@ function Dashboard({
 
   const paletteItems = (query: string): PaletteItem[] => {
     const items: PaletteItem[] = [
-      { id: "a:present", group: "actions", label: tools.present, run: () => setPresenting(true) },
+      { id: "a:present", group: "actions", label: tools.present, run: present },
       { id: "a:pdf", group: "actions", label: tools.pdf, run: () => window.print() },
       { id: "a:theme", group: "actions", label: tools.theme, run: () => setTheme(theme === "dark" ? "light" : "dark") },
       ...(["en", "es", "fr"] as Locale[])
@@ -493,7 +495,10 @@ function Dashboard({
         id: `k:${column}`,
         group: "actions",
         label: fill(d.useAsDimension, { column }),
-        run: () => void changeKeys(replaceLast(currentKeys(pack), column, roomFor(pack))),
+        run: () => {
+          opener.current = dimsButton.current;
+          void changeKeys(replaceLast(currentKeys(pack), column, roomFor(pack)));
+        },
       });
     if (canUndo) items.push({ id: "a:undo", group: "actions", label: d.undo, run: () => dispatch({ type: "undo" }) });
     if (canRedo) items.push({ id: "a:redo", group: "actions", label: d.redo, run: () => dispatch({ type: "redo" }) });
@@ -646,7 +651,14 @@ function Dashboard({
             {tools.paletteButton}
             <kbd aria-hidden="true">Ctrl K</kbd>
           </button>
-          <button type="button" className="btn-secondary dv-toolbtn" onClick={() => setPresenting(true)}>
+          <button
+            type="button"
+            className="btn-secondary dv-toolbtn"
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              present();
+            }}
+          >
             {tools.present}
           </button>
           {canChoose && (
@@ -869,7 +881,9 @@ function Dashboard({
             )}
           </section>
         )}
-        {paletteOpen && <CommandPalette items={paletteItems} onAsk={askFrom} onClose={closePalette} />}
+        {paletteOpen && (
+          <CommandPalette items={paletteItems} onAsk={askFrom} onClose={closePalette} returnFocus={toOpener} />
+        )}
         {dimsOpen && (
           <DimensionsDialog
             pack={pack}
@@ -877,9 +891,10 @@ function Dashboard({
             error={dimsError}
             onApply={(keys) => void changeKeys(keys)}
             onClose={closeDims}
+            returnFocus={toDims}
           />
         )}
-        {presenting && <Presentation slides={slides} onClose={closePresentation} />}
+        {presenting && <Presentation slides={slides} onClose={closePresentation} returnFocus={toOpener} />}
       </div>
     </HoverProvider>
   );

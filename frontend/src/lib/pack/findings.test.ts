@@ -130,6 +130,25 @@ describe("shareFinding and distributionFinding", () => {
     expect(result.groups.reduce((a, g) => a + g.rows, 0)).toBe(600);
   });
 
+  it("share ranks skip the missing group", () => {
+    // the missing group is the largest, so it is listed first
+    const cube = prepareCube({
+      ...tinyCube([]),
+      cells: [
+        { k: [-1], rows: 9, n: [9], s: ["9"] },
+        { k: [0], rows: 5, n: [5], s: ["5"] },
+        { k: [1], rows: 7, n: [7], s: ["7"] },
+      ],
+    });
+    const { groups, top } = shareFinding(cube, ALL, "g");
+    expect(groups.map((g) => [g.code, g.rank])).toEqual([
+      [-1, 0],
+      [1, 1],
+      [0, 2],
+    ]);
+    expect(top?.code).toBe(1);
+  });
+
   it("distribution falls back to all rows", () => {
     const survey = fixtureCase("survey").pack;
     const nps = distributionFinding(survey, prepareCube(survey.cube), ALL, "nps");

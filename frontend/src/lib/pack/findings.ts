@@ -183,16 +183,18 @@ export function trendFinding(cube: PackCube, slice: Slice, measure: string | nul
  * never the top). */
 export function shareFinding(cube: PackCube, slice: Slice, dimension: string): { groups: GroupStat[]; top: GroupStat | null } {
   const all = total(cube, slice);
+  // the missing group is listed by size but has no rank, as in a ranking
+  let ranked = 0;
   const groups = [...groupBy(cube, slice, dimension)]
     .sort(([codeA, a], [codeB, b]) => b.rows - a.rows || codeA - codeB)
     .map(
-      ([code, t], i): GroupStat => ({
+      ([code, t]): GroupStat => ({
         code,
         rows: t.rows,
         n: t.rows,
         value: String(t.rows),
         share: ratioText(t.rows, all.rows, RATIO_PLACES),
-        rank: i + 1,
+        rank: code === -1 ? 0 : ++ranked,
         gap: null,
         small: t.rows < MIN_GROUP_ROWS,
       }),

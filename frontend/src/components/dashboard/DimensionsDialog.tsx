@@ -7,6 +7,8 @@ import { currentKeys, roomFor } from "@/lib/dashboard/keys";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
+import { useModal } from "./useModal";
+
 /** Choose the columns the Dashboard compares (M18). The server validates the
  * choice and rebuilds the pack; until it answers the dialog stays open and
  * says so. Tab stays inside; Escape, Cancel or a click outside closes. */
@@ -16,17 +18,20 @@ export function DimensionsDialog({
   error,
   onApply,
   onClose,
+  returnFocus,
 }: {
   pack: DashboardPack;
   busy: boolean;
   error: string | null;
   onApply(keys: string[] | null): void;
   onClose(): void;
+  returnFocus(): HTMLElement | null;
 }) {
   const { t } = useAppText();
   const d = t.dashboard;
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const options = pack.key_options ?? [];
   const current = currentKeys(pack);
   const [selected, setSelected] = useState(current);
@@ -41,6 +46,7 @@ export function DimensionsDialog({
     scale: d.kindScale,
   };
 
+  useModal(overlay, returnFocus);
   useEffect(() => {
     root.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
   }, []);
@@ -68,7 +74,12 @@ export function DimensionsDialog({
   };
 
   return (
-    <div className="dv-overlay" data-no-print onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      ref={overlay}
+      className="dv-overlay"
+      data-no-print
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div
         ref={root}
         role="dialog"

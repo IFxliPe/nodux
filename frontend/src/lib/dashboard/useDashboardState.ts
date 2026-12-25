@@ -51,7 +51,7 @@ function rekeyedStore(store: Store, pack: DashboardPack): Store {
 }
 
 /** Dashboard state for one pack: loaded once per table, saved 300 ms after
- * the last change, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z bound on window. */
+ * the last change (at once when the page is left), Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z bound on window. */
 export function useDashboardState(pack: DashboardPack): {
   state: DashboardState;
   auto: DashboardState;
@@ -95,13 +95,31 @@ export function useDashboardState(pack: DashboardPack): {
   );
 
   const present = current.history.present;
-  const changed = present !== current.initial;
+  const initial = current.initial;
   const fingerprint = pack.facts.fingerprint;
+  const unsaved = useRef<{ fingerprint: string; state: DashboardState } | null>(null);
+  /** The state storage holds, once this page has written one. */
+  const saved = useRef<DashboardState | null>(null);
+  const flush = useCallback(() => {
+    if (!unsaved.current) return;
+    saveState(unsaved.current.fingerprint, unsaved.current.state);
+    saved.current = unsaved.current.state;
+    unsaved.current = null;
+  }, []);
   useEffect(() => {
-    if (!changed) return;
-    const timer = window.setTimeout(() => saveState(fingerprint, present), SAVE_DELAY_MS);
+    // undo can come back to what is stored: then nothing is left to save
+    unsaved.current = present === (saved.current ?? initial) ? null : { fingerprint, state: present };
+    if (!unsaved.current) return;
+    const timer = window.setTimeout(flush, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [changed, fingerprint, present]);
+  }, [initial, fingerprint, present, flush]);
+  useEffect(() => {
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [flush]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {

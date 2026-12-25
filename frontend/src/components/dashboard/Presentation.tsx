@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
+import { useModal } from "./useModal";
+
 export interface Slide {
   key: string;
   title: string;
@@ -17,7 +19,15 @@ export interface Slide {
 /** Full-screen slides: headline first, then one finding per slide with its
  * notes. ← → Space PageUp PageDown Home End move, Escape leaves, a click
  * on the slide advances. Slide content is inert, so keys always navigate. */
-export function Presentation({ slides, onClose }: { slides: Slide[]; onClose(): void }) {
+export function Presentation({
+  slides,
+  onClose,
+  returnFocus,
+}: {
+  slides: Slide[];
+  onClose(): void;
+  returnFocus(): HTMLElement | null;
+}) {
   const { t } = useAppText();
   const s = t.tools;
   const [index, setIndex] = useState(0);
@@ -27,6 +37,7 @@ export function Presentation({ slides, onClose }: { slides: Slide[]; onClose(): 
   const slide = slides[at];
   const go = useCallback((next: number) => setIndex(Math.max(0, Math.min(count - 1, next))), [count]);
 
+  useModal(root, returnFocus);
   useEffect(() => {
     const el = root.current;
     el?.focus();

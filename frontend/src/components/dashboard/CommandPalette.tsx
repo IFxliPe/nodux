@@ -6,6 +6,8 @@ import { rank, type PaletteItem } from "@/lib/dashboard/palette";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
+import { useModal } from "./useModal";
+
 /** The Ctrl+K palette: a modal combobox over actions, blocks, filter
  * values, "add block" and "Ask". Focus stays in the field (Tab is kept
  * inside); Escape or a click outside closes and the opener gets focus. */
@@ -13,21 +15,25 @@ export function CommandPalette({
   items,
   onAsk,
   onClose,
+  returnFocus,
 }: {
   items: (query: string) => PaletteItem[];
   onAsk(question: string): void;
   onClose(): void;
+  returnFocus(): HTMLElement | null;
 }) {
   const { t } = useAppText();
   const p = t.tools;
   const base = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const overlay = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const shown = useMemo(() => rank(items(query), query), [items, query]);
   const current = Math.min(active, shown.length - 1);
 
+  useModal(overlay, returnFocus);
   useEffect(() => {
     input.current?.focus();
   }, []);
@@ -59,7 +65,7 @@ export function CommandPalette({
   };
 
   return (
-    <div className="dv-overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={overlay} className="dv-overlay" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={p.palette} className="dv-palette" onKeyDown={onKey}>
         <input
           ref={input}
