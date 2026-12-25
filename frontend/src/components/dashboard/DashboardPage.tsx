@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ApiError, dashboardPack } from "@/lib/api/client";
-import { joinFor } from "@/lib/api/tableTokens";
+import { joinFor, sampleFor } from "@/lib/api/tableTokens";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
@@ -14,6 +14,7 @@ import { loadPack, loadSharedPack, rememberKeys, sharedKeysRefused, type FetchPa
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
 import { describeFilter } from "@/lib/explore/filters";
+import { SAMPLES } from "@/lib/explore/samples";
 import { LOCALE_NAMES } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/locale";
 import { useLocale } from "@/lib/i18n/useLocale";
@@ -40,6 +41,7 @@ import { CommandPalette } from "./CommandPalette";
 import { DimensionsDialog } from "./DimensionsDialog";
 import { NoteEditor, NoteList, type NoteTarget } from "./Notes";
 import { Presentation, type Slide } from "./Presentation";
+import { ShareDialog } from "./ShareDialog";
 import { SharedBanner } from "./SharedBanner";
 import { Simulator } from "./Simulator";
 import { blockView } from "./blockView";
@@ -271,6 +273,8 @@ function Dashboard({
   const [toolMessage, setToolMessage] = useState("");
   const dimsButton = useRef<HTMLButtonElement>(null);
   const [dimsOpen, setDimsOpen] = useState(false);
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [dimsError, setDimsError] = useState<string | null>(null);
   const [hintClosed, setHintClosed] = useState(() => closedHints.has(source.file));
 
@@ -427,7 +431,7 @@ function Dashboard({
   };
   const openPalette = () => {
     // one dialog at a time
-    if (presenting || dimsOpen || paletteOpen) return;
+    if (presenting || dimsOpen || shareOpen || paletteOpen) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPaletteOpen(true);
   };
@@ -435,10 +439,12 @@ function Dashboard({
   // read when a dialog closes, so a palette command can still redirect it
   const toOpener = () => opener.current;
   const toDims = () => dimsButton.current;
+  const toShare = () => shareButton.current;
   const present = () => setPresenting(true);
   const spareOptions = (pack.key_options ?? []).filter((option) => !currentKeys(pack).includes(option.column));
   const canChoose = (pack.key_options ?? []).length > 0;
-  const joinHint = joinFor(source.file) !== undefined && pack.keys_source !== "user" && spareOptions.length > 0;
+  const joined = joinFor(source.file) !== undefined;
+  const joinHint = joined && pack.keys_source !== "user" && spareOptions.length > 0;
   const dropped = pack.keys_source === "user" ? pack.cube.dropped_dimensions : [];
   const openDims = () => {
     if (presenting) return;
@@ -450,6 +456,11 @@ function Dashboard({
   const closeDims = () => {
     onCancelKeys();
     setDimsOpen(false);
+  };
+  const sample = SAMPLES.find((s) => s.id === sampleFor(source.file))?.id ?? null;
+  const openShare = () => {
+    setZoom(null);
+    setShareOpen(true);
   };
   const changeKeys = async (keys: string[] | null) => {
     setDimsError(null);
@@ -527,6 +538,8 @@ function Dashboard({
           run: () => setLocale(l),
         })),
     ];
+    // while other key columns load, the state is still that of the old ones
+    if (!rebuilding) items.splice(1, 0, { id: "a:share", group: "actions", label: t.share.command, run: openShare });
     if (canChoose) items.push({ id: "a:dims", group: "actions", label: d.chooseDimensions, run: openDims });
     for (const { column } of spareOptions.slice(0, KEY_COMMANDS_MAX))
       items.push({
@@ -711,6 +724,16 @@ function Dashboard({
             }}
           >
             {tools.present}
+          </button>
+          <button
+            ref={shareButton}
+            type="button"
+            className="btn-secondary dv-toolbtn"
+            aria-haspopup="dialog"
+            disabled={rebuilding}
+            onClick={openShare}
+          >
+            {t.share.button}
           </button>
           {canChoose && (
             <button
@@ -943,6 +966,17 @@ function Dashboard({
             onApply={(keys) => void changeKeys(keys)}
             onClose={closeDims}
             returnFocus={toDims}
+          />
+        )}
+        {shareOpen && (
+          <ShareDialog
+            pack={pack}
+            overrides={source.overrides}
+            state={state}
+            sample={sample}
+            joined={joined}
+            onClose={() => setShareOpen(false)}
+            returnFocus={toShare}
           />
         )}
         {presenting && <Presentation slides={slides} onClose={closePresentation} returnFocus={toOpener} />}

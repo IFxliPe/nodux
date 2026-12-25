@@ -7,7 +7,7 @@ import { currentKeys, roomFor } from "@/lib/dashboard/keys";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
-import { useModal } from "./useModal";
+import { keepTabInside, useModal } from "./useModal";
 
 /** Choose the columns the Dashboard compares (M18). The server validates the
  * choice and rebuilds the pack; until it answers the dialog stays open and
@@ -63,14 +63,7 @@ export function DimensionsDialog({
       onClose();
       return;
     }
-    if (event.key !== "Tab") return;
-    const stops = [...(root.current?.querySelectorAll<HTMLElement>("input:not(:disabled), button:not(:disabled)") ?? [])];
-    if (stops.length === 0) return;
-    const at = stops.indexOf(document.activeElement as HTMLElement);
-    // only the two ends need help: Tab moves by itself between them
-    if (event.shiftKey ? at > 0 : at !== -1 && at < stops.length - 1) return;
-    event.preventDefault();
-    stops[event.shiftKey ? stops.length - 1 : 0].focus();
+    if (event.key === "Tab") keepTabInside(event, root.current);
   };
 
   return (

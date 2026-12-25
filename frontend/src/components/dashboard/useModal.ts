@@ -1,6 +1,17 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+
+/** Tab from the last control of a dialog goes to its first one, and back. */
+export function keepTabInside(event: KeyboardEvent, root: HTMLElement | null): void {
+  const stops = [...(root?.querySelectorAll<HTMLElement>("input:not(:disabled), button:not(:disabled)") ?? [])];
+  if (stops.length === 0) return;
+  const at = stops.indexOf(document.activeElement as HTMLElement);
+  // only the two ends need help: Tab moves by itself between them
+  if (event.shiftKey ? at > 0 : at !== -1 && at < stops.length - 1) return;
+  event.preventDefault();
+  stops[event.shiftKey ? stops.length - 1 : 0].focus();
+}
 
 /** While the calling dialog is mounted, everything outside its overlay is
  * `inert`: no focus, no clicks, not read by screen readers. When it closes,

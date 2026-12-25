@@ -228,6 +228,81 @@
   margin-top: 0.6rem;
 }
 
+/* ---------- share dialog ---------- */
+.dv-share {
+  width: min(32rem, 100%);
+  padding: 1.1rem 1.25rem 1rem;
+  overflow-y: auto;
+}
+
+.dv-share:focus {
+  outline: none;
+}
+
+.dv-share__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.dv-share__text {
+  margin: 0.35rem 0 0;
+  color: var(--color-fg-soft);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.dv-share__label {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.dv-share__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.dv-share__row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-page);
+  color: var(--color-fg);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.dv-share__said {
+  min-height: 1.4rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.875rem;
+}
+
+.dv-share__notes {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.dv-share__notes input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--dv-bar-strong);
+}
+
+.dv-share__foot {
+  margin-top: 0.5rem;
+}
+
 /* ---------- notes ---------- */
 .dv-note-mark {
   display: inline-block;
