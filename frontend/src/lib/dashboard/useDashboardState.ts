@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
+import type { SharedView } from "@/lib/share/link";
 
+import { sharedState } from "./loadPack";
 import {
   autoState,
   describeChange,
@@ -33,8 +35,31 @@ interface Store {
   history: History;
 }
 
-function freshStore(pack: DashboardPack): Store {
-  const initial = loadState(pack.facts.fingerprint, pack) ?? autoState(pack);
+/** A shared view that is open, and the file it is open on. */
+export interface SharedSource {
+  view: SharedView;
+  file: File;
+}
+
+/** Edits to a shared view, until it is kept: in memory only, so opening a
+ * link never changes the visitor's own saved dashboard. */
+const drafts = new WeakMap<File, DashboardState>();
+
+export function draftFor(file: File): DashboardState | undefined {
+  return drafts.get(file);
+}
+
+export function dropDraft(file: File): void {
+  drafts.delete(file);
+}
+
+function firstState(pack: DashboardPack, shared: SharedSource | null): DashboardState {
+  if (shared) return draftFor(shared.file) ?? sharedState(shared.view, pack);
+  return loadState(pack.facts.fingerprint, pack) ?? autoState(pack);
+}
+
+function freshStore(pack: DashboardPack, shared: SharedSource | null): Store {
+  const initial = firstState(pack, shared);
   return { pack, initial, history: { past: [], present: initial, future: [] } };
 }
 
@@ -51,22 +76,28 @@ function rekeyedStore(store: Store, pack: DashboardPack): Store {
 }
 
 /** Dashboard state for one pack: loaded once per table, saved 300 ms after
- * the last change (at once when the page is left), Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z bound on window. */
-export function useDashboardState(pack: DashboardPack): {
+ * the last change (at once when the page is left), Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z bound on window.
+ * With `shared`, it starts from that view and every change goes to the
+ * draft of its file; `keep` saves it as this browser's own dashboard. */
+export function useDashboardState(
+  pack: DashboardPack,
+  shared: SharedSource | null = null,
+): {
   state: DashboardState;
   auto: DashboardState;
   dispatch: (action: Action | { type: "undo" } | { type: "redo" }) => void;
   canUndo: boolean;
   canRedo: boolean;
   announcement: Announcement | null;
+  keep(): void;
 } {
-  const [store, setStore] = useState<Store>(() => freshStore(pack));
+  const [store, setStore] = useState<Store>(() => freshStore(pack, shared));
   const current =
     store.pack === pack
       ? store
       : store.pack.facts.fingerprint === pack.facts.fingerprint
         ? rekeyedStore(store, pack)
-        : freshStore(pack);
+        : freshStore(pack, shared);
   if (current !== store) setStore(current);
 
   const auto = useMemo(() => autoState(pack), [pack]);
@@ -106,13 +137,21 @@ export function useDashboardState(pack: DashboardPack): {
     saved.current = unsaved.current.state;
     unsaved.current = null;
   }, []);
+  const keep = useCallback(() => {
+    unsaved.current = { fingerprint, state: latest.current.present };
+    flush();
+  }, [fingerprint, flush]);
   useEffect(() => {
+    if (shared) {
+      drafts.set(shared.file, present);
+      return;
+    }
     // undo can come back to what is stored: then nothing is left to save
     unsaved.current = present === (saved.current ?? initial) ? null : { fingerprint, state: present };
     if (!unsaved.current) return;
     const timer = window.setTimeout(flush, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [initial, fingerprint, present, flush]);
+  }, [shared, initial, fingerprint, present, flush]);
   useEffect(() => {
     window.addEventListener("pagehide", flush);
     return () => {
@@ -144,5 +183,6 @@ export function useDashboardState(pack: DashboardPack): {
     canUndo: current.history.past.length > 0,
     canRedo: current.history.future.length > 0,
     announcement,
+    keep,
   };
 }

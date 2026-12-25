@@ -10,7 +10,7 @@ import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
 import { currentKeys, packKeys, replaceLast, roomFor } from "@/lib/dashboard/keys";
-import { loadPack, rememberKeys } from "@/lib/dashboard/loadPack";
+import { loadPack, loadSharedPack, rememberKeys, sharedKeysRefused, type FetchPack } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
 import { describeFilter } from "@/lib/explore/filters";
@@ -21,13 +21,14 @@ import { toClauses } from "@/lib/pack/clauses";
 import type { PackCube } from "@/lib/pack/cube";
 import { parseCandidate, rankFinding } from "@/lib/pack/findings";
 import { useTheme } from "@/lib/useTheme";
-import { useDashboardState } from "@/lib/dashboard/useDashboardState";
+import { draftFor, dropDraft, useDashboardState, type SharedSource } from "@/lib/dashboard/useDashboardState";
 import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { usePrefersReducedMotion } from "@/lib/usePrefersReducedMotion";
 import { prepareCube } from "@/lib/pack/cube";
 import { blockParts, headlineFinding } from "@/lib/pack/findings";
+import type { SharedView } from "@/lib/share/link";
 
 import { OverviewPage } from "../explorer/pages/OverviewPage";
 import { AskDock, PinBody } from "./AskDock";
@@ -39,6 +40,7 @@ import { CommandPalette } from "./CommandPalette";
 import { DimensionsDialog } from "./DimensionsDialog";
 import { NoteEditor, NoteList, type NoteTarget } from "./Notes";
 import { Presentation, type Slide } from "./Presentation";
+import { SharedBanner } from "./SharedBanner";
 import { Simulator } from "./Simulator";
 import { blockView } from "./blockView";
 import { visibleToFull } from "./dropIndex";
@@ -60,12 +62,15 @@ type Props = {
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
   onOpenAsk(): void;
+  /** The view of the link this table was opened with, until it is kept or left. */
+  shared: SharedView | null;
+  onLeaveShared(): void;
 };
 
 type Load = {
   key: object;
   pack: DashboardPack | null;
-  /** Stored key columns that could not be used, named once. */
+  /** Stored or shared key columns that could not be used, named once. */
   reset: string[];
   error: { code: string | null; message: string } | null;
 };
@@ -75,7 +80,8 @@ type Rebuilt = { pack: DashboardPack } | { error: string } | null;
 
 /** The dashboard page: one /dashboard request per file, sheet and types
  * (and one per choice of key columns); every filter, drill and edit after
- * that is answered from the cube. */
+ * that is answered from the cube. A shared view (M19) loads with the keys of
+ * its link and never touches the visitor's saved dashboard until it is kept. */
 export function DashboardPage({
   file,
   sheet,
@@ -84,17 +90,29 @@ export function DashboardPage({
   onPickExplore,
   onClearExploreFilters,
   onOpenAsk,
+  shared,
+  onLeaveShared,
 }: Props) {
   const { t } = useAppText();
   const d = t.dashboard;
   // A new object per file/sheet/types or retry, so a late answer never wins.
-  const [request, setRequest] = useState<object>({});
+  // It holds the view it loads: keeping a shared view must not load again.
+  const [request, setRequest] = useState<{ view: SharedView | null }>({ view: shared });
   const [load, setLoad] = useState<Load | null>(null);
   const key = useMemo(() => ({ file, sheet, overrides, request }), [file, sheet, overrides, request]);
 
   useEffect(() => {
     const controller = new AbortController();
-    loadPack(file, sheet, (keys) => dashboardPack(file, { sheet, overrides, keys }, controller.signal))
+    const fetchPack: FetchPack = (keys) => dashboardPack(file, { sheet, overrides, keys }, controller.signal);
+    const { view } = request;
+    const draft = view && draftFor(file);
+    const loading = view
+      ? loadSharedPack(draft ? draft.keys : view.keys, fetchPack).then((pack) => ({
+          pack,
+          reset: !draft && view.keys && sharedKeysRefused(view, pack) ? view.keys : [],
+        }))
+      : loadPack(file, sheet, fetchPack);
+    loading
       .then(({ pack, reset }) => setLoad({ key, pack, reset, error: null }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -103,7 +121,7 @@ export function DashboardPage({
         setLoad({ key, pack: null, reset: [], error: failure });
       });
     return () => controller.abort();
-  }, [file, sheet, overrides, key]);
+  }, [file, sheet, overrides, request, key]);
 
   // Other key columns: the old dashboard stays until the new pack is here.
   const rebuild = useRef<AbortController | null>(null);
@@ -118,7 +136,8 @@ export function DashboardPage({
     try {
       const pack = await dashboardPack(file, { sheet, overrides, keys }, controller.signal);
       if (controller.signal.aborted) return null;
-      rememberKeys(file, sheet, keys);
+      // a shared view keeps its keys in the draft until it is kept
+      if (!shared) rememberKeys(file, sheet, keys);
       setLoad((l) => (l?.key === key ? { key, pack, reset: [], error: null } : l));
       return { pack };
     } catch (error) {
@@ -131,6 +150,7 @@ export function DashboardPage({
 
   const current = load && load.key === key ? load : null;
   const source = useMemo(() => ({ file, sheet, overrides }), [file, sheet, overrides]);
+  const sharedSource = useMemo(() => shared && { view: shared, file }, [shared, file]);
   if (current?.error) {
     const message =
       current.error.code === null ? d.buildFailed : errorText(t, current.error.code, current.error.message);
@@ -138,7 +158,7 @@ export function DashboardPage({
       <div role="alert" className="mt-3 border border-warn/60 px-4 py-3">
         <p className="font-medium text-warn">{d.buildFailed}</p>
         {message !== d.buildFailed && <p className="mt-1 text-fg-soft">{message}</p>}
-        <button type="button" className="btn-secondary mt-3" onClick={() => setRequest({})}>
+        <button type="button" className="btn-secondary mt-3" onClick={() => setRequest({ view: shared })}>
           {t.common.retry}
         </button>
       </div>
@@ -163,6 +183,17 @@ export function DashboardPage({
       onPickExplore={onPickExplore}
       onClearExploreFilters={onClearExploreFilters}
       onOpenAsk={onOpenAsk}
+      shared={sharedSource}
+      onKept={(keys) => {
+        rememberKeys(file, sheet, keys);
+        onLeaveShared();
+      }}
+      onOwn={() => {
+        dropDraft(file);
+        onLeaveShared();
+        // the new request unmounts the shared dashboard, so its edits and undo history end with it
+        setRequest({ view: null });
+      }}
     />
   );
 }
@@ -199,6 +230,9 @@ function Dashboard({
   onPickExplore,
   onClearExploreFilters,
   onOpenAsk,
+  shared,
+  onKept,
+  onOwn,
 }: {
   pack: DashboardPack;
   reset: string[];
@@ -210,12 +244,16 @@ function Dashboard({
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
   onOpenAsk(): void;
+  shared: SharedSource | null;
+  /** The shared view is saved as the visitor's own, with these keys. */
+  onKept(keys: string[] | null): void;
+  onOwn(): void;
 }) {
   const { t, locale } = useAppText();
   const d = t.dashboard;
   const tools = t.tools;
   const cube = useMemo(() => prepareCube(pack.cube), [pack]);
-  const { state, auto, dispatch, canUndo, canRedo, announcement } = useDashboardState(pack);
+  const { state, auto, dispatch, canUndo, canRedo, announcement, keep } = useDashboardState(pack, shared);
   const reduced = usePrefersReducedMotion();
   const [theme, setTheme] = useTheme();
   const { setLocale } = useLocale();
@@ -629,6 +667,19 @@ function Dashboard({
             columns: formatCount(pack.facts.columns, locale),
           })}
         </p>
+        {shared && (
+          <SharedBanner
+            filename={pack.facts.filename}
+            fingerprint={pack.facts.fingerprint}
+            busy={rebuilding}
+            onKeep={() => {
+              keep();
+              onKept(state.keys);
+              setToolMessage(t.share.kept);
+            }}
+            onOwn={onOwn}
+          />
+        )}
         {reset.length > 0 && (
           <p role="status" className="dv-keynote" data-no-print>
             {fill(d.keysReset, { columns: reset.join(", ") })}

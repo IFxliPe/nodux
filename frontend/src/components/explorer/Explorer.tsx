@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, exploreDataset } from "@/lib/api/client";
 import type { ExploreResponse, FilterClause, KindOverrides } from "@/lib/api/exploreTypes";
@@ -8,6 +8,7 @@ import { describeFilter, removeFilter, toggleEq } from "@/lib/explore/filters";
 import { formatCount } from "@/lib/format";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
+import type { SharedView } from "@/lib/share/link";
 
 import { DashboardPage } from "../dashboard/DashboardPage";
 import { AskPage, type AskAnswer } from "./pages/AskPage";
@@ -37,18 +38,34 @@ type Props = {
   /** Fixes made while reading the file (header found, totals row dropped, ...). */
   cleanedCount?: number;
   onBack(): void;
+  /** The view of the link this table was opened with (M19). */
+  shared: SharedView | null;
+  /** Something to say about that link, above the page. */
+  notice: string | null;
+  onLeaveShared(): void;
 };
 
 /**
  * The generic explorer. Every figure comes from /explore; a filter change
  * sends the file again with the new filters and the backend recomputes.
  */
-export function Explorer({ file, sheet, overrides, totalRows, cleanedCount = 0, onBack }: Props) {
+export function Explorer({
+  file,
+  sheet,
+  overrides,
+  totalRows,
+  cleanedCount = 0,
+  onBack,
+  shared,
+  notice,
+  onLeaveShared,
+}: Props) {
   const { t, locale } = useAppText();
   const e = t.explorer;
   const [request, setRequest] = useState<Request>({ filters: [] });
   const [state, setState] = useState<State>({ request: null, data: null, error: null });
   const [page, setPage] = useState<Page>("dashboard");
+  const heading = useRef<HTMLHeadingElement>(null);
   // The last Ask answer and what it was computed on. It is shown again after a
   // page switch, and dropped as soon as the file, sheet, types or filters change.
   const [askState, setAskState] = useState<{
@@ -129,7 +146,7 @@ export function Explorer({ file, sheet, overrides, totalRows, cleanedCount = 0, 
         </nav>
 
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold">
+          <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
             {e.pages[current]}
             <span className="sr-only">{e.srExplorer}</span>
           </h2>
@@ -143,6 +160,11 @@ export function Explorer({ file, sheet, overrides, totalRows, cleanedCount = 0, 
               <button type="button" className="link-quiet" onClick={onBack}>
                 {e.seeColumns}
               </button>
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="mt-3 border border-line px-4 py-3 text-fg-soft">
+              {notice}
             </p>
           )}
           {!onDashboard && (
@@ -212,6 +234,12 @@ export function Explorer({ file, sheet, overrides, totalRows, cleanedCount = 0, 
                 onPickExplore={onPick}
                 onClearExploreFilters={onClear}
                 onOpenAsk={() => setPage("ask")}
+                shared={shared}
+                onLeaveShared={() => {
+                  onLeaveShared();
+                  // the button that was pressed goes away with the banner
+                  heading.current?.focus();
+                }}
               />
             </div>
           )}

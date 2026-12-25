@@ -6,9 +6,12 @@ import { ApiError, forgetJoinSides, forgetTable, profileDataset } from "@/lib/ap
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import type { JoinRecipe, JoinResponse, JoinSummary } from "@/lib/api/joinTypes";
 import { rememberSample } from "@/lib/api/tableTokens";
+import { dropDraft } from "@/lib/dashboard/useDashboardState";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
+import { tableFingerprint } from "@/lib/share/fingerprint";
+import { decodeView, tokenFromHash, type SharedView } from "@/lib/share/link";
 import { useDelayedFlag } from "@/lib/useDelayedFlag";
 
 import { Explorer } from "@/components/explorer/Explorer";
@@ -17,6 +20,7 @@ import { JoinBanner } from "./JoinBanner";
 import { JoinSection } from "./JoinSection";
 import { ProfileView } from "./ProfileView";
 import { SalesWorkspace } from "./SalesWorkspace";
+import { SharedCard } from "./SharedCard";
 
 type View = "profile" | "explore" | "sales";
 
@@ -42,6 +46,29 @@ type ActiveJoin = {
 };
 
 /**
+ * A link to a Dashboard view (M19): waiting for the file it was made from,
+ * open on it, or only a sentence about a link that could not be used.
+ */
+type LinkState =
+  | null
+  | { kind: "waiting"; view: SharedView; refused: string | null }
+  | { kind: "open"; view: SharedView }
+  | { kind: "notice"; text: "unreadable" | "changed" };
+
+/** Take `?sample` and a `#view=` link out of the address, so a reload shows the plain upload page. */
+function plainAddress() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("sample");
+  const hash = tokenFromHash(url.hash) === null ? url.hash : "";
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + hash);
+}
+
+/** Is this the very file (and sheet) the view was made from? */
+async function isFileOf(view: SharedView, file: File): Promise<boolean> {
+  return (await tableFingerprint(await file.arrayBuffer(), view.sheet)) === view.fingerprint;
+}
+
+/**
  * Upload any table (CSV or XLSX). The backend profiles every column; the
  * user can change column types, then open the explorer or, for sales files,
  * the sales dashboard. The server keeps the parsed table in memory for a
@@ -65,6 +92,7 @@ export function UploadWorkspace() {
   const fileRef = useRef<File | null>(null);
   const [join, setJoin] = useState<ActiveJoin | null>(null);
   const joinRef = useRef<ActiveJoin | null>(null);
+  const [link, setLink] = useState<LinkState>(null);
   const inputId = useId();
 
   function setActiveJoin(next: ActiveJoin | null) {
@@ -81,7 +109,23 @@ export function UploadWorkspace() {
     setActiveJoin(null);
   }
 
+  /** Leave the shared link: another table comes, or its view was kept or left. */
+  function clearLink() {
+    if (fileRef.current) dropDraft(fileRef.current);
+    setLink(null);
+    plainAddress();
+  }
+
   useEffect(() => () => requestRef.current?.abort(), []);
+
+  // Another shared link pasted in this tab changes only the fragment, which loads nothing by itself.
+  useEffect(() => {
+    const onHashChange = () => {
+      if (tokenFromHash(window.location.hash) !== null) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   useEffect(() => {
     const onPageHide = () => {
@@ -146,6 +190,7 @@ export function UploadWorkspace() {
   /** A join finished: the joined table replaces the main one on screen. */
   function joined(next: File, result: JoinResponse, recipe: JoinRecipe) {
     if (!file) return;
+    clearLink();
     requestRef.current?.abort();
     setActiveJoin({
       joined: next,
@@ -178,41 +223,84 @@ export function UploadWorkspace() {
 
   function pick(files: FileList | null) {
     const next = files?.[0];
-    if (next) void runProfile(next, null, {}, false);
+    if (!next) return;
+    if (link?.kind === "waiting") {
+      // a drop is not blocked by the disabled inputs: one check at a time
+      if (!busy) void openShared(link.view, next);
+      return;
+    }
+    clearLink();
+    void runProfile(next, null, {}, false);
+  }
+
+  /** The file for a shared view: checked here, sent only when it is the one. */
+  async function openShared(view: SharedView, next: File) {
+    setStatus({ kind: "loading", name: next.name });
+    setLink({ kind: "waiting", view, refused: null });
+    let same: boolean;
+    try {
+      same = await isFileOf(view, next);
+    } catch {
+      setStatus({ kind: "error", name: next.name, message: t.upload.readFailed });
+      return;
+    }
+    if (!same) {
+      setStatus({ kind: "idle" });
+      setLink({ kind: "waiting", view, refused: next.name });
+      return;
+    }
+    if (await runProfile(next, view.sheet, view.overrides, false)) {
+      setLink({ kind: "open", view });
+      setView("explore");
+    }
   }
 
   /**
    * A public sample: the file is fetched (the sales flow and the download
-   * need it), but the server is sent its id, and it opens on the Dashboard.
+   * need it), but the server is sent its id, and it opens on the Dashboard,
+   * with the view of a shared link when there is one.
    */
-  async function trySample(id: SampleId, url: string) {
+  async function trySample(id: SampleId, url: string, linked: SharedView | null = null) {
     // Busy from the download on: no second pick can start while this one runs.
     setStatus({ kind: "loading", name: url.split("/").pop() ?? url });
     try {
-      const sample = await loadSample(url);
+      const sample = await loadSample(url, linked ? "no-cache" : undefined);
       rememberSample(sample, id);
-      if (await runProfile(sample, null, {}, false)) setView("explore");
+      const view = linked && (await isFileOf(linked, sample)) ? linked : null;
+      if (linked && !view) {
+        setLink({ kind: "notice", text: "changed" });
+        plainAddress();
+      }
+      if (!(await runProfile(sample, view?.sheet ?? null, view?.overrides ?? {}, false))) return;
+      if (view) setLink({ kind: "open", view });
+      setView("explore");
     } catch {
       setStatus({ kind: "error", name: url.split("/").pop() ?? url, message: t.upload.sampleFailed });
     }
   }
 
-  // Deep link /upload?sample=<id> (landing): open that sample once. The
-  // parameter is removed when the sample starts, so a reload shows the plain
-  // upload page. Started from a timer, not inside the effect: a Strict Mode
-  // re-run clears the first timer and schedules the only one that runs.
+  /** What the address asks for: a sample, a shared view, or a view of a sample. */
+  async function openAddress(sample: (typeof SAMPLES)[number] | undefined, token: string | null) {
+    const view = token === null ? null : await decodeView(token);
+    // the address keeps a link that works, so a reload opens it again
+    if (!view) plainAddress();
+    if (token !== null && !view) setLink({ kind: "notice", text: "unreadable" });
+    if (sample) void trySample(sample.id, sample.url, view);
+    else if (view) setLink({ kind: "waiting", view, refused: null });
+  }
+
+  // Deep link /upload?sample=<id> (landing) and shared views `#view=<token>`:
+  // opened once. A sample alone leaves the address when it starts, so a reload
+  // shows the plain upload page. Started from a timer, not inside the effect: a
+  // Strict Mode re-run clears the first timer and schedules the only one that runs.
   useEffect(() => {
     const id = sampleFromSearch(window.location.search);
     const sample = SAMPLES.find((s) => s.id === id);
-    if (!sample) return;
-    const timer = window.setTimeout(() => {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("sample");
-      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      void trySample(sample.id, sample.url);
-    }, 0);
+    const token = tokenFromHash(window.location.hash);
+    if (!sample && token === null) return;
+    const timer = window.setTimeout(() => void openAddress(sample, token), 0);
     return () => window.clearTimeout(timer);
-    // trySample only uses state setters and refs; this runs on mount only.
+    // openAddress only uses state setters and refs; this runs on mount only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -239,12 +327,43 @@ export function UploadWorkspace() {
         totalRows={profile.rows}
         cleanedCount={profile.notices.length}
         onBack={() => setView("profile")}
+        shared={link?.kind === "open" ? link.view : null}
+        notice={link?.kind === "notice" ? t.share[link.text] : null}
+        onLeaveShared={clearLink}
       />
     );
   }
 
+  const waiting = link?.kind === "waiting" ? link : null;
+  const messages = (
+    <div aria-live="polite" className={waiting ? "mt-3" : "mt-6 min-h-6"}>
+      {status.kind === "loading" && (
+        <>
+          <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>
+          {slow && <p className="mt-1 text-small text-fg-mute">{t.upload.slowHint}</p>}
+        </>
+      )}
+      {status.kind === "error" && (
+        <div role="alert" className="border border-warn/60 px-4 py-3">
+          <p className="font-medium text-warn">{fill(t.upload.notAccepted, { name: status.name })}</p>
+          <p className="mt-1 text-fg-soft">{status.message}</p>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div>
+      {link?.kind === "notice" && (
+        <p role="status" className="mb-8 border border-warn/60 px-4 py-3">
+          {t.share[link.text]}
+        </p>
+      )}
+      {waiting && (
+        <SharedCard view={waiting.view} refused={waiting.refused} busy={busy} onPick={pick} onIgnore={clearLink}>
+          {messages}
+        </SharedCard>
+      )}
       <section id="sample" aria-labelledby={`${inputId}-samples`}>
         <h2 id={`${inputId}-samples`} className="text-lg font-semibold">
           {t.upload.samplesTitle}
@@ -259,7 +378,10 @@ export function UploadWorkspace() {
                   type="button"
                   className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={busy}
-                  onClick={() => void trySample(sample.id, sample.url)}
+                  onClick={() => {
+                    clearLink();
+                    void trySample(sample.id, sample.url);
+                  }}
                 >
                   {fill(t.upload.trySample, { label: t.upload.samples[sample.id] })}
                 </button>
@@ -310,20 +432,7 @@ export function UploadWorkspace() {
         </p>
       </div>
 
-      <div aria-live="polite" className="mt-6 min-h-6">
-        {status.kind === "loading" && (
-          <>
-            <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>
-            {slow && <p className="mt-1 text-small text-fg-mute">{t.upload.slowHint}</p>}
-          </>
-        )}
-        {status.kind === "error" && (
-          <div role="alert" className="border border-warn/60 px-4 py-3">
-            <p className="font-medium text-warn">{fill(t.upload.notAccepted, { name: status.name })}</p>
-            <p className="mt-1 text-fg-soft">{status.message}</p>
-          </div>
-        )}
-      </div>
+      {!waiting && messages}
 
       {file && profile && join && join.joined === file && (
         <JoinBanner summary={join.summary} busy={busy} onUndo={undoJoin} />
@@ -335,8 +444,14 @@ export function UploadWorkspace() {
           profile={profile}
           busy={busy}
           salesAllowed={join === null}
-          onSheet={(next) => void runProfile(file, next, {}, true)}
-          onOverrides={(next) => void runProfile(file, sheet, next, true)}
+          onSheet={(next) => {
+            clearLink();
+            void runProfile(file, next, {}, true);
+          }}
+          onOverrides={(next) => {
+            clearLink();
+            void runProfile(file, sheet, next, true);
+          }}
           onExplore={() => setView("explore")}
           onSales={() => setView("sales")}
         >

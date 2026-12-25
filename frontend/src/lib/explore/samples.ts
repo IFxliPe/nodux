@@ -19,9 +19,10 @@ export const COUNTRIES_SAMPLE = {
 /** Every sample id the server keeps preloaded, the join lookup included. */
 export type TableSampleId = SampleId | (typeof COUNTRIES_SAMPLE)["id"];
 
-/** Fetch a sample and wrap it as a File, as if the user had picked it. */
-export async function loadSample(url: string): Promise<File> {
-  const response = await fetch(url, { cache: "force-cache" });
+/** Fetch a sample and wrap it as a File, as if the user had picked it. A
+ * shared link asks with "no-cache": an old copy would not match the link. */
+export async function loadSample(url: string, cache: RequestCache = "force-cache"): Promise<File> {
+  const response = await fetch(url, { cache });
   if (!response.ok) throw new Error(`Sample not found (${response.status}).`);
   const blob = await response.blob();
   const name = url.split("/").pop() ?? "sample.csv";
