@@ -143,27 +143,57 @@ function readNotes(raw: unknown): Note[] {
   return notes;
 }
 
-/** The stored entry of a known version, or null. v1 (M14b) has no notes,
- * custom blocks or pins and v2 (M14c) no keys: those read as empty. */
+/** What is written, to localStorage and into a shared link. */
+export type StoredState = Pick<
+  DashboardState,
+  "version" | "blocks" | "where" | "time" | "drill" | "notes" | "custom" | "pins" | "keys"
+>;
+
+export function toStored(state: DashboardState): StoredState {
+  const { version, blocks, where, time, drill, notes, custom, pins, keys } = state;
+  return { version, blocks, where, time, drill, notes, custom, pins, keys };
+}
+
+/** An entry of a known version. v1 (M14b) has no notes, custom blocks or
+ * pins and v2 (M14c) no keys: those read as empty. */
+function isEntry(raw: unknown): raw is Record<string, unknown> {
+  return isRecord(raw) && [1, 2, 3].includes(raw.version as number);
+}
+
 function readEntry(fingerprint: string): Record<string, unknown> | null {
   try {
     const text = localStorage.getItem(STORAGE_PREFIX + fingerprint);
     const raw: unknown = text === null ? null : JSON.parse(text);
-    return isRecord(raw) && [1, 2, 3].includes(raw.version as number) ? raw : null;
+    return isEntry(raw) ? raw : null;
   } catch {
     return null;
   }
 }
 
+/** Does this browser have a saved dashboard for the file? */
+export function hasStored(fingerprint: string): boolean {
+  return readEntry(fingerprint) !== null;
+}
+
+/** Key columns as written in a state; anything else reads as automatic. */
+export function storedKeys(raw: unknown): string[] | null {
+  return isStringArray(raw) && raw.length > 0 ? raw : null;
+}
+
 /** The key columns chosen for this file, readable before their pack is here. */
 export function loadKeys(fingerprint: string): string[] | null {
-  const keys = readEntry(fingerprint)?.keys;
-  return isStringArray(keys) && keys.length > 0 ? keys : null;
+  return storedKeys(readEntry(fingerprint)?.keys);
 }
 
 export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
-  const raw = readEntry(fingerprint);
-  if (!raw || !Array.isArray(raw.blocks)) return null;
+  return readState(readEntry(fingerprint), pack);
+}
+
+/** A written state checked against a pack: unknown blocks, columns, codes
+ * and broken parts are dropped. Null when it is not a dashboard state or no
+ * block is left. The input can come from a link, so nothing is trusted. */
+export function readState(raw: unknown, pack: DashboardPack): DashboardState | null {
+  if (!isEntry(raw) || !Array.isArray(raw.blocks)) return null;
   const candidates = new Set(pack.candidates.map((c) => c.id));
   const pins = readPins(raw.pins);
   const pinIds = new Set(pins.map((p) => p.id));
@@ -216,12 +246,8 @@ export function resetKeys(fingerprint: string, auto: DashboardPack): void {
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {
-  const { version, blocks, where, time, drill, notes, custom, pins, keys } = state;
   try {
-    localStorage.setItem(
-      STORAGE_PREFIX + fingerprint,
-      JSON.stringify({ version, blocks, where, time, drill, notes, custom, pins, keys }),
-    );
+    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify(toStored(state)));
   } catch {
     // private mode or quota: the dashboard still works, it just forgets
   }

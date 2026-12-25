@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 import { autoState, type DashboardState } from "./state";
-import { loadKeys, loadState, saveState, STORAGE_PREFIX } from "./storage";
+import { hasStored, loadKeys, loadState, readState, saveState, STORAGE_PREFIX, toStored } from "./storage";
 
 const pack = fixtureCase("survey").pack;
 const retail = fixtureCase("retail").pack;
@@ -200,5 +200,34 @@ describe("storage", () => {
     expect(state.pins).toEqual([pin]);
     expect(state.notes.map((n) => n.id)).toEqual(["n1", "n2", "n4"]);
     expect(state.notes[2]).toEqual({ id: "n4", blockId: custom, column: null, code: null, text: "x".repeat(280) });
+  });
+});
+
+describe("readState", () => {
+  it("readState drops what the pack does not have", () => {
+    const auto = autoState(pack);
+    const raw = {
+      ...toStored(edited()),
+      blocks: [{ id: "rank_bars:ghost:gender:-" }, ...edited().blocks],
+      where: { ghost: [0], country: [3, 999], gender: ["F"] },
+    };
+    const state = readState(JSON.parse(JSON.stringify(raw)), pack)!;
+    expect(state.blocks).toEqual(edited().blocks);
+    expect(state.blocks).toHaveLength(auto.blocks.length);
+    expect(state.where).toEqual({ country: [3] });
+    expect(state.time).toEqual([1, 2]);
+  });
+
+  it("answers null when the value is not a dashboard", () => {
+    for (const raw of [null, [], "x", {}, { ...toStored(edited()), version: 9 }]) expect(readState(raw, pack)).toBeNull();
+  });
+});
+
+describe("hasStored", () => {
+  it("tells whether this browser has a dashboard for the file", () => {
+    expect(hasStored(fp)).toBe(false);
+    saveState(fp, edited());
+    expect(hasStored(fp)).toBe(true);
+    expect(hasStored("other")).toBe(false);
   });
 });
