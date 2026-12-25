@@ -208,7 +208,7 @@
 - [ ] **Step 1: Write the E2E tests** (expected figures computed by the test from the CSV):
   - (a) retail sample → **Add column** on the Dashboard → `revenue` by insert buttons and `*` → the Dashboard opens with a revenue block; Ctrl+K also reaches the section.
   - (b) weekday of `order_date` → key column; a click on Monday's bar gives the row count of the CSV; Ask "average revenue by weekday" gives the CSV's mean for the first weekday.
-  - (c) filter on Germany and a note on the survey, then add ranges of `age` → a block of the new column is on the Dashboard, filter and note are still there; reload, sample again → the same.
+  - (c) survey: filter on `gender` = female and a note on that bar (`gender` stays a key; `country` is the one pushed out), then add ranges of `age` → a block of the new column is on the Dashboard, filter and note are still there; reload, sample again → the same.
   - (d) filter on a range, note on it, remove the column, add another with the same name → no filter, no note.
   - (e) set `quantity` to category while `revenue` exists → error names `revenue`, the type goes back.
   - (f) share → a second browser with its own calculated column sees the shared ones; "Open my own dashboard" brings back its own; Keep stores the shared ones.
