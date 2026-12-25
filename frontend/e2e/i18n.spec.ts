@@ -104,6 +104,6 @@ for (const copy of COPIES) {
     ]);
     expect(response.status()).toBe(200);
     expect((await response.body()).toString("utf-8")).toContain(copy.exportTitle);
-    expect(errors.filter((e) => !e.includes("status of 410"))).toEqual([]);
+    expect(errors).toEqual([]);
   });
 }

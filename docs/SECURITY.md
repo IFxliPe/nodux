@@ -1,6 +1,6 @@
 # Security and data handling
 
-Status: Milestone 8, 2026-12-05; short-lived processing cache added in M15a, 2026-12-10. Designs: `docs/superpowers/specs/2026-12-05-m8-persistence-security-design.md`, `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` (Part 1).
+Status: Milestone 8, 2026-12-05; short-lived processing cache added in M15a, 2026-12-10; shared links added in M19, 2026-12-25. Designs: `docs/superpowers/specs/2026-12-05-m8-persistence-security-design.md`, `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` (Part 1).
 
 ## Decision: no persistence (yet)
 
@@ -10,7 +10,7 @@ Nodux Studio stores nothing. No database, no accounts, no saved files. The only 
 - Storing uploaded business data would create a privacy liability with no benefit to the user.
 - PostgreSQL plus login would need an external service and credentials, which the project only adds with the owner's approval.
 
-**Rule:** before any feature keeps user data beyond the working-memory cache below (saved analyses, sharing, history, anything on disk or kept longer), the same change must add authentication, per-user authorisation, a retention period and a working delete. Persistence never ships alone.
+**Rule:** before any feature keeps user data beyond the working-memory cache below (saved analyses, sharing, history, anything on disk or kept longer), the same change must add authentication, per-user authorisation, a retention period and a working delete. Persistence never ships alone. The one allowed form of sharing is a link that carries the view itself, with nothing kept on a server ("Shared links" below).
 
 ## What happens to an uploaded file
 
@@ -38,6 +38,20 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 - **Joined tables (M17):** `POST /datasets/join` stores the joined table as a new entry with its own random token, under the same limits and expiry. It is built only from tables the caller already holds a token for (or public samples), never from an uploaded file, so it gives no access to another visitor's entry. Its `raw` is a seed (hashes of both sources plus sheets and keys), not the bytes, and a joined entry is never parsed again. "Undo join" and the forget calls drop it like any other entry.
 - **Public samples (M15c):** the three synthetic sample files (`backend/app/samples/`, copies of `frontend/public/samples/`) are parsed and typed once and held in RAM for the life of the process, with their default answers (profile, explore without filters, dashboard pack), built in the startup thread (v0.11.1). They contain no visitor data. A visitor sends `sample=<id>` (`sales`, `survey`, `messy`) instead of the file and gets a normal random token whose entry shares the pinned table (counted as 4 KB; extra sheets or overrides count as usual). Samples are chosen by id only, never by file name or content: an upload named like a sample is parsed from its own bytes. Measured with the samples warm and the cache full: ~250 MB RSS on Windows.
 
+## Shared links
+
+Added in M19 so a visitor can say "look at this" without accounts or storage.
+
+- **The link is the storage.** "Share" writes the Dashboard view into the part of the address after `#` (`#view=1.<token>`). Browsers do not send that part in requests or in the referrer, so it reaches neither the Vercel nor the Render logs. No server ever holds the view.
+- **What is in it:** the file name, the sheet name, a SHA-256 fingerprint of the file (128 bits), changed column types, layout, filters, chosen dimensions, added blocks, pinned questions and, if the author leaves the box ticked, the notes. Filters are stored as codes, not values. **Never in it:** rows, figures or answers.
+- **Who can read it:** anyone who has the link. It is compressed, not encrypted. The dialog says so before the link is copied.
+- **It cannot be revoked** and it does not expire. A chat app or mail provider keeps the links people send.
+- **It gives no access to a file.** For a visitor's own file the recipient must choose the same file. The browser checks the fingerprint first, and a different file is refused before any request.
+- **A link is untrusted input:** at most 8,000 characters, unpacking stops at 200,000 bytes, any other format version is refused, and the state goes through the same checks as a stored one (`readState`): unknown blocks, columns, codes, notes and pins are dropped. Text is rendered by React as text. A bad link gives a notice, never an error page.
+- **Opening a link writes nothing** to the recipient's browser storage until they press "Keep". The banner says that the notes come from whoever made the link.
+- Joined tables cannot be shared this way.
+- Code: `frontend/src/lib/share/`.
+
 ## Threat model
 
 | Asset | Threat | Control |
@@ -46,6 +60,7 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 | The API process | Request floods | Per-IP limit on `/datasets/*` (`NODUX_RATE_LIMIT_PER_MINUTE`, default 30, answers 429 with `Retry-After`) |
 | User's spreadsheet | Formula injection from the exported CSV | Text cells from the upload are escaped (`docs/METRICS.md`, "Export") |
 | User's browser | Script injection, framing, sniffing | React escapes output; web app CSP, `X-Frame-Options: DENY`, `nosniff`; API answers carry `default-src 'none'` CSP |
+| User's browser | A crafted shared link (script in a note, a small token that unpacks to megabytes, a view for another file) | Text rendered as text, length and unpacking limits, state validation, fingerprint check ("Shared links") |
 | Other sites | Calling the API from a user's browser | CORS allow-list of exact origins, no credentials, no `*`; production refuses non-`https://` origins at startup |
 | Internals | Error details leaking | Standard error format, no stack traces or exception messages in answers; `/docs` and `/openapi.json` off in production |
 

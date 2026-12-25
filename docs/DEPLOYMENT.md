@@ -78,6 +78,16 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M19 release checks (share a Dashboard view by link; web only, the API stays v0.14.0)
+
+- [ ] Vercel production deployment is the merge commit; health still reports `0.14.0`.
+- [ ] Sample link opened in a new browser, en at 1440 px and es at 390 px: filter, dimension and note arrive, the row count equals a plain count on the CSV, a reload shows the view again.
+- [ ] Own CSV link: the card asks for the file, another file is refused with no request to the API, the right file opens the view.
+- [ ] "Keep" saves the view; "Open my own dashboard" gives back the recipient's own one, untouched.
+- [ ] The `#view=` part appears in no request; 0 console errors.
+- [ ] The README tour has a shared link, checked by `readmeLink.test.ts`.
+- [ ] Lighthouse mobile live `/upload` (perf >= 95).
+
 ### M18 release checks (choose the Dashboard dimensions, v0.14.0)
 
 - [x] Health reports `0.14.0` (2026-12-24).

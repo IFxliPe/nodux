@@ -38,11 +38,13 @@ export async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** Collects console errors and uncaught page errors while a test runs. */
+/** Collects console errors and uncaught page errors while a test runs. A 410 is
+ * left out: it is the planned recovery path. Parallel workers share the 8-entry
+ * table cache, and a request whose token was evicted is sent again with the file. */
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text());
+    if (msg.type() === "error" && !msg.text().includes("status of 410")) errors.push(msg.text());
   });
   page.on("pageerror", (err) => errors.push(err.message));
   return errors;

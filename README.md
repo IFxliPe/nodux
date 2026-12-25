@@ -16,7 +16,7 @@ Live: <https://nodux-studio.vercel.app/upload>
 
 The API runs on a free server: after a quiet hour the first request can take up to a minute.
 
-> **Status:** working demo (v0.12.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+> **Status:** working demo (v0.14.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
@@ -50,6 +50,7 @@ The API runs on a free server: after a quiet hour the first request can take up 
 | Truthful front door (landing copy in en/es/fr matches the product, landing figures generated from the engine, no sign-in button, deep link `/upload?sample=<id>`, case study rewritten) | Implemented (M16, v0.12.0) |
 | Join two files ("Add columns from another file": a lookup table, uploaded or the synthetic countries list, adds its columns on a shared key; suggested key pairs with their match share, a banner with matched and unmatched rows, Undo join; every page works on the joined table; `POST /api/v1/datasets/join/keys` and `/join`, rules in `docs/METRICS.md`) | Implemented (M17, v0.13.0) |
 | Choose the Dashboard dimensions (a dialog or Ctrl+K picks the columns the Dashboard compares, for example `region` after a join; Python rebuilds every figure for them; remembered per file; "Back to automatic") | Implemented (M18, v0.14.0) |
+| Share a Dashboard view by link (layout, filters, dimensions, notes and pinned questions travel in the part of the address after `#`, which is never sent to a server; opens on a sample, or on the same file chosen by the recipient and checked in the browser; the recipient's own dashboard stays untouched until "Keep"; see `docs/SECURITY.md` "Shared links") | Implemented (M19) |
 
 Roadmap: [ROADMAP.md](ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 

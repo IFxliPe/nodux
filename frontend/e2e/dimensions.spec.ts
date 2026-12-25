@@ -23,10 +23,6 @@ const kpiRows = (page: Page) => page.getByRole("region", { name: "Key figures" }
 const dialogOf = (page: Page) => page.getByRole("dialog", { name: "Choose dimensions" });
 const openDialog = (page: Page) => page.getByRole("button", { name: "Dimensions", exact: true }).click();
 
-/** A 410 is the planned recovery path: parallel workers share the 8-entry
- * table cache, and an evicted token is resent as the sample. */
-const unplanned = (errors: string[]) => errors.filter((e) => !e.includes("status of 410"));
-
 test.describe("dashboard dimensions", () => {
   test("choose a column, keep it after a reload, go back to automatic", async ({ page }) => {
     const errors = collectErrors(page);
@@ -68,7 +64,7 @@ test.describe("dashboard dimensions", () => {
     await expect(blockOn(page, "subscribed").first()).toBeVisible();
     await expect(blockOn(page, "channel")).toHaveCount(0);
     await expect(kpiRows(page)).toHaveText("600");
-    expect(unplanned(errors)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("Ctrl+K uses a column as a dimension", async ({ page }) => {
@@ -118,7 +114,7 @@ test.describe("dashboard dimensions", () => {
     await page.reload();
     await openSurvey(page);
     await expect(page.getByText("No longer available")).toHaveCount(0);
-    expect(unplanned(errors)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("es: the dialog speaks Spanish", async ({ page }) => {

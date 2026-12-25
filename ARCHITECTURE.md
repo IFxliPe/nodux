@@ -39,15 +39,17 @@ frontend/src/
 │   ├── brand/              NoduxLogo
 │   ├── landing/            the landing (see below)
 │   ├── layout/             SiteHeader, LanguageMenu, ThemeToggle, SiteFooter, BackendStatus
-│   ├── upload/             UploadWorkspace, ProfileView (sheet picker, type overrides), SalesWorkspace, ValidationReport
+│   ├── upload/             UploadWorkspace, ProfileView (sheet picker, type overrides), SalesWorkspace, ValidationReport,
+│   │                       join and shared-link cards
 │   ├── explorer/           Explorer shell, pages/ (Overview, Columns, Relationships, Trends, Ask), charts/, ask/
 │   ├── dashboard/          the generated dashboard: DashboardPage, KPIs, blocks, filters, drill, notes,
-│   │                       simulator, command palette, presentation, Ask dock, charts/
+│   │                       simulator, command palette, dimensions, sharing, presentation, Ask dock, charts/
 │   └── sales/              the sales dashboard (KpiGrid, TrendChart, BarList, GroupTable, insights, CSV export)
 └── lib/
     ├── api/                typed backend client (types mirror backend schemas), table tokens
     ├── pack/               exact decimal maths on the dashboard pack (BigInt): cube, findings, drivers, simulate
     ├── dashboard/          dashboard state (reducer, undo/redo, local storage), drill, brush, palette, PNG export
+    ├── share/              a Dashboard view in a link: token, limits, file fingerprint (M19)
     ├── explore/            explorer text, filters, chart geometry, samples
     ├── ask/                guided query builder, example questions, answer titles
     ├── insights/           sales insight sentences
@@ -111,4 +113,5 @@ Every business number is computed in Python with exact arithmetic (`Decimal`, sc
 | Generic datasets, explorer, Ask without LLM | `docs/superpowers/specs/2026-12-09-m11-generic-datasets-design.md` |
 | Dashboard pack: Python computes, browser combines | `docs/superpowers/specs/2026-12-10-m14-creative-dashboard-design.md` |
 | In-memory table cache with a random token | `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` |
+| A shared view travels in the link, not on a server | `docs/superpowers/specs/2026-12-24-m19-share-view-design.md` |
 | Hosting: Vercel + Render free | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |

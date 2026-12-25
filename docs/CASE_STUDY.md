@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.12.0 (December 2026).
+State described here: v0.14.0 (December 2026).
 
 ## The problem
 
@@ -11,10 +11,12 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 ## What it does
 
 1. **Read and clean.** Any CSV or XLSX table (sheet picker for workbooks). Each column gets a type (number, date, category, boolean, text, id) and a role. Title rows, totals rows and empty unnamed columns are found and removed, and every fix is listed in the visitor's language. Columns derived from another one (an age bracket built from an age, a country code next to the country name) are detected and kept out of the findings, because "age by age bracket" says nothing new.
-2. **Dashboard.** The first page is a generated dashboard: a headline, key figures, and up to six finding blocks (rankings, trends, distributions, shares, associations), ranked by how much they say. Click a bar or a word to filter everything, brush a time range, drill down, ask "Why?" for the exact drivers, rearrange blocks, undo and redo. The layout is remembered per file in the browser.
+2. **Dashboard.** The first page is a generated dashboard: a headline, key figures, and up to six finding blocks (rankings, trends, distributions, shares, associations), ranked by how much they say. Click a bar or a word to filter everything, brush a time range, drill down, ask "Why?" for the exact drivers, rearrange blocks, undo and redo. The visitor can choose which columns it compares. The layout is remembered per file in the browser.
 3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. An unclear question opens a guided builder instead of a guess.
 4. **Explore and export.** Column profiles, relationships (Spearman, Cramér's V), trends, and a CSV export of the filtered view with headers in the visitor's language. Retail sales files also get a dedicated sales dashboard (revenue, cost, margin).
 5. **Samples.** Three synthetic sample files (retail sales, customer survey, a deliberately messy Excel workbook) open on the Dashboard in about one second.
+6. **Join.** A second table (a list of countries, products, customers) adds its columns on a shared key. The app suggests the key pairs with their match share and lists the rows that found no match.
+7. **Share.** A link opens the same Dashboard view, with its filters and notes, in another browser. The view travels inside the link; no server keeps it.
 
 ## How the numbers stay exact
 
@@ -31,6 +33,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | No language model anywhere | A model can invent a figure. Findings are fixed rules with documented thresholds (`docs/METRICS.md`); Ask is a rule parser (`docs/ASK.md`). |
 | No accounts and no storage | A portfolio demo should open with no sign-up. Storing files would require authentication, retention and deletion first (`docs/SECURITY.md`). Files live in server memory only while the visitor works. |
 | RAM cache with random tokens | The first call parses the file and answers with a random token; later calls send the token instead of the file. Entries expire after 15 minutes idle or 2 hours, and the cache is capped at 150 MB. An expired token is answered 410 and the browser resends the file once. |
+| Shared views live in the link | A short link would need storage. The view is compressed into the part of the address after `#`, which browsers never send to a server. For a private file the recipient needs the same file, checked by fingerprint in the browser. |
 | Pinned samples | The three public samples stay parsed for the life of the process, with their default answers built at startup, so the first click is fast even on a free server. |
 | Hand-made SVG charts, no chart library | Smaller bundle and full control over accessibility (table view for every chart, keyboard navigation of bars). |
 | Own WebGL2 scene on the landing page | The first design used a third-party video whose licence did not cover reuse. The scene was written from scratch, with a still-image fallback for slow or software GPUs. |
@@ -48,10 +51,10 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 | Check | Result |
 |---|---|
-| Backend tests (pytest) | 656, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 501 |
-| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 124 pass, 2 skipped by design |
-| Lighthouse mobile, local production build | See `docs/DEPLOYMENT.md` "M16 release checks" |
+| Backend tests (pytest) | 725, coverage 98 % (CI floor 90 %) |
+| Frontend unit tests (Vitest) | 599 |
+| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 176 pass, 2 skipped by design |
+| Lighthouse mobile, local production build | See `docs/DEPLOYMENT.md` "M18 timings" |
 
 ## Measured speed (live, free Render instance)
 
@@ -73,7 +76,8 @@ Details and every run: `docs/DEPLOYMENT.md`.
 
 ## Limits
 
-- One table at a time: no joins between files yet.
+- Joins add columns from one lookup table on one shared key; joined tables can't be shared by link.
+- A shared link cannot be revoked, and anyone who has it can read the column names, filters and notes in it.
 - 5 MB per file, 50,000 rows, 200 columns, 1,000,000 cells (300,000 for XLSX).
 - Ask understands a fixed grammar and the file's real column names; column names are not translated.
 - Three languages: English, Spanish, French.

@@ -81,7 +81,7 @@ test.describe("join", () => {
     await expect(page.getByRole("button", { name: "Add columns from another file" })).toBeVisible();
     // A 410 is the planned recovery path: parallel workers share the 8-entry
     // table cache, an evicted token is resent as the sample (or re-joined).
-    expect(errors.filter((e) => !e.includes("status of 410"))).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("own files: a lookup key with duplicates is refused", async ({ page }) => {
