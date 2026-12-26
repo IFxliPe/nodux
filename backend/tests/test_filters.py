@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from app.core.errors import AppError
+from app.services.calculated import extend_table, parse_calculated
 from app.services.filters import FilterClause, apply_filters, parse_filters
 from app.services.typing_rules import type_table
 
@@ -104,3 +105,16 @@ def test_parse_filters_rejects(value):
     with pytest.raises(AppError) as err:
         parse_filters(value)
     assert err.value.code == "invalid_filter"
+
+
+def test_filter_on_calculated_columns():
+    columns = parse_calculated(json.dumps([
+        {"type": "formula", "name": "double", "formula": "spend*2"},
+        {"type": "date_part", "name": "month", "column": "day", "part": "month", "locale": "en"},
+    ]))
+    table = extend_table(_typed(), columns)
+    january = apply_filters(table, [FilterClause(column="month", op="eq", value="January")])
+    assert january.frame["double"].tolist() == [20.0, 41.0]
+    assert january.calculated == ("double", "month")
+    large = apply_filters(table, [FilterClause(column="double", op="gte", value=80)])
+    assert large.frame["month"].tolist() == ["March", "March"]

@@ -211,6 +211,13 @@ def score_candidates(
     return sorted(candidates, key=lambda c: (-c.score, c.id))
 
 
+def key_measures(typed: TypedTable) -> list[str]:
+    """The measures of the cube: calculated ones first (the visitor asked for them), 6 in all."""
+    measures = measures_of(typed)
+    first = [name for name in measures if name in typed.calculated]
+    return (first + [name for name in measures if name not in typed.calculated])[:MAX_MEASURES]
+
+
 def _ranked_options(
     typed: TypedTable, measures: list[str], scorer: EtaScorer
 ) -> list[tuple[str, str, bool]]:
@@ -225,7 +232,11 @@ def _ranked_options(
 
     order = {option: i for i, option in enumerate(options)}
     weak = {option: is_weak(typed, option[0]) for option in options}
-    ranked = sorted(options, key=lambda option: (option[1] == "scale", weak[option], -best(option), order[option]))
+    added = {option: option[1] != "scale" and option[0] in typed.calculated for option in options}
+    ranked = sorted(
+        options,
+        key=lambda option: (not added[option], option[1] == "scale", weak[option], -best(option), order[option]),
+    )
     return [(name, kind, weak[(name, kind)]) for name, kind in ranked]
 
 
@@ -236,9 +247,10 @@ def key_options(typed: TypedTable, scorer: EtaScorer | None = None) -> list[tupl
     rating scales come after them (a scale against another scale repeats
     their Spearman association). Weak dimensions (M15b) come after every
     other dimension; a measure's own brackets do not count as a score.
+    Calculated dimensions (M20) come before all others.
     """
     scorer = scorer or EtaScorer(typed)
-    return _ranked_options(typed, measures_of(typed)[:MAX_MEASURES], scorer)
+    return _ranked_options(typed, key_measures(typed), scorer)
 
 
 def _chosen_dimensions(
@@ -283,7 +295,7 @@ def select_keys(
     key_options(typed), so the ranking is not computed twice.
     """
     scorer = scorer or EtaScorer(typed)
-    measures = measures_of(typed)[:MAX_MEASURES]
+    measures = key_measures(typed)
     if options is None:
         options = _ranked_options(typed, measures, scorer)
     time = time_key(typed)

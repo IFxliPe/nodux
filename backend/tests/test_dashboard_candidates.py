@@ -1,17 +1,22 @@
 """Candidate scoring and key column selection for the dashboard pack."""
 
+import json
 import random
 
 import pandas as pd
 import pytest
 
+from app.services.calculated import extend_table, parse_calculated
 from app.services.dashboard_candidates import (
     MAX_KEY_DIMENSIONS,
     MAX_MEASURES,
     KeyColumns,
+    key_measures,
+    key_options,
     score_candidates,
     select_keys,
 )
+from app.services.explore import measures_of
 from tests.pack_helpers import SURVEY, typed, typed_sample
 
 
@@ -279,3 +284,34 @@ def test_invalid_keys(chosen, field):
         select_keys(typed_sample(SURVEY), chosen=chosen)
     assert info.value.status == 422 and info.value.code == "invalid_keys"
     assert info.value.details[0].field == field
+
+
+def _extend(table, *definitions):
+    return extend_table(table, parse_calculated(json.dumps(list(definitions))))
+
+
+def test_calculated_measure_always_in():
+    rng = random.Random(3)
+    data = {f"m{i}": [str(rng.randint(1, 900) / 10) for _ in range(60)] for i in range(8)}
+    data["zero"] = ["0" if i % 2 else "1.5" for i in range(60)]
+    table = _extend(typed(data), {"type": "formula", "name": "ratio", "formula": "m0/zero"})
+    assert table.frame["ratio"].isna().sum() == 30
+    keys = select_keys(table)
+    assert len(keys.measures) == MAX_MEASURES
+    assert keys.measures[0] == "ratio"
+    assert keys.measures[1:] == measures_of(table)[: MAX_MEASURES - 1]
+
+
+def test_calculated_dimension_is_a_key():
+    table = _extend(
+        typed_sample(SURVEY),
+        {"type": "date_part", "name": "weekday", "column": "submitted_at", "part": "weekday", "locale": "en"},
+    )
+    assert key_options(table)[0][:2] == ("weekday", "category")
+    assert select_keys(table).dimensions[0] == ("weekday", "category")
+
+
+def test_no_calculated_same_options():
+    table = typed_sample(SURVEY)
+    assert key_measures(table) == measures_of(table)[:MAX_MEASURES]
+    assert [name for name, _, _ in key_options(table)][:3] == ["subscribed", "gender", "country"]

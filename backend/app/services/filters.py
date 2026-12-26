@@ -127,5 +127,9 @@ def apply_filters(typed: TypedTable, clauses: list[FilterClause]) -> TypedTable:
     for clause in clauses:
         mask &= _mask(typed, clause)
     return TypedTable(
-        frame=typed.frame[mask], typing=typed.typing, overridden=typed.overridden, derived=typed.derived
+        frame=typed.frame[mask],
+        typing=typed.typing,
+        overridden=typed.overridden,
+        derived=typed.derived,
+        calculated=typed.calculated,
     )

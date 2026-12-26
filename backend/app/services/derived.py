@@ -126,7 +126,9 @@ def _readability(series: pd.Series) -> tuple[float, float]:
     return (digits / chars if chars else 1.0, -(chars / len(distinct)) if distinct else 0.0)
 
 
-def _find_codes(frame: pd.DataFrame, factorised: Factorised) -> tuple[tuple[str, str], ...]:
+def _find_codes(
+    frame: pd.DataFrame, factorised: Factorised, prefer: frozenset[str] = frozenset()
+) -> tuple[tuple[str, str], ...]:
     dimensions = list(factorised)
     # Without blanks, a 1:1 pair must have the same number of values: a free first check.
     complete = {d: bool((codes >= 0).all()) for d, (codes, _) in factorised.items()}
@@ -155,19 +157,22 @@ def _find_codes(frame: pd.DataFrame, factorised: Factorised) -> tuple[tuple[str,
     for members in groups.values():
         if len(members) < 2:
             continue
-        label = min(members, key=lambda m: (*_readability(frame[m]), position[m]))
+        label = min(members, key=lambda m: (m not in prefer, *_readability(frame[m]), position[m]))
         pairs.extend((member, label) for member in members if member != label)
     return tuple(sorted(pairs, key=lambda pair: position[pair[0]]))
 
 
-def find_derived(frame: pd.DataFrame, dimensions: list[str], measures: list[str]) -> DerivedColumns:
+def find_derived(
+    frame: pd.DataFrame, dimensions: list[str], measures: list[str], prefer: frozenset[str] = frozenset()
+) -> DerivedColumns:
     """`frame` is the typed frame; `dimensions` (>= 2 distinct values) and
-    `measures` are in column order."""
+    `measures` are in column order. A column in `prefer` (one the visitor
+    calculated) is kept before a more readable one that maps to it."""
     if len(frame) < MIN_ROWS:
         return DerivedColumns(order=tuple(frame.columns))
     factorised = {d: _codes(frame[d]) for d in dimensions}
     return DerivedColumns(
         brackets=frozenset(_find_brackets(frame, factorised, measures)),
-        codes=_find_codes(frame, factorised),
+        codes=_find_codes(frame, factorised, prefer),
         order=tuple(frame.columns),
     )

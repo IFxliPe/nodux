@@ -90,6 +90,8 @@ class TypedTable:
     overridden: list[str]
     # Whole-file answer (found before any filter): brackets and code/label pairs.
     derived: DerivedColumns = field(default_factory=DerivedColumns)
+    # Columns the visitor added (M20, services/calculated.py), in order.
+    calculated: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------- helpers
@@ -311,6 +313,17 @@ def _convert(values: pd.Series, typing: ColumnTyping) -> pd.Series:
     return clean
 
 
+def derived_of(
+    frame: pd.DataFrame, typing: dict[str, ColumnTyping], prefer: frozenset[str] = frozenset()
+) -> DerivedColumns:
+    """find_derived over the columns of a typed frame, by their roles."""
+    dimensions = [
+        c for c in frame.columns if ROLE_OF[typing[c].kind] == "dimension" and frame[c].nunique(dropna=True) >= 2
+    ]
+    measures = [c for c in frame.columns if ROLE_OF[typing[c].kind] == "measure"]
+    return find_derived(frame, dimensions, measures, prefer)
+
+
 def type_table(frame: pd.DataFrame, overrides: dict[str, ColumnKind] | None = None) -> TypedTable:
     overrides = overrides or {}
     unknown = [column for column in overrides if column not in frame.columns]
@@ -330,14 +343,9 @@ def type_table(frame: pd.DataFrame, overrides: dict[str, ColumnKind] | None = No
             typing[column] = infer_column(column, values)
         columns[column] = _convert(values, typing[column])
     typed = pd.DataFrame(columns, index=frame.index)
-    dimensions = [
-        c for c in frame.columns
-        if ROLE_OF[typing[c].kind] == "dimension" and typed[c].nunique(dropna=True) >= 2
-    ]
-    measures = [c for c in frame.columns if ROLE_OF[typing[c].kind] == "measure"]
     return TypedTable(
         frame=typed,
         typing=typing,
         overridden=[c for c in frame.columns if c in overrides],
-        derived=find_derived(typed, dimensions, measures),
+        derived=derived_of(typed, typing),
     )
