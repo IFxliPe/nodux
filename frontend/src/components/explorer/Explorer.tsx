@@ -40,11 +40,13 @@ type Props = {
   onBack(): void;
   /** The view of the link this table was opened with (M19). */
   shared: SharedView | null;
-  /** Something to say about that link, above the page. */
+  /** Something to say about that link or the calculated columns, above the page. */
   notice: string | null;
   onLeaveShared(kept: boolean): void;
   /** Opens the form for a calculated column; missing when there is none. */
   onAddColumn?: () => void;
+  /** It opened by itself: the focus goes to the page title. */
+  focusOnOpen?: boolean;
 };
 
 /**
@@ -62,6 +64,7 @@ export function Explorer({
   notice,
   onLeaveShared,
   onAddColumn,
+  focusOnOpen = false,
 }: Props) {
   const { t, locale } = useAppText();
   const e = t.explorer;
@@ -77,6 +80,9 @@ export function Explorer({
     sheet: string | null;
     overrides: KindOverrides;
   } | null>(null);
+  useEffect(() => {
+    if (focusOnOpen) heading.current?.focus();
+  }, [focusOnOpen]);
   const filters = request.filters;
   const askAnswer =
     askState &&

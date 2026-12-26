@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 
 import {
   OVERRIDE_KINDS,
@@ -8,6 +8,8 @@ import {
   type KindOverrides,
   type ProfileResponse,
 } from "@/lib/api/exploreTypes";
+import { describeCalculated } from "@/lib/calculated/text";
+import type { Calculated } from "@/lib/calculated/types";
 import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
 import { formatCount, formatPct } from "@/lib/format";
 import { fill } from "@/lib/i18n/app";
@@ -24,8 +26,8 @@ type Props = {
   onOverrides(overrides: KindOverrides): void;
   onExplore(): void;
   onSales(): void;
-  /** Shown below the column table (the join section). */
-  children?: ReactNode;
+  /** The calculated columns in the profile: their type follows from their definition. */
+  calculated: Calculated[];
 };
 
 /** Overrides the backend applied, read back from the profile. */
@@ -54,12 +56,13 @@ export function ProfileView({
   onOverrides,
   onExplore,
   onSales,
-  children,
+  calculated,
 }: Props) {
   const { t, locale } = useAppText();
   const applied = appliedOverrides(profile);
   const [draft, setDraft] = useState<KindOverrides>(applied);
   const sheetId = useId();
+  const definitions = new Map(calculated.map((item) => [item.name, item]));
   const changed = !sameOverrides(draft, applied);
 
   function setKind(column: string, kind: string) {
@@ -166,48 +169,55 @@ export function ProfileView({
               </tr>
             </thead>
             <tbody>
-              {profile.columns.map((column) => (
-                <tr key={column.name} className="border-b border-line last:border-b-0 align-top">
-                  <th scope="row" className="px-3 py-2 font-medium break-all">
-                    {column.name}
-                  </th>
-                  <td className="px-3 py-2">
-                    <span className="whitespace-nowrap">{kindLabel(t, column.kind)}</span>
-                    {column.overridden && <span className="text-fg-mute"> {t.profile.changed}</span>}
-                    {column.warnings.length > 0 && (
-                      <ul className="mt-1 text-warn">
-                        {column.warnings.map((code) => (
-                          <li key={code}>{columnWarningLabel(t, code)}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatPct(column.missing_pct, locale)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatCount(column.distinct, locale)}</td>
-                  <td className="px-3 py-2 text-fg-soft">
-                    {column.top_values
-                      .slice(0, 3)
-                      .map((v) => v.value)
-                      .join(", ") || "—"}
-                  </td>
-                  <td className="px-3 py-2">
-                    <select
-                      aria-label={fill(t.profile.typeOf, { column: column.name })}
-                      value={draft[column.name] ?? ""}
-                      disabled={busy}
-                      onChange={(event) => setKind(column.name, event.target.value)}
-                      className="min-h-11 w-full border border-line bg-surface px-2 text-fg"
-                    >
-                      <option value="">{t.profile.auto}</option>
-                      {OVERRIDE_KINDS.map((kind) => (
-                        <option key={kind} value={kind}>
-                          {kindLabel(t, kind)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
+              {profile.columns.map((column) => {
+                const definition = definitions.get(column.name);
+                return (
+                  <tr key={column.name} className="border-b border-line last:border-b-0 align-top">
+                    <th scope="row" className="px-3 py-2 font-medium break-all">
+                      {column.name}
+                    </th>
+                    <td className="px-3 py-2">
+                      <span className="whitespace-nowrap">{kindLabel(t, column.kind)}</span>
+                      {column.overridden && <span className="text-fg-mute"> {t.profile.changed}</span>}
+                      {column.warnings.length > 0 && (
+                        <ul className="mt-1 text-warn">
+                          {column.warnings.map((code) => (
+                            <li key={code}>{columnWarningLabel(t, code)}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatPct(column.missing_pct, locale)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatCount(column.distinct, locale)}</td>
+                    <td className="px-3 py-2 text-fg-soft">
+                      {column.top_values
+                        .slice(0, 3)
+                        .map((v) => v.value)
+                        .join(", ") || "—"}
+                    </td>
+                    <td className="px-3 py-2">
+                      {definition ? (
+                        <span className="text-fg-soft break-words">{describeCalculated(t, definition)}</span>
+                      ) : (
+                        <select
+                          aria-label={fill(t.profile.typeOf, { column: column.name })}
+                          value={draft[column.name] ?? ""}
+                          disabled={busy}
+                          onChange={(event) => setKind(column.name, event.target.value)}
+                          className="min-h-11 w-full border border-line bg-surface px-2 text-fg"
+                        >
+                          <option value="">{t.profile.auto}</option>
+                          {OVERRIDE_KINDS.map((kind) => (
+                            <option key={kind} value={kind}>
+                              {kindLabel(t, kind)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -219,7 +229,6 @@ export function ProfileView({
           {t.profile.applyTypes}
         </button>
       </form>
-      {children}
     </section>
   );
 }

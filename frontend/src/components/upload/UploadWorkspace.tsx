@@ -6,10 +6,12 @@ import { ApiError, forgetJoinSides, forgetTable, profileDataset } from "@/lib/ap
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import type { JoinRecipe, JoinResponse, JoinSummary } from "@/lib/api/joinTypes";
 import { rememberCalculated, rememberSample } from "@/lib/api/tableTokens";
-import { mergeLists, profileWithSaved, type FetchProfile } from "@/lib/calculated/flow";
+import { canCalculate, mergeLists, profileWithSaved, type FetchProfile } from "@/lib/calculated/flow";
 import { loadCalculated, saveCalculated } from "@/lib/calculated/storage";
 import { calculatedError } from "@/lib/calculated/text";
 import type { Calculated } from "@/lib/calculated/types";
+import { rememberKeys } from "@/lib/dashboard/loadPack";
+import { askNewLayout, forgetColumn } from "@/lib/dashboard/storage";
 import { dropDraft } from "@/lib/dashboard/useDashboardState";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
@@ -20,6 +22,7 @@ import { useDelayedFlag } from "@/lib/useDelayedFlag";
 
 import { Explorer } from "@/components/explorer/Explorer";
 
+import { CalculatedSection } from "./CalculatedSection";
 import { JoinBanner } from "./JoinBanner";
 import { JoinSection } from "./JoinSection";
 import { ProfileView } from "./ProfileView";
@@ -30,7 +33,8 @@ type View = "profile" | "explore" | "sales";
 
 type Status =
   | { kind: "idle" }
-  | { kind: "loading"; name: string }
+  /** `quiet`: the form that asked shows the progress and the error itself. */
+  | { kind: "loading"; name: string; quiet?: boolean }
   | { kind: "error"; name: string; message: string };
 
 /** The calculated columns in the profile; `borrowed`: a shared link brought
@@ -51,6 +55,8 @@ type ProfileOptions = {
   keepProfile?: boolean;
   /** The list comes from a shared link. */
   borrowed?: boolean;
+  /** A column is added or removed: the caller shows what happens. */
+  quiet?: boolean;
 };
 
 /** A message to show, or null when another request took over. */
@@ -110,6 +116,10 @@ export function UploadWorkspace() {
   const [columns, setColumns] = useState<Columns>(NO_COLUMNS);
   // Saved columns that do not fit this table any more.
   const [refused, setRefused] = useState(false);
+  // The form for a calculated column is open, and where it was opened from.
+  const [adding, setAdding] = useState<"profile" | "dashboard" | null>(null);
+  // The explorer opens again without its button being pressed: it takes the focus.
+  const [returned, setReturned] = useState<{ note: string | null } | null>(null);
   // Bumped on every new profile so the column table drops its draft.
   const [profileKey, setProfileKey] = useState(0);
   const [view, setView] = useState<View>("profile");
@@ -179,7 +189,7 @@ export function UploadWorkspace() {
     nextSheet: string | null,
     nextOverrides: KindOverrides,
     asked: AskedColumns,
-    { keepProfile = false, borrowed = false }: ProfileOptions = {},
+    { keepProfile = false, borrowed = false, quiet = false }: ProfileOptions = {},
   ): Promise<ProfileOutcome> {
     requestRef.current?.abort();
     const controller = new AbortController();
@@ -192,9 +202,11 @@ export function UploadWorkspace() {
     setSheet(nextSheet);
     setOverrides(nextOverrides);
     setView("profile");
-    setRefused(false);
+    setReturned(null);
+    if (!quiet) setRefused(false);
+    if (!keepProfile || nextSheet !== sheet) setAdding(null);
     if (!keepProfile) setProfile(null);
-    setStatus({ kind: "loading", name: next.name });
+    setStatus({ kind: "loading", name: next.name, quiet });
     const fetchProfile: FetchProfile = (calculated) =>
       profileDataset(next, { sheet: nextSheet, overrides: nextOverrides, calculated }, controller.signal);
     try {
@@ -211,7 +223,7 @@ export function UploadWorkspace() {
       setProfile(result);
       setSheet(result.sheet);
       lastGoodRef.current = { sheet: result.sheet, overrides: nextOverrides };
-      setProfileKey((k) => k + 1);
+      if (!quiet) setProfileKey((k) => k + 1);
       setStatus({ kind: "idle" });
       return { profile: result };
     } catch (error: unknown) {
@@ -225,9 +237,9 @@ export function UploadWorkspace() {
         // to it, and remount the column table so its selects show it too.
         setSheet(lastGoodRef.current.sheet);
         setOverrides(lastGoodRef.current.overrides);
-        setProfileKey((k) => k + 1);
+        if (!quiet) setProfileKey((k) => k + 1);
       }
-      setStatus({ kind: "error", name: next.name, message });
+      setStatus(quiet ? { kind: "idle" } : { kind: "error", name: next.name, message });
       return { error: message };
     }
   }
@@ -255,6 +267,7 @@ export function UploadWorkspace() {
     setProfile(result);
     setColumns(NO_COLUMNS);
     setRefused(false);
+    setAdding(null);
     lastGoodRef.current = { sheet: null, overrides: {} };
     setProfileKey((k) => k + 1);
     setStatus({ kind: "idle" });
@@ -273,6 +286,46 @@ export function UploadWorkspace() {
     void runProfile(active.main, active.mainSheet, active.mainOverrides, active.mainCalculated);
   }
 
+  /** Ask for the table with this list; when it works, it is the visitor's own. */
+  async function changeColumns(list: Calculated[], removed: string | null): Promise<string | null> {
+    if (!file) return "";
+    const outcome = await runProfile(file, sheet, lastGoodRef.current.overrides, list, { keepProfile: true, quiet: true });
+    if ("error" in outcome) return outcome.error ?? "";
+    clearLink();
+    const { fingerprint } = outcome.profile;
+    if (!fingerprint) return null;
+    saveCalculated(fingerprint, list);
+    if (removed !== null) {
+      forgetColumn(fingerprint, removed);
+      rememberKeys(file, sheet, null);
+    }
+    askNewLayout(fingerprint);
+    return null;
+  }
+
+  async function addColumn(item: Calculated): Promise<string | null> {
+    const problem = await changeColumns([...ownColumns(), item], null);
+    if (problem === null) closeForm(fill(t.calculated.added, { name: item.name }));
+    return problem;
+  }
+
+  const removeColumn = (name: string) =>
+    changeColumns(
+      ownColumns().filter((item) => item.name !== name),
+      name,
+    );
+
+  /** Back to where the form was opened from. */
+  function closeForm(note: string | null) {
+    if (adding === "dashboard") openExplorer(note);
+    setAdding(null);
+  }
+
+  function openExplorer(note: string | null) {
+    setReturned({ note });
+    setView("explore");
+  }
+
   /** The Dashboard of a link was kept as the visitor's own, or left. */
   function leaveShared(kept: boolean) {
     const own = ownColumns();
@@ -285,7 +338,7 @@ export function UploadWorkspace() {
     }
     void (async () => {
       const outcome = await runProfile(file, sheet, overrides, loadCalculated, { keepProfile: true });
-      if ("profile" in outcome) setView("explore");
+      if ("profile" in outcome) openExplorer(null);
     })();
   }
 
@@ -398,10 +451,25 @@ export function UploadWorkspace() {
         overrides={overrides}
         totalRows={profile.rows}
         cleanedCount={profile.notices.length}
-        onBack={() => setView("profile")}
+        onBack={() => {
+          setReturned(null);
+          setView("profile");
+        }}
         shared={link?.kind === "open" ? link.view : null}
-        notice={link?.kind === "notice" ? t.share[link.text] : refused ? t.calculated.savedRefused : null}
+        notice={
+          returned?.note ??
+          (link?.kind === "notice" ? t.share[link.text] : refused ? t.calculated.savedRefused : null)
+        }
+        focusOnOpen={returned !== null}
         onLeaveShared={leaveShared}
+        onAddColumn={
+          canCalculate(profile)
+            ? () => {
+                setAdding("dashboard");
+                setView("profile");
+              }
+            : undefined
+        }
       />
     );
   }
@@ -409,7 +477,7 @@ export function UploadWorkspace() {
   const waiting = link?.kind === "waiting" ? link : null;
   const messages = (
     <div aria-live="polite" className={waiting ? "mt-3" : "mt-6 min-h-6"}>
-      {status.kind === "loading" && (
+      {status.kind === "loading" && !status.quiet && (
         <>
           <p className="text-fg-soft">{fill(t.upload.reading, { name: status.name })}</p>
           {slow && <p className="mt-1 text-small text-fg-mute">{t.upload.slowHint}</p>}
@@ -526,18 +594,44 @@ export function UploadWorkspace() {
           }}
           onExplore={() => setView("explore")}
           onSales={() => setView("sales")}
-        >
-          {join === null && (
-            <JoinSection
-              key={profileKey}
-              main={file}
-              mainSheet={sheet}
-              mainProfile={profile}
-              busy={busy}
-              onJoined={joined}
-            />
-          )}
-        </ProfileView>
+          calculated={columns.list}
+        />
+      )}
+
+      {file && profile && refused && (
+        <p role="status" className="mt-10 max-w-2xl border border-warn/60 px-4 py-3">
+          {t.calculated.savedRefused}
+        </p>
+      )}
+
+      {file && profile && canCalculate(profile) && (
+        <CalculatedSection
+          key={profile.fingerprint}
+          profile={profile}
+          list={columns.list}
+          borrowed={columns.borrowed}
+          busy={busy}
+          open={adding !== null}
+          onOpenChange={(open) => (open ? setAdding("profile") : closeForm(null))}
+          onAdd={addColumn}
+          onRemove={removeColumn}
+        />
+      )}
+
+      {file && profile && join === null && (
+        <JoinSection
+          // the counter alone is also the key of the column table above
+          key={`join-${profileKey}`}
+          main={file}
+          mainSheet={sheet}
+          // a join reads the file's own columns
+          mainProfile={{
+            ...profile,
+            columns: profile.columns.filter((column) => !columns.list.some((item) => item.name === column.name)),
+          }}
+          busy={busy}
+          onJoined={joined}
+        />
       )}
     </div>
   );

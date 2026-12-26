@@ -96,6 +96,7 @@ export function DashboardPage({
   onOpenAsk,
   shared,
   onLeaveShared,
+  onAddColumn,
 }: Props) {
   const { t } = useAppText();
   const d = t.dashboard;
@@ -187,6 +188,7 @@ export function DashboardPage({
       onPickExplore={onPickExplore}
       onClearExploreFilters={onClearExploreFilters}
       onOpenAsk={onOpenAsk}
+      onAddColumn={onAddColumn}
       shared={sharedSource}
       onKept={(keys) => {
         rememberKeys(file, sheet, keys);
@@ -234,6 +236,7 @@ function Dashboard({
   onPickExplore,
   onClearExploreFilters,
   onOpenAsk,
+  onAddColumn,
   shared,
   onKept,
   onOwn,
@@ -248,6 +251,7 @@ function Dashboard({
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
   onOpenAsk(): void;
+  onAddColumn?: () => void;
   shared: SharedSource | null;
   /** The shared view is saved as the visitor's own, with these keys. */
   onKept(keys: string[] | null): void;
@@ -543,6 +547,7 @@ function Dashboard({
     // while other key columns load, the state is still that of the old ones
     if (!rebuilding) items.splice(1, 0, { id: "a:share", group: "actions", label: t.share.command, run: openShare });
     if (canChoose) items.push({ id: "a:dims", group: "actions", label: d.chooseDimensions, run: openDims });
+    if (onAddColumn) items.push({ id: "a:column", group: "actions", label: t.calculated.command, run: onAddColumn });
     for (const { column } of spareOptions.slice(0, KEY_COMMANDS_MAX))
       items.push({
         id: `k:${column}`,
@@ -746,6 +751,11 @@ function Dashboard({
               onClick={openDims}
             >
               {d.dimensions}
+            </button>
+          )}
+          {onAddColumn && (
+            <button type="button" className="btn-secondary dv-toolbtn" onClick={onAddColumn}>
+              {t.calculated.button}
             </button>
           )}
           <button type="button" className="btn-secondary dv-toolbtn" onClick={() => window.print()}>
