@@ -1,13 +1,17 @@
 """Dashboard pack assembly: layout, KPIs, associations, extras, weak files."""
 
+import json
 import random
 
 import pandas as pd
+import pytest
 
 from app.schemas.dashboard import BlockCandidate, DashboardPack
+from app.services.calculated import extend_table, parse_calculated
 from app.services.dashboard_candidates import KeyColumns
 from app.services.dashboard_pack import LAYOUT_SIZE, MAX_POINTS, build_pack, pick_kpis, pick_layout
 from app.services.tabular import LoadedTable
+from app.services.typing_rules import type_table
 from tests.pack_helpers import RETAIL, SURVEY, load
 
 
@@ -163,6 +167,55 @@ def test_pick_layout_type_cap_skips_third_of_a_kind():
     cands = [_cand("distribution", 0.9 - i / 10, measure=f"m{i}") for i in range(3)]
     cands.append(_cand("rank_bars", 0.1, measure="m0", dimension="d"))
     assert [c.split(":")[0] for c in pick_layout(cands)] == ["distribution", "distribution", "rank_bars"]
+
+
+# --- M20: every calculated column gets a block ---------------------------------
+
+
+def test_pick_layout_gives_each_calculated_column_a_block():
+    cands = [_cand("rank_bars", 0.9 - i / 100, "abcdefg"[i], "gh"[i % 2]) for i in range(7)]
+    cands += [
+        _cand("share", 0.05, dimension="weekday"),
+        _cand("rank_bars", 0.03, "a", "weekday"),
+        _cand("rank_bars", 0.02, "revenue", "weekday"),
+        _cand("distribution", 0.01, "revenue"),
+        _cand("rank_bars", 0.005, "a", "band"),
+    ]
+    plain = [c.id for c in cands[:6]]
+    assert pick_layout(cands) == plain
+    # a comparison first, and one that uses both columns before the rest;
+    # it takes the last places, the headline stays
+    assert pick_layout(cands, ("revenue", "weekday")) == plain[:5] + ["rank_bars:revenue:weekday:-"]
+    assert pick_layout(cands, ("weekday", "band")) == plain[:4] + ["rank_bars:a:weekday:-", "rank_bars:a:band:-"]
+    # a column no candidate uses changes nothing
+    assert pick_layout(cands, ("ghost",)) == plain
+
+
+def test_pick_layout_fills_free_places_before_replacing():
+    cands = [_cand("distribution", 0.9 - i / 10, measure=f"m{i}") for i in range(4)]
+    assert pick_layout(cands, ("m3",)) == [cands[0].id, cands[1].id, cands[3].id]
+
+
+@pytest.mark.parametrize(
+    ("path", "definitions", "block"),
+    [
+        (
+            RETAIL,
+            [
+                {"type": "formula", "name": "revenue", "formula": "quantity * unit_price"},
+                {"type": "date_part", "name": "weekday", "column": "order_date", "part": "weekday", "locale": "en"},
+            ],
+            ("rank_bars", "revenue", "weekday"),
+        ),
+        (SURVEY, [{"type": "ranges", "name": "age range", "column": "age", "edges": ["30", "45"]}], ("share", "-", "age range")),
+    ],
+)
+def test_added_dimension_is_on_the_dashboard(path, definitions, block):
+    loaded = load(path, None)
+    typed = extend_table(type_table(loaded.frame, None), parse_calculated(json.dumps(definitions)))
+    pack = build_pack(loaded, path.name, path.read_bytes(), None, None, typed=typed)
+    assert len(pack.layout) == LAYOUT_SIZE == len(set(pack.layout))
+    assert ":".join((*block, "-")) in pack.layout
 
 
 # --- M18: chosen keys -------------------------------------------------------

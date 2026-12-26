@@ -28,10 +28,44 @@ POINT_SEED = 14
 OVERVIEW_ID = "overview:-:-:-"
 
 
-def pick_layout(candidates: list[BlockCandidate]) -> list[str]:
+def _uses(candidate: BlockCandidate, column: str) -> bool:
+    return column in (candidate.measure, candidate.dimension, candidate.second)
+
+
+def _with_added(
+    layout: list[BlockCandidate], candidates: list[BlockCandidate], added: tuple[str, ...]
+) -> list[BlockCandidate]:
+    """Every calculated column that has a candidate gets a block (M20).
+
+    The visitor asked for these columns, so they do not have to win a place
+    by score. A block that uses more of them, then a comparison, comes
+    first. The new blocks replace the last ones without a calculated
+    column; the headline stays.
+    """
+    wanted: list[BlockCandidate] = []
+    for column in added:
+        if any(_uses(block, column) for block in layout + wanted):
+            continue
+        options = [c for c in candidates if _uses(c, column)]
+        if options:
+            wanted.append(
+                max(options, key=lambda c: (sum(_uses(c, name) for name in added), c.type == "rank_bars", c.score))
+            )
+    layout = list(layout)
+    for index in range(len(layout) - 1, 0, -1):
+        if len(layout) + len(wanted) <= LAYOUT_SIZE:
+            break
+        if not any(_uses(layout[index], name) for name in added):
+            del layout[index]
+    room = LAYOUT_SIZE - len(layout)
+    return layout + wanted[max(0, len(wanted) - room) :]  # no room for all: the newest
+
+
+def pick_layout(candidates: list[BlockCandidate], added: tuple[str, ...] = ()) -> list[str]:
     """Greedy in score order: no dimension twice in a row, one association at
-    most, and at most MAX_PER_TYPE blocks of any type except rank_bars (variety)."""
-    layout: list[str] = []
+    most, and at most MAX_PER_TYPE blocks of any type except rank_bars (variety).
+    `added`: the calculated columns, which get a block each."""
+    layout: list[BlockCandidate] = []
     previous: str | None = None
     used: dict[str, int] = {}
     for candidate in candidates:
@@ -45,9 +79,9 @@ def pick_layout(candidates: list[BlockCandidate]) -> list[str]:
         if candidate.type != "rank_bars" and count >= MAX_PER_TYPE:
             continue
         used[candidate.type] = count + 1
-        layout.append(candidate.id)
+        layout.append(candidate)
         previous = candidate.dimension
-    return layout
+    return [block.id for block in _with_added(layout, candidates, added)]
 
 
 def pick_kpis(candidates: list[BlockCandidate], keys: KeyColumns) -> list[KpiSpec]:
@@ -114,7 +148,7 @@ def build_pack(
         for c in score_candidates(typed, key_cols, scorer)
         if all(name in known for name in (c.measure, c.dimension, c.second) if name is not None)
     ]
-    layout = pick_layout(candidates)
+    layout = pick_layout(candidates, typed.calculated)
     if all(c.type == "distribution" for c in candidates):
         # Weak file: nothing to compare or follow over time. The headline
         # describes the table; distributions follow.
