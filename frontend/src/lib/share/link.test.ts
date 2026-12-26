@@ -1,9 +1,9 @@
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { autoState, NOTE_MAX_CHARS, NOTES_MAX, type DashboardState, type Note } from "@/lib/dashboard/state";
-import { readState } from "@/lib/dashboard/storage";
+import { readState, toStored } from "@/lib/dashboard/storage";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 import { decodeView, encodeView, LINK_MAX_CHARS, shareUrl, tokenFromHash } from "./link";
@@ -32,7 +32,7 @@ function edited(): DashboardState {
 }
 
 async function tokenOf(state: DashboardState, notes = true): Promise<string> {
-  const result = await encodeView({ pack, overrides: { age: "category" }, state, notes });
+  const result = await encodeView({ pack, overrides: { age: "category" }, state, notes, calculated: [] });
   if (!("token" in result)) throw new Error(result.error);
   return result.token;
 }
@@ -70,7 +70,7 @@ describe("encodeView and decodeView", () => {
 
   it("cuts a long file name", async () => {
     const long = { ...pack, facts: { ...pack.facts, filename: "x".repeat(300) } };
-    const result = await encodeView({ pack: long, overrides: {}, state: auto, notes: true });
+    const result = await encodeView({ pack: long, overrides: {}, state: auto, notes: true, calculated: [] });
     const view = await decodeView((result as { token: string }).token);
     expect(view!.filename).toBe("x".repeat(200));
   });
@@ -78,21 +78,55 @@ describe("encodeView and decodeView", () => {
   it("refuses a view that is too long", async () => {
     const random = () => Array.from({ length: NOTE_MAX_CHARS }, () => String.fromCharCode(97 + Math.random() * 26)).join("");
     const notes = Array.from({ length: NOTES_MAX }, (_, i) => note(`n${i}`, random()));
-    expect(await encodeView({ pack, overrides: {}, state: { ...auto, notes }, notes: true })).toEqual({ error: "too_long" });
+    expect(await encodeView({ pack, overrides: {}, state: { ...auto, notes }, notes: true, calculated: [] })).toEqual({ error: "too_long" });
   });
 
   it("refuses a view that its reader would not inflate", async () => {
     // compresses to a short token, but unpacks above the reader's limit
     const notes = Array.from({ length: NOTES_MAX }, (_, i) => note(`n${i}`, "日".repeat(NOTE_MAX_CHARS * 2)));
-    expect(await encodeView({ pack, overrides: {}, state: { ...auto, notes }, notes: true })).toEqual({ error: "too_long" });
+    expect(await encodeView({ pack, overrides: {}, state: { ...auto, notes }, notes: true, calculated: [] })).toEqual({ error: "too_long" });
   });
 
   it("says when the browser cannot compress", async () => {
     const token = await tokenOf(auto);
     vi.stubGlobal("CompressionStream", undefined);
     vi.stubGlobal("DecompressionStream", undefined);
-    expect(await encodeView({ pack, overrides: {}, state: auto, notes: true })).toEqual({ error: "unsupported" });
+    expect(await encodeView({ pack, overrides: {}, state: auto, notes: true, calculated: [] })).toEqual({ error: "unsupported" });
     expect(await decodeView(token)).toBeNull();
+  });
+});
+
+describe("calculated columns in a link", () => {
+  const revenue = { type: "formula", name: "revenue", formula: "[quantity]*[unit_price]" } as const;
+  const weekday = { type: "date_part", name: "día", column: "order_date", part: "weekday", locale: "es" } as const;
+
+  it("link round-trips c", async () => {
+    const calculated = [revenue, weekday];
+    const made = await encodeView({ pack, overrides: {}, state: auto, notes: true, calculated });
+    expect((await decodeView((made as { token: string }).token))!.calculated).toEqual(calculated);
+  });
+
+  it("link without calculated equals the M19 token payload", async () => {
+    const token = await tokenOf(auto);
+    const raw = inflateRawSync(Buffer.from(token.slice(2), "base64url")).toString("utf-8");
+    expect(raw).toBe(
+      JSON.stringify({
+        f: pack.facts.fingerprint,
+        n: pack.facts.filename,
+        s: pack.facts.sheet,
+        o: { age: "category" },
+        d: toStored(auto),
+      }),
+    );
+  });
+
+  it.each([
+    ["null", null],
+    ["a text", "revenue"],
+    ["an unknown kind", [{ ...revenue, type: "sql" }]],
+    ["eleven columns", Array.from({ length: 11 }, () => revenue)],
+  ])("decodeView refuses a bad c: %s", async (_, c) => {
+    expect(await decodeView(payload({ c }))).toBeNull();
   });
 });
 
@@ -104,6 +138,7 @@ describe("decodeView refuses", () => {
       sheet: null,
       overrides: {},
       keys: null,
+      calculated: [],
       state: {},
     });
   });

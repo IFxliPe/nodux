@@ -3,7 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 import { autoState, type DashboardState } from "./state";
-import { hasStored, loadKeys, loadState, readState, saveState, STORAGE_PREFIX, toStored } from "./storage";
+import {
+  askNewLayout,
+  forgetColumn,
+  hasStored,
+  loadKeys,
+  loadState,
+  readState,
+  saveState,
+  STORAGE_PREFIX,
+  toStored,
+} from "./storage";
 
 const pack = fixtureCase("survey").pack;
 const retail = fixtureCase("retail").pack;
@@ -229,5 +239,106 @@ describe("hasStored", () => {
     saveState(fp, edited());
     expect(hasStored(fp)).toBe(true);
     expect(hasStored("other")).toBe(false);
+  });
+});
+
+const entry = () => JSON.parse(memory.data.get(STORAGE_PREFIX + fp) as string);
+const store = (raw: unknown) => memory.setItem(STORAGE_PREFIX + fp, JSON.stringify(raw));
+
+describe("forgetColumn", () => {
+  const note = (id: string, column: string | null, code: number | null) => ({ id, blockId: "share:-:country:-", column, code, text: id });
+  const pin = (id: string, change: object) => ({
+    id: `pin:${id}`,
+    question: id,
+    query: { measure: { agg: "count", column: null }, group_by: ["country"], time_grain: null, filters: [], sort: null, limit: null },
+    clauses: [],
+    ...change,
+  });
+  const base = pin("a", {}).query;
+
+  it("takes out what points at the column and keeps the rest", () => {
+    store({
+      ...toStored(edited()),
+      where: { x: [1], country: [3] },
+      notes: [note("n1", "x", 1), note("n2", "country", 3), note("n3", null, null)],
+      keys: ["x", "country"],
+      drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 3, by: "x" }] },
+      pins: [
+        pin("country", {}),
+        pin("measure", { query: { ...base, measure: { agg: "mean", column: "x" } } }),
+        pin("group", { query: { ...base, group_by: ["x"] } }),
+        pin("filter", { query: { ...base, filters: [{ column: "x", op: "eq", value: "a" }] } }),
+        pin("clause", { clauses: [{ column: "x", op: "eq", value: "a" }] }),
+      ],
+    });
+    forgetColumn(fp, "x");
+    const raw = entry();
+    expect(raw.where).toEqual({ country: [3] });
+    expect(raw.notes.map((n: { id: string }) => n.id)).toEqual(["n2", "n3"]);
+    expect(raw.keys).toEqual(["country"]);
+    expect(raw.drill).toBeNull();
+    expect(raw.pins.map((p: { id: string }) => p.id)).toEqual(["pin:country"]);
+    expect(raw.blocks).toEqual(edited().blocks);
+  });
+
+  it("keeps a drill path on other columns, drops one on a block of the column", () => {
+    const steps = [{ dimension: "country", code: 3, by: "gender" }];
+    store({ ...toStored(edited()), drill: { blockId: "share:-:country:-", steps } });
+    forgetColumn(fp, "x");
+    expect(entry().drill).toEqual({ blockId: "share:-:country:-", steps });
+    store({ ...toStored(edited()), drill: { blockId: "rank_bars:x:country:-", steps } });
+    forgetColumn(fp, "x");
+    expect(entry().drill).toBeNull();
+  });
+
+  it("the only key gone means automatic keys", () => {
+    store({ ...toStored(edited()), keys: ["x"] });
+    forgetColumn(fp, "x");
+    expect(entry().keys).toBeNull();
+  });
+
+  it("does nothing without an entry, or with a broken one", () => {
+    forgetColumn(fp, "x");
+    expect(memory.data.size).toBe(0);
+    store({ version: 3, where: 1, notes: "x", pins: [null], drill: 4, keys: 5 });
+    expect(() => forgetColumn(fp, "x")).not.toThrow();
+  });
+});
+
+describe("askNewLayout", () => {
+  it("asks for a new layout", () => {
+    const auto = autoState(pack);
+    const kept = { ...auto.blocks[1], view: "table" as const };
+    const note = { id: "n1", blockId: kept.id, column: null, code: null, text: "still here" };
+    // as saved before the first block existed
+    saveState(fp, { ...auto, blocks: [kept, ...auto.blocks.slice(2)], where: { country: [3] }, notes: [note] });
+    expect(loadState(fp, pack)!.blocks).toHaveLength(auto.blocks.length - 1);
+
+    askNewLayout(fp);
+    const state = loadState(fp, pack)!;
+    expect(state.blocks).toEqual(auto.blocks.map((b) => (b.id === kept.id ? kept : b)));
+    expect(state.where).toEqual({ country: [3] });
+    expect(state.notes).toEqual([note]);
+    // asked again until something is saved
+    expect(loadState(fp, pack)).toEqual(state);
+
+    saveState(fp, { ...state, blocks: state.blocks.slice(1) });
+    expect(loadState(fp, pack)!.blocks).toEqual(state.blocks.slice(1));
+  });
+
+  it("keeps notes and filters when no old block is left", () => {
+    const auto = autoState(pack);
+    const note = { id: "n1", blockId: "rank_bars:gone:gone:-", column: null, code: null, text: "loose" };
+    store({ ...toStored(auto), blocks: [{ id: note.blockId }], where: { country: [3] }, notes: [note] });
+    askNewLayout(fp);
+    const state = loadState(fp, pack)!;
+    expect(state.blocks).toEqual(auto.blocks);
+    expect(state.where).toEqual({ country: [3] });
+    expect(state.notes).toEqual([note]);
+  });
+
+  it("writes nothing for a file without a dashboard", () => {
+    askNewLayout(fp);
+    expect(memory.data.size).toBe(0);
   });
 });

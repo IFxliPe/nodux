@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { ApiError, dashboardPack } from "@/lib/api/client";
-import { joinFor, sampleFor } from "@/lib/api/tableTokens";
+import { calculatedFor, joinFor, sampleFor } from "@/lib/api/tableTokens";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
@@ -972,6 +972,7 @@ function Dashboard({
           <ShareDialog
             pack={pack}
             overrides={source.overrides}
+            calculated={calculatedFor(source.file)}
             state={state}
             sample={sample}
             joined={joined}

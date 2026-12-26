@@ -8,10 +8,12 @@ import { AGGS, TIME_GRAINS, type AskQuery } from "@/lib/api/askTypes";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
 import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { TimeRange, Where } from "@/lib/pack/cube";
+import { parseCandidate } from "@/lib/pack/findings";
 
 import { validCustom } from "./customBlocks";
 import { chosenKeys } from "./keys";
 import {
+  autoState,
   isPinId,
   NOTE_MAX_CHARS,
   NOTES_MAX,
@@ -185,8 +187,14 @@ export function loadKeys(fingerprint: string): string[] | null {
   return storedKeys(readEntry(fingerprint)?.keys);
 }
 
+/** The stored dashboard on this pack. When a new layout was asked for, it is
+ * the automatic one with the edits that still fit. */
 export function loadState(fingerprint: string, pack: DashboardPack): DashboardState | null {
-  return readState(readEntry(fingerprint), pack);
+  const raw = readEntry(fingerprint);
+  if (raw?.relayout !== true) return readState(raw, pack);
+  // none of the old blocks may be left: the filters and notes still count
+  const state = readState(raw, pack) ?? readState({ ...raw, blocks: autoState(pack).blocks }, pack);
+  return state && rekey({ past: [], present: state, future: [] }, pack, pack).present;
 }
 
 /** A written state checked against a pack: unknown blocks, columns, codes
@@ -238,11 +246,7 @@ export function resetKeys(fingerprint: string, auto: DashboardPack): void {
   // no block fits this pack: the automatic state is used, the rest stays
   const raw = readEntry(fingerprint);
   if (!raw) return;
-  try {
-    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify({ ...raw, keys: null }));
-  } catch {
-    // private mode or quota
-  }
+  writeEntry(fingerprint, { ...raw, keys: null });
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {
@@ -251,4 +255,62 @@ export function saveState(fingerprint: string, state: DashboardState): void {
   } catch {
     // private mode or quota: the dashboard still works, it just forgets
   }
+}
+
+function writeEntry(fingerprint: string, raw: Record<string, unknown>): void {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + fingerprint, JSON.stringify(raw));
+  } catch {
+    // private mode or quota
+  }
+}
+
+/**
+ * The columns of the table changed (M20): the next load uses the automatic
+ * layout, or the stored one would hide the new blocks. The mark goes away
+ * with the next save.
+ */
+export function askNewLayout(fingerprint: string): void {
+  const raw = readEntry(fingerprint);
+  if (raw) writeEntry(fingerprint, { ...raw, relayout: true });
+}
+
+/**
+ * A calculated column was removed: take out what points at it. A later
+ * column with the same name has other values, and a code would name the
+ * wrong one.
+ */
+export function forgetColumn(fingerprint: string, column: string): void {
+  const raw = readEntry(fingerprint);
+  if (!raw) return;
+  const names = (item: unknown): boolean => isRecord(item) && item.column === column;
+  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const inPin = (pin: unknown): boolean => {
+    if (!isRecord(pin)) return false;
+    const query = isRecord(pin.query) ? pin.query : {};
+    return (
+      names(query.measure) ||
+      list(query.group_by).includes(column) ||
+      list(query.filters).some(names) ||
+      list(pin.clauses).some(names)
+    );
+  };
+  const inDrill = (drill: unknown): boolean => {
+    if (!isRecord(drill)) return false;
+    const { measure, dimension, second } = parseCandidate(String(drill.blockId));
+    return (
+      [measure, dimension, second].includes(column) ||
+      list(drill.steps).some((step) => isRecord(step) && (step.dimension === column || step.by === column))
+    );
+  };
+  const where = isRecord(raw.where) ? Object.entries(raw.where).filter(([name]) => name !== column) : [];
+  const keys = storedKeys(raw.keys)?.filter((name) => name !== column) ?? [];
+  writeEntry(fingerprint, {
+    ...raw,
+    where: Object.fromEntries(where),
+    notes: list(raw.notes).filter((note) => !names(note)),
+    pins: list(raw.pins).filter((pin) => !inPin(pin)),
+    drill: inDrill(raw.drill) ? null : raw.drill,
+    keys: keys.length > 0 ? keys : null,
+  });
 }

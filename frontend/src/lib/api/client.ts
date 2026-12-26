@@ -20,7 +20,7 @@ import {
 import { isQueryResponse, type AskQuery, type QueryResponse } from "./askTypes";
 import { isDashboardPack, type DashboardPack } from "./dashboardTypes";
 import type { Locale } from "@/lib/i18n/locale";
-import { dropToken, joinFor, rememberJoin, rememberToken, sampleFor, tokenFor } from "./tableTokens";
+import { calculatedFor, dropToken, joinFor, rememberJoin, rememberToken, sampleFor, tokenFor } from "./tableTokens";
 import {
   isJoinKeysResponse,
   isJoinResponse,
@@ -29,6 +29,7 @@ import {
   type JoinResponse,
   type JoinSide,
 } from "./joinTypes";
+import type { Calculated } from "@/lib/calculated/types";
 import type { TableSampleId } from "@/lib/explore/samples";
 
 /**
@@ -233,6 +234,8 @@ export interface TableOptions {
   sheet?: string | null;
   overrides?: KindOverrides;
   filters?: FilterClause[];
+  /** Left out: the ones remembered for the file. An empty list sends none. */
+  calculated?: Calculated[];
 }
 
 /**
@@ -242,7 +245,7 @@ export interface TableOptions {
  */
 export function tableForm(
   file: File,
-  { sheet, overrides, filters }: TableOptions,
+  { sheet, overrides, filters, calculated = calculatedFor(file) }: TableOptions,
   token?: string,
   sample?: TableSampleId,
 ): FormData {
@@ -255,6 +258,7 @@ export function tableForm(
     form.append("overrides", JSON.stringify(overrides));
   }
   if (filters && filters.length > 0) form.append("filters", JSON.stringify(filters));
+  if (calculated.length > 0) form.append("calculated", JSON.stringify(calculated));
   return form;
 }
 
@@ -428,7 +432,8 @@ async function sideRef(
   if (token) return { token };
   const sample = sampleFor(side.file);
   if (sample) return { sample };
-  await profileDataset(side.file, { sheet: side.sheet ?? null }, signal);
+  // a join reads the columns of the file only
+  await profileDataset(side.file, { sheet: side.sheet ?? null, calculated: [] }, signal);
   const fresh = tokenFor(side.file);
   if (!fresh) {
     throw new ApiError(

@@ -30,6 +30,7 @@ function viewOf(state: unknown, change: Partial<SharedView> = {}): SharedView {
     sheet: null,
     overrides: {},
     keys: null,
+    calculated: [],
     state,
     ...change,
   };

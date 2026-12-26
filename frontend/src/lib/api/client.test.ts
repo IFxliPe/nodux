@@ -13,7 +13,7 @@ import {
   reportFilename,
   tableForm,
 } from "./client";
-import { joinFor, rememberSample, rememberToken, sampleFor, tokenFor } from "./tableTokens";
+import { calculatedFor, joinFor, rememberCalculated, rememberSample, rememberToken, sampleFor, tokenFor } from "./tableTokens";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 describe("reportFilename", () => {
@@ -60,6 +60,25 @@ describe("tableForm", () => {
   it("a token wins over the sample id", () => {
     const form = tableForm(file, {}, "tok_aaaaaaaaaaaaaaaaaa", "messy");
     expect([...form.keys()]).toEqual(["table_token"]);
+  });
+
+  it("sends the list of the File", () => {
+    const own = new File(["a"], "own.csv");
+    const list = [{ type: "formula", name: "x", formula: "a*2" }] as const;
+    expect(calculatedFor(own)).toEqual([]);
+    rememberCalculated(own, [...list]);
+    expect(JSON.parse(tableForm(own, {}).get("calculated") as string)).toEqual(list);
+    expect(tableForm(file, {}).has("calculated")).toBe(false);
+    rememberCalculated(own, []);
+    expect(tableForm(own, {}).has("calculated")).toBe(false);
+  });
+
+  it("explicit list wins, [] sends nothing", () => {
+    const own = new File(["a"], "own.csv");
+    rememberCalculated(own, [{ type: "formula", name: "x", formula: "a*2" }]);
+    const other = [{ type: "formula", name: "y", formula: "a*3" } as const];
+    expect(JSON.parse(tableForm(own, { calculated: other }).get("calculated") as string)).toEqual(other);
+    expect(tableForm(own, { calculated: [] }).has("calculated")).toBe(false);
   });
 
   it("omits empty overrides and filters", () => {
@@ -573,6 +592,21 @@ describe("join", () => {
     expect(urlOf(fetchMock, 0)).toMatch(/\/datasets\/profile$/);
     expect(formOf(fetchMock, 0).get("file")).toBeInstanceOf(File);
     expect(formOf(fetchMock, 1).get("lookup_token")).toBe(LOOKUP_TOKEN);
+  });
+
+  it("join form has no calculated, and neither has the profile of a side", async () => {
+    const main = csv("main.csv");
+    const lookup = csv("lookup.csv");
+    rememberCalculated(main, [{ type: "formula", name: "x", formula: "a*2" }]);
+    rememberToken(lookup, LOOKUP_TOKEN);
+    const fetchMock = stub(
+      { status: 200, body: { filename: "main.csv", rows: 5, columns: [], sheets: [], table_token: MAIN_TOKEN } },
+      { status: 200, body: suggestions },
+    );
+    await joinKeys({ file: main }, { file: lookup });
+    expect(formOf(fetchMock, 0).has("calculated")).toBe(false);
+    expect(formOf(fetchMock, 1).get("main_token")).toBe(MAIN_TOKEN);
+    expect(formOf(fetchMock, 1).has("calculated")).toBe(false);
   });
 
   it("re-profiles an expired side and retries once", async () => {

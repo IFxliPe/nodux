@@ -1,13 +1,14 @@
 /**
  * A Dashboard view in a link: `/upload?sample=<id>#view=<token>`. The token
  * is `1.` (format version) + base64url of deflate-raw JSON. Browsers do not
- * send the fragment to a server. It holds layout, filters, questions and
- * notes, never rows. A link is untrusted input: whatever is wrong with it,
+ * send the fragment to a server. It holds layout, filters, questions,
+ * notes and the formulas of calculated columns, never rows. A link is untrusted input: whatever is wrong with it,
  * `decodeView` answers null, and the state inside still goes through
  * `readState` once there is a pack to check it against.
  */
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ColumnKind, KindOverrides } from "@/lib/api/exploreTypes";
+import { isCalculatedList, type Calculated } from "@/lib/calculated/types";
 import type { DashboardState } from "@/lib/dashboard/state";
 import { storedKeys, toStored } from "@/lib/dashboard/storage";
 import { sampleHref, type SampleId } from "@/lib/explore/samples";
@@ -41,6 +42,8 @@ export interface SharedView {
   overrides: KindOverrides;
   /** The key columns of the view, readable before a pack exists. */
   keys: string[] | null;
+  /** Calculated columns of the view (M20): their shape is checked, the rest is the backend's. */
+  calculated: Calculated[];
   /** Not validated yet: `readState` does it against the pack. */
   state: unknown;
 }
@@ -95,11 +98,13 @@ export async function encodeView({
   overrides,
   state,
   notes,
+  calculated,
 }: {
   pack: DashboardPack;
   overrides: KindOverrides;
   state: DashboardState;
   notes: boolean;
+  calculated: Calculated[];
 }): Promise<EncodeResult> {
   const stored = toStored(state);
   const json = JSON.stringify({
@@ -108,6 +113,8 @@ export async function encodeView({
     s: pack.facts.sheet,
     o: overrides,
     d: notes ? stored : { ...stored, notes: [] },
+    // left out when empty: links without calculated columns stay as in M19
+    ...(calculated.length > 0 ? { c: calculated } : {}),
   });
   const bytes = new TextEncoder().encode(json);
   // its reader would refuse it, however well it compresses
@@ -133,15 +140,17 @@ export async function decodeView(token: string): Promise<SharedView | null> {
     if (!bytes) return null;
     const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (!isRecord(raw)) return null;
-    const { f, n, s, o, d } = raw;
+    const { f, n, s, o, d, c = [] } = raw;
     if (typeof f !== "string" || !/^[0-9a-f]{32}$/.test(f) || typeof n !== "string") return null;
     if ((s !== null && typeof s !== "string") || !isOverrides(o) || !isRecord(d)) return null;
+    if (!isCalculatedList(c)) return null;
     return {
       fingerprint: f,
       filename: n.slice(0, FILENAME_MAX_CHARS),
       sheet: s,
       overrides: o,
       keys: storedKeys(d.keys),
+      calculated: c,
       state: d,
     };
   } catch {

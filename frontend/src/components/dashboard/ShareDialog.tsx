@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { KindOverrides } from "@/lib/api/exploreTypes";
+import type { Calculated } from "@/lib/calculated/types";
 import type { DashboardState } from "@/lib/dashboard/state";
 import type { SampleId } from "@/lib/explore/samples";
 import { fill } from "@/lib/i18n/app";
@@ -18,6 +19,7 @@ import { keepTabInside, useModal } from "./useModal";
 export function ShareDialog({
   pack,
   overrides,
+  calculated,
   state,
   sample,
   joined,
@@ -26,6 +28,8 @@ export function ShareDialog({
 }: {
   pack: DashboardPack;
   overrides: KindOverrides;
+  /** The calculated columns of the table; the same array between renders. */
+  calculated: Calculated[];
   state: DashboardState;
   /** The public sample on screen, or null for the visitor's own file. */
   sample: SampleId | null;
@@ -52,13 +56,13 @@ export function ShareDialog({
   useEffect(() => {
     if (joined) return;
     let late = false;
-    void encodeView({ pack, overrides, state, notes }).then((result) => {
+    void encodeView({ pack, overrides, calculated, state, notes }).then((result) => {
       if (!late) setMade({ notes, result });
     });
     return () => {
       late = true;
     };
-  }, [joined, pack, overrides, state, notes]);
+  }, [joined, pack, overrides, calculated, state, notes]);
 
   // a link with the notes is not offered for a moment after they were left out
   const result = made && made.notes === notes ? made.result : null;

@@ -1,3 +1,4 @@
+import type { Calculated } from "@/lib/calculated/types";
 import type { TableSampleId } from "@/lib/explore/samples";
 import type { JoinRecipe } from "./joinTypes";
 
@@ -56,4 +57,20 @@ export function rememberJoin(file: File, recipe: JoinRecipe): void {
 
 export function joinFor(file: File): JoinRecipe | undefined {
   return joins.get(file);
+}
+
+/**
+ * Calculated columns (M20) of the table on screen. Kept per File like the
+ * token, so every generic call sends them and callers do not have to.
+ */
+const calculated = new WeakMap<File, Calculated[]>();
+const NONE: Calculated[] = [];
+
+export function rememberCalculated(file: File, list: Calculated[]): void {
+  calculated.set(file, list);
+}
+
+/** The same array until it is remembered again. */
+export function calculatedFor(file: File): Calculated[] {
+  return calculated.get(file) ?? NONE;
 }

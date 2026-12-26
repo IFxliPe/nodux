@@ -119,6 +119,9 @@ export interface ProfileResponse {
   /** Plain strings come from a backend older than v0.10.0. */
   notices: (Notice | string)[];
   sales_template: SalesTemplate | null;
+  /** Of the file and sheet, as in the dashboard pack. Missing from a backend
+   * older than v0.15.0, which does not know calculated columns either. */
+  fingerprint?: string | null;
 }
 
 export interface Overview {
