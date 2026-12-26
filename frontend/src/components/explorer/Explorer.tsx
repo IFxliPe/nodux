@@ -42,7 +42,9 @@ type Props = {
   shared: SharedView | null;
   /** Something to say about that link, above the page. */
   notice: string | null;
-  onLeaveShared(): void;
+  onLeaveShared(kept: boolean): void;
+  /** Opens the form for a calculated column; missing when there is none. */
+  onAddColumn?: () => void;
 };
 
 /**
@@ -59,6 +61,7 @@ export function Explorer({
   shared,
   notice,
   onLeaveShared,
+  onAddColumn,
 }: Props) {
   const { t, locale } = useAppText();
   const e = t.explorer;
@@ -235,8 +238,9 @@ export function Explorer({
                 onClearExploreFilters={onClear}
                 onOpenAsk={() => setPage("ask")}
                 shared={shared}
-                onLeaveShared={() => {
-                  onLeaveShared();
+                onAddColumn={onAddColumn}
+                onLeaveShared={(kept) => {
+                  onLeaveShared(kept);
                   // the button that was pressed goes away with the banner
                   heading.current?.focus();
                 }}

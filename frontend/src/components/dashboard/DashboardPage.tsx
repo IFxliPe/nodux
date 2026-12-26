@@ -66,7 +66,9 @@ type Props = {
   onOpenAsk(): void;
   /** The view of the link this table was opened with, until it is kept or left. */
   shared: SharedView | null;
-  onLeaveShared(): void;
+  onLeaveShared(kept: boolean): void;
+  /** Opens the form for a calculated column (M20). */
+  onAddColumn?: () => void;
 };
 
 type Load = {
@@ -188,11 +190,11 @@ export function DashboardPage({
       shared={sharedSource}
       onKept={(keys) => {
         rememberKeys(file, sheet, keys);
-        onLeaveShared();
+        onLeaveShared(true);
       }}
       onOwn={() => {
         dropDraft(file);
-        onLeaveShared();
+        onLeaveShared(false);
         // the new request unmounts the shared dashboard, so its edits and undo history end with it
         setRequest({ view: null });
       }}

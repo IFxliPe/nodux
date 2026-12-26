@@ -5,7 +5,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, forgetJoinSides, forgetTable, profileDataset } from "@/lib/api/client";
 import type { KindOverrides, ProfileResponse } from "@/lib/api/exploreTypes";
 import type { JoinRecipe, JoinResponse, JoinSummary } from "@/lib/api/joinTypes";
-import { rememberSample } from "@/lib/api/tableTokens";
+import { rememberCalculated, rememberSample } from "@/lib/api/tableTokens";
+import { mergeLists, profileWithSaved, type FetchProfile } from "@/lib/calculated/flow";
+import { loadCalculated, saveCalculated } from "@/lib/calculated/storage";
+import { calculatedError } from "@/lib/calculated/text";
+import type { Calculated } from "@/lib/calculated/types";
 import { dropDraft } from "@/lib/dashboard/useDashboardState";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
@@ -29,8 +33,28 @@ type Status =
   | { kind: "loading"; name: string }
   | { kind: "error"; name: string; message: string };
 
+/** The calculated columns in the profile; `borrowed`: a shared link brought
+ * them, and the visitor's own list is still the saved one. */
+type Columns = { list: Calculated[]; borrowed: boolean };
+
+const NO_COLUMNS: Columns = { list: [], borrowed: false };
+
 /** What the current profile was built from: restored when a re-profile fails. */
 type ProfileInput = { sheet: string | null; overrides: KindOverrides };
+
+/** Exactly this list, or a look-up by fingerprint: those columns when the
+ * backend accepts them, else none and a sentence that says so. */
+type AskedColumns = Calculated[] | ((fingerprint: string) => Calculated[]);
+
+type ProfileOptions = {
+  /** Keep the profile on screen while the next one loads, and when it fails. */
+  keepProfile?: boolean;
+  /** The list comes from a shared link. */
+  borrowed?: boolean;
+};
+
+/** A message to show, or null when another request took over. */
+type ProfileOutcome = { profile: ProfileResponse } | { error: string | null };
 
 /**
  * An active join (M17): the joined File is on screen; the main File, its
@@ -41,6 +65,7 @@ type ActiveJoin = {
   main: File;
   mainSheet: string | null;
   mainOverrides: KindOverrides;
+  mainCalculated: Calculated[];
   recipe: JoinRecipe;
   summary: JoinSummary;
 };
@@ -82,6 +107,9 @@ export function UploadWorkspace() {
   const [overrides, setOverrides] = useState<KindOverrides>({});
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const lastGoodRef = useRef<ProfileInput>({ sheet: null, overrides: {} });
+  const [columns, setColumns] = useState<Columns>(NO_COLUMNS);
+  // Saved columns that do not fit this table any more.
+  const [refused, setRefused] = useState(false);
   // Bumped on every new profile so the column table drops its draft.
   const [profileKey, setProfileKey] = useState(0);
   const [view, setView] = useState<View>("profile");
@@ -140,12 +168,19 @@ export function UploadWorkspace() {
     return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
 
+  /** The visitor's own columns: a shared link leaves the saved list alone. */
+  function ownColumns(): Calculated[] {
+    if (!columns.borrowed) return columns.list;
+    return profile?.fingerprint ? loadCalculated(profile.fingerprint) : [];
+  }
+
   async function runProfile(
     next: File,
     nextSheet: string | null,
     nextOverrides: KindOverrides,
-    keepProfile: boolean,
-  ): Promise<boolean> {
+    asked: AskedColumns,
+    { keepProfile = false, borrowed = false }: ProfileOptions = {},
+  ): Promise<ProfileOutcome> {
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
@@ -157,24 +192,34 @@ export function UploadWorkspace() {
     setSheet(nextSheet);
     setOverrides(nextOverrides);
     setView("profile");
+    setRefused(false);
     if (!keepProfile) setProfile(null);
     setStatus({ kind: "loading", name: next.name });
+    const fetchProfile: FetchProfile = (calculated) =>
+      profileDataset(next, { sheet: nextSheet, overrides: nextOverrides, calculated }, controller.signal);
     try {
-      const result = await profileDataset(
-        next,
-        { sheet: nextSheet, overrides: nextOverrides },
-        controller.signal,
-      );
+      const answer =
+        typeof asked === "function"
+          ? await profileWithSaved(fetchProfile, asked)
+          : { profile: await fetchProfile(asked), calculated: asked, refused: false };
+      const result = answer.profile;
+      // a backend older than v0.15.0 ignores the list without a word
+      const list = typeof result.fingerprint === "string" ? answer.calculated : [];
+      rememberCalculated(next, list);
+      setColumns({ list, borrowed });
+      setRefused(answer.refused);
       setProfile(result);
       setSheet(result.sheet);
       lastGoodRef.current = { sheet: result.sheet, overrides: nextOverrides };
       setProfileKey((k) => k + 1);
       setStatus({ kind: "idle" });
-      return true;
+      return { profile: result };
     } catch (error: unknown) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return { error: null };
       const message =
-        error instanceof ApiError ? errorText(t, error.code, error.message) : t.upload.readFailed;
+        error instanceof ApiError
+          ? (calculatedError(t, error.details) ?? errorText(t, error.code, error.message))
+          : t.upload.readFailed;
       if (keepProfile) {
         // The profile on screen still matches the last good request: go back
         // to it, and remount the column table so its selects show it too.
@@ -183,13 +228,14 @@ export function UploadWorkspace() {
         setProfileKey((k) => k + 1);
       }
       setStatus({ kind: "error", name: next.name, message });
-      return false;
+      return { error: message };
     }
   }
 
   /** A join finished: the joined table replaces the main one on screen. */
   function joined(next: File, result: JoinResponse, recipe: JoinRecipe) {
     if (!file) return;
+    const mainCalculated = ownColumns();
     clearLink();
     requestRef.current?.abort();
     setActiveJoin({
@@ -197,6 +243,7 @@ export function UploadWorkspace() {
       main: file,
       mainSheet: sheet,
       mainOverrides: lastGoodRef.current.overrides,
+      mainCalculated,
       recipe,
       summary: result.join,
     });
@@ -206,10 +253,15 @@ export function UploadWorkspace() {
     setSheet(null);
     setOverrides({});
     setProfile(result);
+    setColumns(NO_COLUMNS);
+    setRefused(false);
     lastGoodRef.current = { sheet: null, overrides: {} };
     setProfileKey((k) => k + 1);
     setStatus({ kind: "idle" });
     setView("profile");
+    // The join reads the file's own columns: ask for the calculated ones on the joined table.
+    const list = mergeLists(mainCalculated, result.fingerprint ? loadCalculated(result.fingerprint) : []);
+    if (list.length > 0) void runProfile(next, null, {}, () => list, { keepProfile: true });
   }
 
   /** Back to the main table, as it was before the join. */
@@ -218,7 +270,23 @@ export function UploadWorkspace() {
     if (!active) return;
     setActiveJoin(null);
     forgetJoinSides(active.recipe);
-    void runProfile(active.main, active.mainSheet, active.mainOverrides, false);
+    void runProfile(active.main, active.mainSheet, active.mainOverrides, active.mainCalculated);
+  }
+
+  /** The Dashboard of a link was kept as the visitor's own, or left. */
+  function leaveShared(kept: boolean) {
+    const own = ownColumns();
+    clearLink();
+    if (!file || !columns.borrowed) return;
+    if (kept || JSON.stringify(own) === JSON.stringify(columns.list)) {
+      if (kept && profile?.fingerprint) saveCalculated(profile.fingerprint, columns.list);
+      setColumns({ list: columns.list, borrowed: false });
+      return;
+    }
+    void (async () => {
+      const outcome = await runProfile(file, sheet, overrides, loadCalculated, { keepProfile: true });
+      if ("profile" in outcome) setView("explore");
+    })();
   }
 
   function pick(files: FileList | null) {
@@ -230,7 +298,7 @@ export function UploadWorkspace() {
       return;
     }
     clearLink();
-    void runProfile(next, null, {}, false);
+    void runProfile(next, null, {}, loadCalculated);
   }
 
   /** The file for a shared view: checked here, sent only when it is the one. */
@@ -249,7 +317,8 @@ export function UploadWorkspace() {
       setLink({ kind: "waiting", view, refused: next.name });
       return;
     }
-    if (await runProfile(next, view.sheet, view.overrides, false)) {
+    const outcome = await runProfile(next, view.sheet, view.overrides, view.calculated, { borrowed: true });
+    if ("profile" in outcome) {
       setLink({ kind: "open", view });
       setView("explore");
     }
@@ -271,7 +340,10 @@ export function UploadWorkspace() {
         setLink({ kind: "notice", text: "changed" });
         plainAddress();
       }
-      if (!(await runProfile(sample, view?.sheet ?? null, view?.overrides ?? {}, false))) return;
+      const outcome = view
+        ? await runProfile(sample, view.sheet, view.overrides, view.calculated, { borrowed: true })
+        : await runProfile(sample, null, {}, loadCalculated);
+      if (!("profile" in outcome)) return;
       if (view) setLink({ kind: "open", view });
       setView("explore");
     } catch {
@@ -328,8 +400,8 @@ export function UploadWorkspace() {
         cleanedCount={profile.notices.length}
         onBack={() => setView("profile")}
         shared={link?.kind === "open" ? link.view : null}
-        notice={link?.kind === "notice" ? t.share[link.text] : null}
-        onLeaveShared={clearLink}
+        notice={link?.kind === "notice" ? t.share[link.text] : refused ? t.calculated.savedRefused : null}
+        onLeaveShared={leaveShared}
       />
     );
   }
@@ -446,11 +518,11 @@ export function UploadWorkspace() {
           salesAllowed={join === null}
           onSheet={(next) => {
             clearLink();
-            void runProfile(file, next, {}, true);
+            void runProfile(file, next, {}, loadCalculated, { keepProfile: true });
           }}
           onOverrides={(next) => {
             clearLink();
-            void runProfile(file, sheet, next, true);
+            void runProfile(file, sheet, next, columns.borrowed || refused ? loadCalculated : columns.list, { keepProfile: true });
           }}
           onExplore={() => setView("explore")}
           onSales={() => setView("sales")}
