@@ -81,6 +81,7 @@ def golden_record(raw: bytes, filename: str, sheet: str | None, overrides: dict[
     profile = build_profile(loaded, filename, overrides, typed).model_dump(mode="json")
     profile.pop("table_token", None)
     profile.pop("table_expires_in", None)
+    profile.pop("fingerprint", None)  # set by the API, like the token fields
     return {
         "loaded": {
             "sheet": loaded.sheet,

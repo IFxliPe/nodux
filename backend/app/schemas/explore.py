@@ -96,6 +96,9 @@ class ProfileResponse(BaseModel):
     warnings: list[DatasetWarning]
     notices: list[Notice]
     sales_template: SalesTemplate | None
+    # Of the file and sheet, as in the dashboard pack; calculated columns do not
+    # change it (M20). Set by /profile and /join.
+    fingerprint: str | None = None
     # Set by the API when the parsed table is kept in memory (M15a).
     table_token: str | None = None
     table_expires_in: int | None = None

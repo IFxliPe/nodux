@@ -70,7 +70,7 @@ def test_dashboard_bad_overrides(client: TestClient) -> None:
 
 
 def test_health_version(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.14.0"
+    assert client.get("/api/v1/health").json()["version"] == "0.15.0"
 
 
 # --- M18: the visitor's key columns -----------------------------------------

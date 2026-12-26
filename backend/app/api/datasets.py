@@ -7,6 +7,8 @@ explore/export) keep the parsed table for a short while in RAM and answer
 with a random `table_token`; later calls send the token instead of the file.
 They also take `sample=<id>` (sales, survey, messy, countries) instead of a file: the
 public synthetic samples are kept parsed for the life of the process.
+All of them take `calculated`, the visitor's own columns (M20): a JSON list
+computed on the typed table, services/calculated.py.
 The join endpoints (join/keys, join) take two tables as tokens or sample
 ids, never files, and keep the joined table as a new cache entry (M17).
 Nothing is written to disk. Retention rules: docs/SECURITY.md,
@@ -31,6 +33,7 @@ from starlette.datastructures import UploadFile
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft, QueryResponse
+from app.schemas.calculated import CalculatedColumn
 from app.schemas.dashboard import DashboardPack
 from app.schemas.datasets import DatasetValidationResponse
 from app.schemas.errors import ErrorDetail, ErrorResponse
@@ -38,8 +41,9 @@ from app.schemas.explore import ExploreResponse, JoinKeysResponse, JoinResponse,
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_question
 from app.services.ask_query import describe_query, execute_query
+from app.services.calculated import parse_calculated
 from app.services.csv_validation import UploadLimits, validate_dataset
-from app.services.dashboard_pack import build_pack
+from app.services.dashboard_pack import build_pack, resolved_sheet, table_fingerprint
 from app.services.explore import explore_dataset
 from app.services.explore_report import EXPORT_LOCALES, build_explore_csv, explore_report_filename
 from app.services.filters import apply_filters, parse_filters
@@ -77,7 +81,7 @@ MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FORM_FIELDS = (
     "mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale",
-    "table_token", "sample", "keys",
+    "table_token", "sample", "keys", "calculated",
 )
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
@@ -246,6 +250,10 @@ def _overrides(upload: _Upload) -> dict[str, ColumnKind] | None:
     return data
 
 
+def _calculated(upload: _Upload) -> list[CalculatedColumn]:
+    return parse_calculated(upload.fields.get("calculated"))
+
+
 def _sheet(upload: _Upload) -> str | None:
     return upload.fields.get("sheet") or None
 
@@ -349,19 +357,27 @@ def _cached_run(
         raise
 
 
-def _default_sample(samples: SampleStore, load: CachedLoad, sheet: str | None, overrides) -> bool:
+def _table_sheet(cache: TableCache, load: CachedLoad, sheet: str | None) -> str | None:
+    """A joined table has no sheets: ignore a stale sheet name from the client."""
+    return None if load.token is not None and cache.is_joined(load.token) else sheet
+
+
+def _default_sample(samples: SampleStore, load: CachedLoad, sheet: str | None, overrides, calculated) -> bool:
     """A pinned sample asked for its default view: its default answers are memoised."""
-    return load.sample is not None and samples.is_default(load.sample, sheet, overrides)
+    return load.sample is not None and samples.is_default(load.sample, sheet, overrides, calculated)
 
 
 def _profile(
-    cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
+    cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides, calculated=None,
 ) -> ProfileResponse:
-    def build() -> ProfileResponse:
-        typed = typed_cached(cache, load, overrides)
-        return build_profile(load.table, load.filename, overrides, typed)
+    sheet = _table_sheet(cache, load, sheet)
 
-    if _default_sample(samples, load, sheet, overrides):
+    def build() -> ProfileResponse:
+        typed = typed_cached(cache, load, overrides, calculated)
+        profile = build_profile(load.table, load.filename, overrides, typed)
+        return profile.model_copy(update={"fingerprint": table_fingerprint(load.raw, resolved_sheet(load.table, sheet))})
+
+    if _default_sample(samples, load, sheet, overrides, calculated):
         return _with_token(samples.answer("profile", load.sample, build), load)
     return _with_token(build(), load)
 
@@ -377,25 +393,26 @@ async def profile_upload(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProfileResponse:
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
-    overrides = _overrides(upload)
+    overrides, calculated = _overrides(upload), _calculated(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _profile(_cache(request), _samples(request), load, _sheet(upload), overrides),
+        lambda load: _profile(_cache(request), _samples(request), load, _sheet(upload), overrides, calculated),
     )
 
 
-def _explore(cache: TableCache, load: CachedLoad, overrides, clauses) -> ExploreResponse:
-    typed = typed_cached(cache, load, overrides)
+def _explore(cache: TableCache, load: CachedLoad, overrides, clauses, calculated) -> ExploreResponse:
+    typed = typed_cached(cache, load, overrides, calculated)
     return explore_dataset(load.table, load.filename, overrides, clauses, typed)
 
 
 def _explore_answer(
     cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides, clauses,
+    calculated=None,
 ) -> ExploreResponse:
     def build() -> ExploreResponse:
-        return _explore(cache, load, overrides, clauses)
+        return _explore(cache, load, overrides, clauses, calculated)
 
-    if not clauses and _default_sample(samples, load, sheet, overrides):
+    if not clauses and _default_sample(samples, load, sheet, overrides, calculated):
         return _with_token(samples.answer("explore", load.sample, build), load)
     return _with_token(build(), load)
 
@@ -412,24 +429,27 @@ async def explore_upload(
 ) -> ExploreResponse:
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
+    calculated = _calculated(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _explore_answer(_cache(request), _samples(request), load, _sheet(upload), overrides, clauses),
+        lambda load: _explore_answer(
+            _cache(request), _samples(request), load, _sheet(upload), overrides, clauses, calculated,
+        ),
     )
 
 
 def _dashboard(
     cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
-    keys: list[str] | None = None,
+    keys: list[str] | None = None, calculated=None,
 ) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
-    if load.token is not None and cache.is_joined(load.token):
-        sheet = None  # a joined table has no sheets; ignore a stale sheet from the client
+    sheet = _table_sheet(cache, load, sheet)
+
     def build() -> DashboardPack:
-        typed = typed_cached(cache, load, overrides)
+        typed = typed_cached(cache, load, overrides, calculated)
         return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed, keys)
 
-    if keys is None and _default_sample(samples, load, sheet, overrides):
+    if keys is None and _default_sample(samples, load, sheet, overrides, calculated):
         return _with_token(samples.pack(load.sample, build), load)
     return _with_token(build(), load)
 
@@ -446,9 +466,12 @@ async def dashboard_upload(
 ) -> DashboardPack:
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     overrides, keys = _overrides(upload), _parse_keys(upload.fields.get("keys"))
+    calculated = _calculated(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _dashboard(_cache(request), _samples(request), load, _sheet(upload), overrides, keys),
+        lambda load: _dashboard(
+            _cache(request), _samples(request), load, _sheet(upload), overrides, keys, calculated,
+        ),
     )
 
 
@@ -503,10 +526,11 @@ async def export_explore(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     locale = _locale(upload)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
+    calculated = _calculated(upload)
     # An export uses a token when it gets one but never creates a cache entry.
     filename, result = await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: (load.filename, _explore(_cache(request), load, overrides, clauses)),
+        lambda load: (load.filename, _explore(_cache(request), load, overrides, clauses, calculated)),
         store=False,
     )
     content = build_explore_csv(result, filename, locale, datetime.now(UTC))
@@ -574,9 +598,12 @@ async def query_upload(
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
     text, query = _ask_input(upload)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
+    calculated = _calculated(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
-        lambda load: _with_token(_answer(typed_cached(_cache(request), load, overrides), clauses, text, query), load),
+        lambda load: _with_token(
+            _answer(typed_cached(_cache(request), load, overrides, calculated), clauses, text, query), load,
+        ),
     )
 
 
@@ -696,7 +723,8 @@ def _join(request: Request, settings: Settings, fields: dict[str, str]) -> JoinR
         profile = build_profile(result.table, filename, None, typed_cached(cache, load, None))
         summary = result.summary.model_copy(update={"lookup_filename": lookup.filename})
         return JoinResponse(
-            **profile.model_dump(exclude={"sales_template", "table_token", "table_expires_in"}),
+            **profile.model_dump(exclude={"sales_template", "fingerprint", "table_token", "table_expires_in"}),
+            fingerprint=table_fingerprint(seed, None),
             sales_template=None, table_token=token, table_expires_in=load.expires_in, join=summary,
         )
     except BaseException:

@@ -478,3 +478,24 @@ def test_plain_entry_is_not_joined():
     cache = TableCache(_limits(), clock=FakeClock())
     token = cache.store(CSV, "a.csv", None, _table())
     assert not cache.is_joined(token) and not cache.is_joined("nope")
+
+
+def test_typed_key_has_calculated(monkeypatch):
+    from app.services import table_cache
+    from app.services.calculated import parse_calculated
+
+    typings = []
+    real = table_cache.type_table
+    monkeypatch.setattr(table_cache, "type_table", lambda *args: typings.append(1) or real(*args))
+    cache = TableCache(_limits(), clock=FakeClock())
+    load = _cached_load(cache)
+    double, half = (
+        parse_calculated('[{"type": "formula", "name": "x", "formula": "%s"}]' % text) for text in ("age*2", "age/2")
+    )
+    first = typed_cached(cache, load, None, double)
+    second = typed_cached(cache, load, None, half)
+    assert first.frame["x"].tolist() != second.frame["x"].tolist()
+    assert typed_cached(cache, load, None, double) is first
+    assert "x" not in typed_cached(cache, load, None).frame
+    assert typed_cached(cache, load, None, []) is typed_cached(cache, load, None)
+    assert len(typings) == 1

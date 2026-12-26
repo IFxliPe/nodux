@@ -81,9 +81,10 @@ class SampleStore:
             except Exception:  # noqa: BLE001 - startup must never crash on a sample
                 logger.warning("Sample %r could not be loaded at startup", sample_id, exc_info=True)
 
-    def is_default(self, sample_id: str, sheet: str | None, overrides) -> bool:
-        """True for the default view: no overrides, and no sheet or the default sheet's own name."""
-        return not overrides and sheet in (None, self.get(sample_id).table.sheet)
+    def is_default(self, sample_id: str, sheet: str | None, overrides, calculated=None) -> bool:
+        """True for the default view: no overrides or calculated columns, and no
+        sheet or the default sheet's own name."""
+        return not overrides and not calculated and sheet in (None, self.get(sample_id).table.sheet)
 
     def answer(self, kind: str, sample_id: str, build: Callable[[], T]) -> T:
         """The default answer of one endpoint (`kind`) for a sample, built once.

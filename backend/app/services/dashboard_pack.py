@@ -78,8 +78,15 @@ def _association(typed: TypedTable, candidate: BlockCandidate) -> AssociationDat
     return AssociationData(a=a, b=b, method="spearman", value=value, n=len(pairs), points=points)
 
 
-def _fingerprint(raw: bytes, sheet: str | None) -> str:
+def table_fingerprint(raw: bytes, sheet: str | None) -> str:
+    """Identifies file + sheet, for what the browser remembers. `sheet` is the
+    resolved name: resolved_sheet(loaded, sheet)."""
     return hashlib.sha256(raw + b"\0" + (sheet or "").encode()).hexdigest()[:32]
+
+
+def resolved_sheet(loaded: LoadedTable, sheet: str | None) -> str | None:
+    """The sheet that was read: its real name when the default one was asked for."""
+    return loaded.sheet if loaded.sheet is not None else sheet
 
 
 def build_pack(
@@ -115,13 +122,13 @@ def build_pack(
         candidates.append(overview)
         layout = [OVERVIEW_ID] + layout[: LAYOUT_SIZE - 1]
 
-    resolved_sheet = loaded.sheet if loaded.sheet is not None else sheet
+    sheet = resolved_sheet(loaded, sheet)
     facts = DatasetFacts(
         filename=filename,
-        sheet=resolved_sheet,
+        sheet=sheet,
         rows=len(typed.frame),
         columns=len(typed.frame.columns),
-        fingerprint=_fingerprint(raw, resolved_sheet),
+        fingerprint=table_fingerprint(raw, sheet),
         time_column=key_cols.time[0] if key_cols.time else None,
         grain=key_cols.time[1] if key_cols.time else None,
     )

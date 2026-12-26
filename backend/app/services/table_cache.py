@@ -20,6 +20,7 @@ the dashboard fingerprint differs from the main file's.
 """
 
 import hashlib
+import json
 import math
 import re
 import secrets
@@ -30,6 +31,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.core.errors import AppError
+from app.schemas.calculated import CalculatedColumn
+from app.services.calculated import extend_table
 from app.services.samples import PinnedSample
 from app.services.tabular import LoadedTable, TableLimits, load_table
 from app.services.typing_rules import ColumnKind, TypedTable, type_table
@@ -38,7 +41,8 @@ _TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 MAX_TYPED_PER_ENTRY = 4
 SHARED_ENTRY_BYTES = 4096
 
-TypedKey = tuple[str, tuple[tuple[str, str], ...]]
+# (sheet, sorted overrides, canonical JSON of the calculated columns or "")
+TypedKey = tuple[str, tuple[tuple[str, str], ...], str]
 
 
 @dataclass(frozen=True)
@@ -66,7 +70,7 @@ class _Entry:
     created: float
     last_used: float
     tables: dict[str, LoadedTable] = field(default_factory=dict)
-    # Typed tables per (sheet, overrides), least recently used first: (table, bytes).
+    # Typed tables per TypedKey, least recently used first: (table, bytes).
     typed: OrderedDict[TypedKey, tuple[TypedTable, int]] = field(default_factory=OrderedDict)
     size: int = 0
     sample: str | None = None
@@ -147,7 +151,7 @@ class TableCache:
             for key in _sheet_keys(None, sample.table):
                 entry.tables[key] = sample.table
             # Counted as 0 bytes: dropping it from the LRU frees nothing.
-            entry.typed[(sample.table.sheet or "", ())] = (sample.typed, 0)
+            entry.typed[(sample.table.sheet or "", (), "")] = (sample.typed, 0)
             entry.sample = sample.id
             self._entries[token] = entry
             self._bytes += size
@@ -342,19 +346,34 @@ def load_table_cached(
     return CachedLoad(table, raw, filename, new_token, expires)
 
 
-def typed_cached(cache: TableCache, load: CachedLoad, overrides: dict[str, ColumnKind] | None) -> TypedTable:
-    """`type_table(load.table.frame, overrides)`, reused while the token lives.
+def typed_cached(
+    cache: TableCache,
+    load: CachedLoad,
+    overrides: dict[str, ColumnKind] | None,
+    calculated: list[CalculatedColumn] | None = None,
+) -> TypedTable:
+    """`type_table(load.table.frame, overrides)` plus the calculated columns,
+    reused while the token lives.
 
-    Typing runs outside the cache lock. A typing error (bad overrides)
-    stores nothing. Callers must not mutate the result: filters build new
-    frames, they never write into this one.
+    Typing runs outside the cache lock. An error (bad overrides, a formula
+    that does not fit) stores nothing new. Callers must not mutate the
+    result: filters build new frames, they never write into this one.
     """
+    if calculated:
+        def build() -> TypedTable:
+            # The plain typed table comes from the cache too: editing the list types nothing again.
+            return extend_table(typed_cached(cache, load, overrides), calculated)
+    else:
+        def build() -> TypedTable:
+            return type_table(load.table.frame, overrides)
+
     if load.token is None:
-        return type_table(load.table.frame, overrides)
-    key: TypedKey = (load.table.sheet or "", tuple(sorted((overrides or {}).items())))
+        return build()
+    definitions = json.dumps([c.model_dump() for c in calculated], ensure_ascii=False, sort_keys=True) if calculated else ""
+    key: TypedKey = (load.table.sheet or "", tuple(sorted((overrides or {}).items())), definitions)
     found = cache.typed(load.token, key)
     if found is not None:
         return found
-    typed = type_table(load.table.frame, overrides)
+    typed = build()
     cache.add_typed(load.token, key, typed)
     return typed
