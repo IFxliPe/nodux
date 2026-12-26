@@ -155,13 +155,14 @@ class _Source:
         return self._decimals[name]
 
 
-def _formula(source: _Source, column: FormulaColumn) -> list[float | None]:
+def _formula(source: _Source, column: FormulaColumn) -> tuple[list[float | None], tuple[str, ...]]:
+    """The values, and the columns the formula reads."""
     try:
         formula = parse_formula(column.formula)
     except FormulaError as error:
         raise _refuse(column.name, error.reason, error.value) from None
     operands = {name: source.decimals(column.name, name) for name in formula.columns}
-    return evaluate(formula, operands, len(source.index))
+    return evaluate(formula, operands, len(source.index)), formula.columns
 
 
 def _date_part(source: _Source, column: DatePartColumn) -> list[str | None]:
@@ -217,12 +218,14 @@ def extend_table(typed: TypedTable, columns: list[CalculatedColumn]) -> TypedTab
         return typed
     source = _Source(typed)
     taken = {name.casefold() for name in source.columns}
+    made_from: dict[str, set[str]] = {}
     for column in columns:
         if column.name.casefold() in taken:
             raise _refuse(column.name, "name_taken")
         taken.add(column.name.casefold())
         if isinstance(column, FormulaColumn):
-            values = _formula(source, column)
+            values, operands = _formula(source, column)
+            made_from[column.name] = set(operands).union(*(made_from.get(name, ()) for name in operands))
         elif isinstance(column, DatePartColumn):
             values = _date_part(source, column)
         else:
@@ -238,4 +241,5 @@ def extend_table(typed: TypedTable, columns: list[CalculatedColumn]) -> TypedTab
         overridden=typed.overridden,
         derived=derived_of(frame, source.typing, prefer=frozenset(names)),
         calculated=names,
+        formula_pairs=frozenset((name, made) for made, sources in made_from.items() for name in sources),
     )

@@ -184,6 +184,9 @@ def relationships(typed: TypedTable) -> Relationships:
         for i in range(len(measures)):
             for j in range(i + 1, len(measures)):
                 value = spearman[i][j]
+                pair = (measures[i], measures[j])
+                if pair in typed.formula_pairs or pair[::-1] in typed.formula_pairs:
+                    continue  # a formula goes with its own columns by construction
                 if value is not None:
                     n = int((present.iloc[:, i] & present.iloc[:, j]).sum())
                     candidates.append(Pair(a=measures[i], b=measures[j], method="spearman", value=value, n=n))

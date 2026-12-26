@@ -8,7 +8,10 @@ from decimal import Decimal
 import pytest
 
 from app.core.errors import AppError
+from app.schemas.explore import FilterClause
 from app.services.calculated import extend_table, parse_calculated
+from app.services.explore import relationships
+from app.services.filters import apply_filters
 from tests.pack_helpers import RETAIL, SURVEY, typed, typed_sample
 
 REVENUE = {"type": "formula", "name": "revenue", "formula": "[quantity]*[unit_price]"}
@@ -131,6 +134,19 @@ def test_ranges_decimal_and_negative_edges() -> None:
 def test_ranges_of_a_measure_are_brackets() -> None:
     table = extend(typed_sample(SURVEY), ranges("age group", "age", "30", "45", "60"))
     assert ("age", "age group") in table.derived.brackets
+
+
+def test_a_formula_with_its_own_columns_is_no_finding() -> None:
+    plain = typed_sample(SURVEY)
+    table = extend(plain, formula("yearly", "monthly_spend * 12"), formula("half", "yearly / 2"))
+    pairs = [{pair.a, pair.b} for pair in relationships(table).top_pairs]
+    # both are made from monthly_spend, "half" also through "yearly"
+    assert not [p for p in pairs if len(p & {"monthly_spend", "yearly", "half"}) > 1]
+    assert {"satisfaction", "nps"} in pairs
+    # the matrix still shows the value, and filters keep the rule
+    assert relationships(table).spearman[0][0] == 1.0
+    women = apply_filters(table, [FilterClause(column="gender", op="eq", value="female")])
+    assert women.formula_pairs == table.formula_pairs and len(table.formula_pairs) == 3
 
 
 def test_a_calculated_copy_of_a_dimension_is_the_one_kept() -> None:

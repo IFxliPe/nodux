@@ -92,6 +92,8 @@ class TypedTable:
     derived: DerivedColumns = field(default_factory=DerivedColumns)
     # Columns the visitor added (M20, services/calculated.py), in order.
     calculated: tuple[str, ...] = ()
+    # (column, formula column computed from it, directly or not): never a finding.
+    formula_pairs: frozenset[tuple[str, str]] = frozenset()
 
 
 # ---------------------------------------------------------------- helpers

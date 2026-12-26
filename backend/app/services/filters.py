@@ -132,4 +132,5 @@ def apply_filters(typed: TypedTable, clauses: list[FilterClause]) -> TypedTable:
         overridden=typed.overridden,
         derived=typed.derived,
         calculated=typed.calculated,
+        formula_pairs=typed.formula_pairs,
     )
