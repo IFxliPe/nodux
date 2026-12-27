@@ -82,6 +82,15 @@ export interface KeyOption {
   weak: boolean;
 }
 
+/** A number column the Dashboard may measure (M21), in automatic order. */
+export interface MeasureOption {
+  column: string;
+  kind: "number" | "integer";
+  in_use: boolean;
+  /** Many missing values. */
+  weak: boolean;
+}
+
 export interface DashboardPack {
   /** Set when the server keeps the parsed table in memory (M15a). */
   table_token?: string | null;
@@ -98,6 +107,10 @@ export interface DashboardPack {
   key_options?: KeyOption[];
   /** "user" when the request named the keys. */
   keys_source?: "auto" | "user";
+  /** Missing on a backend older than v0.16.0. */
+  measure_options?: MeasureOption[];
+  /** "user" when the request named the measures. */
+  measures_source?: "auto" | "user";
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

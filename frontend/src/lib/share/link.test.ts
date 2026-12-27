@@ -28,6 +28,7 @@ function edited(): DashboardState {
     drill: { blockId: "share:-:country:-", steps: [{ dimension: "country", code: 3, by: "gender" }] },
     notes: [note("n1", 'é "<b>" 日本 🙂')],
     keys: ["subscribed", "gender", "country"],
+    measures: ["age"],
   };
 }
 
@@ -53,9 +54,10 @@ describe("encodeView and decodeView", () => {
       sheet: pack.facts.sheet,
       overrides: { age: "category" },
       keys: state.keys,
+      measures: ["age"],
     });
     // the keys of a state come from the pack it is read against, here an automatic one
-    expect(readState(view.state, pack)).toEqual({ ...state, keys: null });
+    expect(readState(view.state, pack)).toEqual({ ...state, keys: null, measures: null });
   });
 
   it("the token is safe in a URL", async () => {
@@ -138,6 +140,7 @@ describe("decodeView refuses", () => {
       sheet: null,
       overrides: {},
       keys: null,
+      measures: null,
       calculated: [],
       state: {},
     });

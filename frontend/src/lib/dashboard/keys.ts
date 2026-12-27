@@ -1,12 +1,22 @@
 /**
- * The Dashboard's key columns: which ones a pack compares, and which ones
- * the visitor chose (M18). Pure helpers; the server validates every choice
- * and rebuilds the pack (docs/METRICS.md, "Dashboard pack").
+ * The Dashboard's columns: which ones a pack compares (keys) and measures,
+ * and which ones the visitor chose (M18, M21). Pure helpers; the server
+ * validates every choice and rebuilds the pack (docs/METRICS.md, "Dashboard pack").
  */
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 
 /** Mirrors MAX_KEY_DIMENSIONS in backend/app/services/dashboard_candidates.py. */
 const MAX_KEYS = 4;
+/** Mirrors MAX_MEASURES in the same file. */
+export const MAX_MEASURES = 6;
+
+/** What the visitor chose, in order; null = the automatic pick. */
+export interface Choice {
+  keys: string[] | null;
+  measures: string[] | null;
+}
+
+export const AUTOMATIC: Choice = { keys: null, measures: null };
 
 /** Key columns of the cube, without the time column. */
 export function packKeys(pack: DashboardPack): string[] {
@@ -26,11 +36,21 @@ export function currentKeys(pack: DashboardPack): string[] {
   return chosenKeys(pack) ?? packKeys(pack);
 }
 
-/** Keys with this column in: in a free slot, else in the place of the last
- * (lowest-ranked) one. */
-export function replaceLast(keys: string[], column: string, room: number): string[] {
-  if (keys.includes(column)) return keys;
-  return [...keys.slice(0, room - 1), column];
+/** The columns the pack measures. */
+export function packMeasures(pack: DashboardPack): string[] {
+  return pack.cube.measures.map((measure) => measure.column);
+}
+
+/** The measures the visitor asked for, or null for the automatic pick. */
+export function chosenMeasures(pack: DashboardPack): string[] | null {
+  return pack.measures_source === "user" ? packMeasures(pack) : null;
+}
+
+/** Keys or measures with this column in: in a free slot, else in the place
+ * of the last (lowest-ranked) one. */
+export function replaceLast(columns: string[], column: string, room: number): string[] {
+  if (columns.includes(column)) return columns;
+  return [...columns.slice(0, room - 1), column];
 }
 
 /** How many columns can be chosen: the time column takes one place. */
@@ -58,4 +78,29 @@ export function keysToFetch(stored: string[] | null, pack: DashboardPack): strin
   if (!stored || stored.length === 0 || !pack.key_options) return null;
   if (sameKeys(stored, packKeys(pack)) || staleKeys(stored, pack).length > 0) return null;
   return stored;
+}
+
+/** Stored measures that cannot be used any more. */
+export function staleMeasures(stored: string[] | null, pack: DashboardPack): string[] {
+  if (!stored || !pack.measure_options) return [];
+  const options = new Set(pack.measure_options.map((option) => option.column));
+  const gone = stored.filter((column) => !options.has(column));
+  return gone.length > 0 ? gone : stored.slice(MAX_MEASURES);
+}
+
+/** As `keysToFetch`, for the measures. */
+function measuresToFetch(stored: string[] | null, pack: DashboardPack): string[] | null {
+  if (!stored || stored.length === 0 || !pack.measure_options) return null;
+  if (sameKeys(stored, packMeasures(pack)) || staleMeasures(stored, pack).length > 0) return null;
+  return stored;
+}
+
+/** The parts of a stored choice that change the automatic pack and can still
+ * be used; the other parts are automatic. */
+export function choiceToFetch(stored: Choice, pack: DashboardPack): Choice {
+  return { keys: keysToFetch(stored.keys, pack), measures: measuresToFetch(stored.measures, pack) };
+}
+
+export function isAutomatic(choice: Choice): boolean {
+  return choice.keys === null && choice.measures === null;
 }

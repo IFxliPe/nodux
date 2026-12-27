@@ -10,7 +10,7 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ColumnKind, KindOverrides } from "@/lib/api/exploreTypes";
 import { isCalculatedList, type Calculated } from "@/lib/calculated/types";
 import type { DashboardState } from "@/lib/dashboard/state";
-import { storedKeys, toStored } from "@/lib/dashboard/storage";
+import { storedNames, toStored } from "@/lib/dashboard/storage";
 import { sampleHref, type SampleId } from "@/lib/explore/samples";
 
 /** Longest token written or read; chat apps cut longer links. */
@@ -42,6 +42,8 @@ export interface SharedView {
   overrides: KindOverrides;
   /** The key columns of the view, readable before a pack exists. */
   keys: string[] | null;
+  /** Its measures, likewise (M21). */
+  measures: string[] | null;
   /** Calculated columns of the view (M20): their shape is checked, the rest is the backend's. */
   calculated: Calculated[];
   /** Not validated yet: `readState` does it against the pack. */
@@ -149,7 +151,8 @@ export async function decodeView(token: string): Promise<SharedView | null> {
       filename: n.slice(0, FILENAME_MAX_CHARS),
       sheet: s,
       overrides: o,
-      keys: storedKeys(d.keys),
+      keys: storedNames(d.keys),
+      measures: storedNames(d.measures),
       calculated: c,
       state: d,
     };

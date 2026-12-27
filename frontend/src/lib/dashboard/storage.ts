@@ -11,7 +11,7 @@ import type { TimeRange, Where } from "@/lib/pack/cube";
 import { parseCandidate } from "@/lib/pack/findings";
 
 import { validCustom } from "./customBlocks";
-import { chosenKeys } from "./keys";
+import { chosenKeys, chosenMeasures, MAX_MEASURES, type Choice } from "./keys";
 import {
   autoState,
   isPinId,
@@ -148,16 +148,16 @@ function readNotes(raw: unknown): Note[] {
 /** What is written, to localStorage and into a shared link. */
 export type StoredState = Pick<
   DashboardState,
-  "version" | "blocks" | "where" | "time" | "drill" | "notes" | "custom" | "pins" | "keys"
+  "version" | "blocks" | "where" | "time" | "drill" | "notes" | "custom" | "pins" | "keys" | "measures"
 >;
 
 export function toStored(state: DashboardState): StoredState {
-  const { version, blocks, where, time, drill, notes, custom, pins, keys } = state;
-  return { version, blocks, where, time, drill, notes, custom, pins, keys };
+  const { version, blocks, where, time, drill, notes, custom, pins, keys, measures } = state;
+  return { version, blocks, where, time, drill, notes, custom, pins, keys, measures };
 }
 
 /** An entry of a known version. v1 (M14b) has no notes, custom blocks or
- * pins and v2 (M14c) no keys: those read as empty. */
+ * pins, v2 (M14c) no keys and v3 before M21 no measures: those read as empty. */
 function isEntry(raw: unknown): raw is Record<string, unknown> {
   return isRecord(raw) && [1, 2, 3].includes(raw.version as number);
 }
@@ -177,14 +177,15 @@ export function hasStored(fingerprint: string): boolean {
   return readEntry(fingerprint) !== null;
 }
 
-/** Key columns as written in a state; anything else reads as automatic. */
-export function storedKeys(raw: unknown): string[] | null {
+/** Keys or measures as written in a state; anything else reads as automatic. */
+export function storedNames(raw: unknown): string[] | null {
   return isStringArray(raw) && raw.length > 0 ? raw : null;
 }
 
-/** The key columns chosen for this file, readable before their pack is here. */
-export function loadKeys(fingerprint: string): string[] | null {
-  return storedKeys(readEntry(fingerprint)?.keys);
+/** The columns chosen for this file, readable before their pack is here. */
+export function loadChoice(fingerprint: string): Choice {
+  const raw = readEntry(fingerprint);
+  return { keys: storedNames(raw?.keys), measures: storedNames(raw?.measures) };
 }
 
 /** The stored dashboard on this pack. When a new layout was asked for, it is
@@ -232,21 +233,22 @@ export function readState(raw: unknown, pack: DashboardPack): DashboardState | n
     custom: custom.filter((id) => seen.has(id)),
     pins: pins.filter((p) => seen.has(p.id)),
     keys: chosenKeys(pack),
+    measures: chosenMeasures(pack),
   };
 }
 
-/** Forget chosen keys that cannot be used any more: the entry becomes one of
- * the automatic pack, with its layout and the edits that still fit. */
-export function resetKeys(fingerprint: string, auto: DashboardPack): void {
-  const state = loadState(fingerprint, auto);
+/** Forget chosen columns that cannot be used any more: the entry becomes one
+ * of `pack`, the one shown instead, with its layout and the edits that still fit. */
+export function resetChoice(fingerprint: string, pack: DashboardPack): void {
+  const state = loadState(fingerprint, pack);
   if (state) {
-    saveState(fingerprint, rekey({ past: [], present: state, future: [] }, auto, auto).present);
+    saveState(fingerprint, rekey({ past: [], present: state, future: [] }, pack, pack).present);
     return;
   }
-  // no block fits this pack: the automatic state is used, the rest stays
+  // no block fits this pack: its own layout is used, the rest stays
   const raw = readEntry(fingerprint);
   if (!raw) return;
-  writeEntry(fingerprint, { ...raw, keys: null });
+  writeEntry(fingerprint, { ...raw, keys: chosenKeys(pack), measures: chosenMeasures(pack) });
 }
 
 export function saveState(fingerprint: string, state: DashboardState): void {
@@ -273,6 +275,19 @@ function writeEntry(fingerprint: string, raw: Record<string, unknown>): void {
 export function askNewLayout(fingerprint: string): void {
   const raw = readEntry(fingerprint);
   if (raw) writeEntry(fingerprint, { ...raw, relayout: true });
+}
+
+/** Measures with a new column first, in the place of the last one when full. */
+export function withMeasure(measures: string[], column: string): string[] {
+  return [column, ...measures.filter((name) => name !== column)].slice(0, MAX_MEASURES);
+}
+
+/** A calculated number column was added (M21): it takes part in the stored
+ * choice of measures. An automatic pick puts it first by itself. */
+export function admitStoredMeasure(fingerprint: string, column: string): void {
+  const raw = readEntry(fingerprint);
+  const measures = storedNames(raw?.measures);
+  if (raw && measures) writeEntry(fingerprint, { ...raw, measures: withMeasure(measures, column) });
 }
 
 /**
@@ -304,13 +319,14 @@ export function forgetColumn(fingerprint: string, column: string): void {
     );
   };
   const where = isRecord(raw.where) ? Object.entries(raw.where).filter(([name]) => name !== column) : [];
-  const keys = storedKeys(raw.keys)?.filter((name) => name !== column) ?? [];
+  const without = (value: unknown): string[] | null => storedNames(storedNames(value)?.filter((name) => name !== column));
   writeEntry(fingerprint, {
     ...raw,
     where: Object.fromEntries(where),
     notes: list(raw.notes).filter((note) => !names(note)),
     pins: list(raw.pins).filter((pin) => !inPin(pin)),
     drill: inDrill(raw.drill) ? null : raw.drill,
-    keys: keys.length > 0 ? keys : null,
+    keys: without(raw.keys),
+    measures: without(raw.measures),
   });
 }

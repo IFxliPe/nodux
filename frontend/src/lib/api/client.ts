@@ -396,7 +396,12 @@ export async function exportExplore(
 /** The dashboard pack (M14a): exact cube, layout and KPIs for one file. */
 export async function dashboardPack(
   file: File,
-  options: { sheet: string | null; overrides: KindOverrides; keys?: string[] | null },
+  options: {
+    sheet: string | null;
+    overrides: KindOverrides;
+    keys?: string[] | null;
+    measures?: string[] | null;
+  },
   signal?: AbortSignal,
 ): Promise<DashboardPack> {
   const tableOptions = { sheet: options.sheet, overrides: options.overrides };
@@ -405,8 +410,11 @@ export async function dashboardPack(
     file,
     (token, sample) => {
       const form = tableForm(file, tableOptions, token, sample);
-      // no keys = the automatic pick
-      if (options.keys && options.keys.length > 0) form.append("keys", JSON.stringify(options.keys));
+      // a part left out = the automatic pick
+      for (const part of ["keys", "measures"] as const) {
+        const names = options[part];
+        if (names && names.length > 0) form.append(part, JSON.stringify(names));
+      }
       return form;
     },
     isDashboardPack,

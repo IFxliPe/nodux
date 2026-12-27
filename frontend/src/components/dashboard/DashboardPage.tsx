@@ -9,8 +9,8 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
-import { currentKeys, packKeys, replaceLast, roomFor } from "@/lib/dashboard/keys";
-import { loadPack, loadSharedPack, rememberKeys, sharedKeysRefused, type FetchPack } from "@/lib/dashboard/loadPack";
+import { chosenMeasures, currentKeys, packKeys, replaceLast, roomFor, type Choice } from "@/lib/dashboard/keys";
+import { loadPack, loadSharedPack, rememberChoice, sharedRefused, type FetchPack } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
 import { describeFilter } from "@/lib/explore/filters";
@@ -60,6 +60,8 @@ type Props = {
   file: File;
   sheet: string | null;
   overrides: KindOverrides;
+  /** Of the table, from its profile; null on a backend older than v0.15.0. */
+  fingerprint: string | null;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
@@ -74,22 +76,25 @@ type Props = {
 type Load = {
   key: object;
   pack: DashboardPack | null;
-  /** Stored or shared key columns that could not be used, named once. */
+  /** Stored or shared columns that could not be used, named once. */
   reset: string[];
   error: { code: string | null; message: string } | null;
 };
 
-/** What a change of key columns gave; null when it was cancelled. */
+const choiceOf = ({ keys, measures }: Choice): Choice => ({ keys, measures });
+
+/** What a change of columns gave; null when it was cancelled. */
 type Rebuilt = { pack: DashboardPack } | { error: string } | null;
 
 /** The dashboard page: one /dashboard request per file, sheet and types
- * (and one per choice of key columns); every filter, drill and edit after
- * that is answered from the cube. A shared view (M19) loads with the keys of
+ * (and one per choice of keys or measures); every filter, drill and edit after
+ * that is answered from the cube. A shared view (M19) loads with the columns of
  * its link and never touches the visitor's saved dashboard until it is kept. */
 export function DashboardPage({
   file,
   sheet,
   overrides,
+  fingerprint,
   explore,
   onPickExplore,
   onClearExploreFilters,
@@ -108,15 +113,15 @@ export function DashboardPage({
 
   useEffect(() => {
     const controller = new AbortController();
-    const fetchPack: FetchPack = (keys) => dashboardPack(file, { sheet, overrides, keys }, controller.signal);
+    const fetchPack: FetchPack = (choice) => dashboardPack(file, { sheet, overrides, ...choice }, controller.signal);
     const { view } = request;
     const draft = view && draftFor(file);
     const loading = view
-      ? loadSharedPack(draft ? draft.keys : view.keys, fetchPack).then((pack) => ({
+      ? loadSharedPack(draft ? choiceOf(draft) : choiceOf(view), fetchPack).then((pack) => ({
           pack,
-          reset: !draft && view.keys && sharedKeysRefused(view, pack) ? view.keys : [],
+          reset: draft ? [] : sharedRefused(view, pack),
         }))
-      : loadPack(file, sheet, fetchPack);
+      : loadPack(file, sheet, fingerprint, fetchPack);
     loading
       .then(({ pack, reset }) => setLoad({ key, pack, reset, error: null }))
       .catch((error: unknown) => {
@@ -126,23 +131,23 @@ export function DashboardPage({
         setLoad({ key, pack: null, reset: [], error: failure });
       });
     return () => controller.abort();
-  }, [file, sheet, overrides, request, key]);
+  }, [file, sheet, overrides, fingerprint, request, key]);
 
-  // Other key columns: the old dashboard stays until the new pack is here.
+  // Other keys or measures: the old dashboard stays until the new pack is here.
   const rebuild = useRef<AbortController | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   useEffect(() => () => rebuild.current?.abort(), [key]);
   const cancelKeys = useCallback(() => rebuild.current?.abort(), []);
-  const applyKeys = async (keys: string[] | null): Promise<Rebuilt> => {
+  const applyChoice = async (choice: Choice): Promise<Rebuilt> => {
     rebuild.current?.abort();
     const controller = new AbortController();
     rebuild.current = controller;
     setRebuilding(true);
     try {
-      const pack = await dashboardPack(file, { sheet, overrides, keys }, controller.signal);
+      const pack = await dashboardPack(file, { sheet, overrides, ...choice }, controller.signal);
       if (controller.signal.aborted) return null;
-      // a shared view keeps its keys in the draft until it is kept
-      if (!shared) rememberKeys(file, sheet, keys);
+      // a shared view keeps its columns in the draft until it is kept
+      if (!shared) rememberChoice(file, sheet, choice);
       setLoad((l) => (l?.key === key ? { key, pack, reset: [], error: null } : l));
       return { pack };
     } catch (error) {
@@ -181,7 +186,7 @@ export function DashboardPage({
       pack={current.pack}
       reset={current.reset}
       rebuilding={rebuilding}
-      onKeys={applyKeys}
+      onChoice={applyChoice}
       onCancelKeys={cancelKeys}
       source={source}
       explore={explore}
@@ -190,8 +195,8 @@ export function DashboardPage({
       onOpenAsk={onOpenAsk}
       onAddColumn={onAddColumn}
       shared={sharedSource}
-      onKept={(keys) => {
-        rememberKeys(file, sheet, keys);
+      onKept={(choice) => {
+        rememberChoice(file, sheet, choice);
         onLeaveShared(true);
       }}
       onOwn={() => {
@@ -229,7 +234,7 @@ function Dashboard({
   pack,
   reset,
   rebuilding,
-  onKeys,
+  onChoice,
   onCancelKeys,
   source,
   explore,
@@ -244,7 +249,7 @@ function Dashboard({
   pack: DashboardPack;
   reset: string[];
   rebuilding: boolean;
-  onKeys(keys: string[] | null): Promise<Rebuilt>;
+  onChoice(choice: Choice): Promise<Rebuilt>;
   onCancelKeys(): void;
   source: DashboardSource;
   explore: ExploreResponse | null;
@@ -253,8 +258,8 @@ function Dashboard({
   onOpenAsk(): void;
   onAddColumn?: () => void;
   shared: SharedSource | null;
-  /** The shared view is saved as the visitor's own, with these keys. */
-  onKept(keys: string[] | null): void;
+  /** The shared view is saved as the visitor's own, with these columns. */
+  onKept(choice: Choice): void;
   onOwn(): void;
 }) {
   const { t, locale } = useAppText();
@@ -471,7 +476,7 @@ function Dashboard({
   const changeKeys = async (keys: string[] | null) => {
     setDimsError(null);
     setToolMessage("");
-    const result = await onKeys(keys);
+    const result = await onChoice({ keys, measures: chosenMeasures(pack) });
     if (result === null) return;
     if ("error" in result) {
       setDimsError(result.error);
@@ -694,7 +699,7 @@ function Dashboard({
             busy={rebuilding}
             onKeep={() => {
               keep();
-              onKept(state.keys);
+              onKept(choiceOf(state));
               setToolMessage(t.share.kept);
             }}
             onOwn={onOwn}

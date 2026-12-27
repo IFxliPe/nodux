@@ -5,18 +5,21 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import { fixtureCase } from "@/lib/pack/fixtures";
 import type { SharedView } from "@/lib/share/link";
 
-import { loadSharedPack, sharedState } from "./loadPack";
+import { AUTOMATIC, type Choice } from "./keys";
+import { loadSharedPack, sharedRefused, sharedState } from "./loadPack";
 import { autoState, type DashboardState } from "./state";
 import { toStored } from "./storage";
 
 const survey = fixtureCase("survey").pack;
 const auto = autoState(survey);
 
-function backend(answer: (keys: string[] | null) => DashboardPack | Error) {
-  const asked: (string[] | null)[] = [];
-  const fetchPack = async (keys: string[] | null) => {
-    asked.push(keys);
-    const result = answer(keys);
+const byKeys = (...keys: string[]): Choice => ({ keys, measures: null });
+
+function backend(answer: (choice: Choice) => DashboardPack | Error) {
+  const asked: Choice[] = [];
+  const fetchPack = async (choice: Choice) => {
+    asked.push(choice);
+    const result = answer(choice);
     if (result instanceof Error) throw result;
     return result;
   };
@@ -30,6 +33,7 @@ function viewOf(state: unknown, change: Partial<SharedView> = {}): SharedView {
     sheet: null,
     overrides: {},
     keys: null,
+    measures: null,
     calculated: [],
     state,
     ...change,
@@ -51,32 +55,42 @@ afterEach(() => {
 describe("loadSharedPack", () => {
   it("asks once with the keys", async () => {
     const { asked, fetchPack } = backend(() => survey);
-    expect(await loadSharedPack(["country"], fetchPack)).toBe(survey);
-    expect(await loadSharedPack(null, fetchPack)).toBe(survey);
-    expect(asked).toEqual([["country"], null]);
+    expect(await loadSharedPack(byKeys("country"), fetchPack)).toBe(survey);
+    expect(await loadSharedPack(AUTOMATIC, fetchPack)).toBe(survey);
+    expect(asked).toEqual([byKeys("country"), AUTOMATIC]);
   });
 
   it("falls back to automatic on invalid_keys", async () => {
-    const { asked, fetchPack } = backend((keys) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
-    expect(await loadSharedPack(["region"], fetchPack)).toBe(survey);
-    expect(asked).toEqual([["region"], null]);
+    const { asked, fetchPack } = backend(({ keys }) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
+    expect(await loadSharedPack(byKeys("region"), fetchPack)).toBe(survey);
+    expect(asked).toEqual([byKeys("region"), AUTOMATIC]);
+  });
+
+  it("falls back to automatic on invalid_measures, and names what was refused", async () => {
+    const choice = { keys: null, measures: ["ghost"] };
+    const { asked, fetchPack } = backend(({ measures }) => (measures ? new ApiError("invalid_measures", "no", 422) : survey));
+    expect(await loadSharedPack(choice, fetchPack)).toBe(survey);
+    expect(asked).toEqual([choice, AUTOMATIC]);
+    expect(sharedRefused(viewOf({}, choice), survey)).toEqual(["ghost"]);
+    expect(sharedRefused(viewOf({}, choice), { ...survey, measures_source: "user" })).toEqual([]);
+    expect(sharedRefused(viewOf({}), survey)).toEqual([]);
   });
 
   it("passes other errors on", async () => {
     const { asked, fetchPack } = backend(() => new ApiError("timeout", "late"));
-    await expect(loadSharedPack(["country"], fetchPack)).rejects.toMatchObject({ code: "timeout" });
-    expect(asked).toEqual([["country"]]);
+    await expect(loadSharedPack(byKeys("country"), fetchPack)).rejects.toMatchObject({ code: "timeout" });
+    expect(asked).toEqual([byKeys("country")]);
   });
 
   it("does not ask twice when the automatic pack itself is refused", async () => {
     const { asked, fetchPack } = backend(() => new ApiError("invalid_keys", "no", 422));
-    await expect(loadSharedPack(null, fetchPack)).rejects.toMatchObject({ code: "invalid_keys" });
-    expect(asked).toEqual([null]);
+    await expect(loadSharedPack(AUTOMATIC, fetchPack)).rejects.toMatchObject({ code: "invalid_keys" });
+    expect(asked).toEqual([AUTOMATIC]);
   });
 
   it("touches no storage", async () => {
-    const { fetchPack } = backend((keys) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
-    await loadSharedPack(["region"], fetchPack);
+    const { fetchPack } = backend(({ keys }) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
+    await loadSharedPack(byKeys("region"), fetchPack);
     sharedState(viewOf(toStored(auto)), survey);
     // storage.ts swallows storage errors, so the calls are counted too
     expect(localStorage.getItem).not.toHaveBeenCalled();

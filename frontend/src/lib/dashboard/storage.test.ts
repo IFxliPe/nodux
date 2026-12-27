@@ -7,7 +7,7 @@ import {
   askNewLayout,
   forgetColumn,
   hasStored,
-  loadKeys,
+  loadChoice,
   loadState,
   readState,
   saveState,
@@ -66,7 +66,7 @@ describe("storage", () => {
   it("stores only the layout and filters, never rows", () => {
     saveState(fp, edited());
     const raw = JSON.parse(memory.data.get(STORAGE_PREFIX + fp) as string);
-    expect(Object.keys(raw).sort()).toEqual(["blocks", "custom", "drill", "keys", "notes", "pins", "time", "version", "where"]);
+    expect(Object.keys(raw).sort()).toEqual(["blocks", "custom", "drill", "keys", "measures", "notes", "pins", "time", "version", "where"]);
   });
 
   it("drops unknown blocks and codes", () => {
@@ -161,21 +161,36 @@ describe("storage", () => {
   it("loads v2 as keys null", () => {
     memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...edited(), version: 2, keys: undefined }));
     expect(loadState(fp, pack)).toEqual({ ...edited(), version: 3, keys: null });
-    expect(loadKeys(fp)).toBe(null);
+    expect(loadChoice(fp).keys).toBe(null);
   });
 
   it("round-trips v3 keys", () => {
     const chosen = { ...pack, keys_source: "user" as const };
     const state = { ...edited(), keys: ["subscribed", "gender", "country"] };
     saveState(fp, state);
-    expect(loadKeys(fp)).toEqual(state.keys);
+    expect(loadChoice(fp).keys).toEqual(state.keys);
     expect(loadState(fp, chosen)).toEqual(state);
+  });
+
+  it("a v3 entry without measures reads as automatic", () => {
+    const { measures, ...before } = toStored(edited());
+    expect(measures).toBe(null);
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify(before));
+    expect(loadChoice(fp)).toEqual({ keys: null, measures: null });
+    expect(loadState(fp, pack)).toEqual({ ...edited(), measures: null });
+  });
+
+  it("measures that are not a list of names read as null", () => {
+    for (const measures of ["age", [], [1], { 0: "age" }]) {
+      memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...toStored(edited()), measures }));
+      expect(loadChoice(fp).measures).toBe(null);
+    }
   });
 
   it("reads broken keys as null", () => {
     for (const keys of [[], ["a", 1], "a", {}]) {
       memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...edited(), keys }));
-      expect(loadKeys(fp)).toBe(null);
+      expect(loadChoice(fp).keys).toBe(null);
     }
   });
 
@@ -295,6 +310,14 @@ describe("forgetColumn", () => {
     store({ ...toStored(edited()), keys: ["x"] });
     forgetColumn(fp, "x");
     expect(entry().keys).toBeNull();
+  });
+
+  it("removes a chosen measure; the only one gone means automatic measures", () => {
+    store({ ...toStored(edited()), measures: ["rev", "age"] });
+    forgetColumn(fp, "rev");
+    expect(entry().measures).toEqual(["age"]);
+    forgetColumn(fp, "age");
+    expect(entry().measures).toBeNull();
   });
 
   it("does nothing without an entry, or with a broken one", () => {

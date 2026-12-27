@@ -10,7 +10,7 @@ import type { Slice, TimeRange, Where } from "@/lib/pack/cube";
 import { blockParts, type Agg } from "@/lib/pack/findings";
 
 import { validCustom } from "./customBlocks";
-import { chosenKeys } from "./keys";
+import { chosenKeys, chosenMeasures } from "./keys";
 
 export type Width = "half" | "full";
 export type View = "chart" | "table";
@@ -69,6 +69,8 @@ export interface DashboardState {
   pins: Pin[];
   /** Key columns the person chose, in order; null = the automatic pick. */
   keys: string[] | null;
+  /** Measures the person chose, in order; null = the automatic pick (M21). */
+  measures: string[] | null;
 }
 
 export type Action =
@@ -118,6 +120,7 @@ export function autoState(pack: DashboardPack): DashboardState {
     custom: [],
     pins: [],
     keys: chosenKeys(pack),
+    measures: chosenMeasures(pack),
   };
 }
 
@@ -272,7 +275,7 @@ export function reduce(
 }
 
 /**
- * The history after the key columns changed: a new pack of the same table.
+ * The history after the key columns or measures changed: a new pack of the same table.
  * It starts empty (undo cannot rebuild a pack). The new layout is used;
  * added blocks and pins stay on top, block settings are kept, and filters
  * stay on the columns that are still keys. A value keeps its code in every

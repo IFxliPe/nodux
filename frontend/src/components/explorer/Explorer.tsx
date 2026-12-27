@@ -34,6 +34,8 @@ type Props = {
   file: File;
   sheet: string | null;
   overrides: KindOverrides;
+  /** Of the table, from its profile; null on a backend older than v0.15.0. */
+  fingerprint: string | null;
   totalRows: number;
   /** Fixes made while reading the file (header found, totals row dropped, ...). */
   cleanedCount?: number;
@@ -57,6 +59,7 @@ export function Explorer({
   file,
   sheet,
   overrides,
+  fingerprint,
   totalRows,
   cleanedCount = 0,
   onBack,
@@ -239,6 +242,7 @@ export function Explorer({
                 file={file}
                 sheet={sheet}
                 overrides={overrides}
+                fingerprint={fingerprint}
                 explore={data && !loading ? data : null}
                 onPickExplore={onPick}
                 onClearExploreFilters={onClear}

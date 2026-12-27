@@ -4,10 +4,24 @@ import { ApiError } from "@/lib/api/client";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
-import { chosenKeys, currentKeys, keysToFetch, packKeys, replaceLast, roomFor, sameKeys, staleKeys } from "./keys";
-import { loadPack } from "./loadPack";
+import {
+  AUTOMATIC,
+  chosenKeys,
+  chosenMeasures,
+  currentKeys,
+  keysToFetch,
+  packKeys,
+  packMeasures,
+  replaceLast,
+  roomFor,
+  sameKeys,
+  staleKeys,
+  staleMeasures,
+  type Choice,
+} from "./keys";
+import { admitMeasure, loadPack, rememberChoice } from "./loadPack";
 import { autoState, rekey, type DashboardState, type History, type Note } from "./state";
-import { loadKeys, loadState, saveState, STORAGE_PREFIX } from "./storage";
+import { loadChoice, loadState, saveState, STORAGE_PREFIX } from "./storage";
 
 const survey = fixtureCase("survey").pack;
 const fp = survey.facts.fingerprint;
@@ -207,16 +221,47 @@ describe("rekey", () => {
   });
 });
 
+/** The survey pack as if the visitor had chosen these measures. */
+function measuredPack(columns: string[], base: DashboardPack = survey): DashboardPack {
+  const known = new Map(survey.cube.measures.map((m) => [m.column, m]));
+  return { ...base, cube: { ...base.cube, measures: columns.map((c) => known.get(c)!) }, measures_source: "user" };
+}
+
+describe("measures", () => {
+  it("lists what the pack measures, and the choice only when it is the visitor's", () => {
+    expect(packMeasures(survey)).toEqual(survey.cube.measures.map((m) => m.column));
+    expect(chosenMeasures(survey)).toBe(null);
+    expect(chosenMeasures(measuredPack(["age"]))).toEqual(["age"]);
+  });
+
+  it("names the stored measures that are no longer available", () => {
+    expect(staleMeasures(["age", "ghost"], survey)).toEqual(["ghost"]);
+    expect(staleMeasures(["age"], survey)).toEqual([]);
+    expect(staleMeasures(null, survey)).toEqual([]);
+    expect(staleMeasures(["ghost"], { ...survey, measure_options: undefined })).toEqual([]);
+  });
+
+  it("keeps filters and time when only the measures changed", () => {
+    const base: DashboardState = { ...autoState(survey), where: { country: [3], gender: [1] }, time: [1, 2] };
+    const after = rekey({ past: [], present: base, future: [] }, survey, measuredPack(["age"])).present;
+    expect(after.where).toEqual(base.where);
+    expect(after.time).toEqual([1, 2]);
+    expect(after.measures).toEqual(["age"]);
+    expect(after.keys).toBe(null);
+  });
+});
+
 describe("loadPack", () => {
   const file = () => new File(["a"], "t.csv");
-  const store = (keys: string[] | null) =>
-    saveState(fp, { ...autoState(survey), where: { country: [3] }, keys });
+  const byKeys = (...keys: string[]): Choice => ({ keys, measures: null });
+  const store = (keys: string[] | null, measures: string[] | null = null) =>
+    saveState(fp, { ...autoState(survey), where: { country: [3] }, keys, measures });
 
-  function backend(answer: (keys: string[] | null) => DashboardPack | ApiError) {
-    const asked: (string[] | null)[] = [];
-    const fetchPack = async (keys: string[] | null) => {
-      asked.push(keys);
-      const result = answer(keys);
+  function backend(answer: (choice: Choice) => DashboardPack | ApiError) {
+    const asked: Choice[] = [];
+    const fetchPack = async (choice: Choice) => {
+      asked.push(choice);
+      const result = answer(choice);
       if (result instanceof ApiError) throw result;
       return result;
     };
@@ -225,33 +270,33 @@ describe("loadPack", () => {
 
   it("asks once for a file without stored keys", async () => {
     const { asked, fetchPack } = backend(() => survey);
-    expect(await loadPack(file(), null, fetchPack)).toEqual({ pack: survey, reset: [] });
-    expect(asked).toEqual([null]);
+    expect(await loadPack(file(), null, null, fetchPack)).toEqual({ pack: survey, reset: [] });
+    expect(asked).toEqual([AUTOMATIC]);
   });
 
   it("asks again with the stored keys, then remembers them for the session", async () => {
     store(["country", "channel"]);
     const chosen = chosenPack(["country"]);
-    const { asked, fetchPack } = backend((keys) => (keys ? chosen : survey));
+    const { asked, fetchPack } = backend(({ keys }) => (keys ? chosen : survey));
     const f = file();
-    expect((await loadPack(f, null, fetchPack)).pack).toBe(chosen);
-    expect(asked).toEqual([null, ["country", "channel"]]);
-    await loadPack(f, null, fetchPack);
+    expect((await loadPack(f, null, null, fetchPack)).pack).toBe(chosen);
+    expect(asked).toEqual([AUTOMATIC, byKeys("country", "channel")]);
+    await loadPack(f, null, null, fetchPack);
     expect(asked).toHaveLength(3);
-    expect(asked[2]).toEqual(["country", "channel"]);
+    expect(asked[2]).toEqual(byKeys("country", "channel"));
     // another sheet of the same file is another table
-    await loadPack(f, "Other sheet", fetchPack);
-    expect(asked[3]).toBe(null);
+    await loadPack(f, "Other sheet", null, fetchPack);
+    expect(asked[3]).toEqual(AUTOMATIC);
   });
 
   it("stale stored keys fall back to automatic", async () => {
     store(["region"]);
     const { asked, fetchPack } = backend(() => survey);
-    expect(await loadPack(file(), null, fetchPack)).toEqual({ pack: survey, reset: ["region"] });
-    expect(asked).toEqual([null]);
+    expect(await loadPack(file(), null, null, fetchPack)).toEqual({ pack: survey, reset: ["region"] });
+    expect(asked).toEqual([AUTOMATIC]);
     // said once: the next load has nothing to reset
-    expect(loadKeys(fp)).toBe(null);
-    expect((await loadPack(file(), null, fetchPack)).reset).toEqual([]);
+    expect(loadChoice(fp)).toEqual(AUTOMATIC);
+    expect((await loadPack(file(), null, null, fetchPack)).reset).toEqual([]);
     // only the keys are forgotten
     expect(JSON.parse(memory.data.get(STORAGE_PREFIX + fp)!).where).toEqual({ country: [3] });
   });
@@ -262,7 +307,7 @@ describe("loadPack", () => {
     const notes: Note[] = [{ id: "n1", blockId: kept.id, column: null, code: null, text: "a" }];
     // saved under other keys: only one of its blocks is still automatic
     saveState(fp, { ...auto, blocks: [kept, { ...kept, id: "share:-:region:-" }], notes, keys: ["region"] });
-    await loadPack(file(), null, backend(() => survey).fetchPack);
+    await loadPack(file(), null, null, backend(() => survey).fetchPack);
     const state = loadState(fp, survey)!;
     expect(state.blocks.map((b) => b.id)).toEqual(survey.layout);
     expect(state.blocks[1].view).toBe("table");
@@ -273,20 +318,97 @@ describe("loadPack", () => {
     const auto = autoState(survey);
     saveState(fp, { ...auto, blocks: [{ ...auto.blocks[0], id: "share:-:region:-" }], keys: ["region"] });
     const { fetchPack } = backend(() => survey);
-    expect((await loadPack(file(), null, fetchPack)).reset).toEqual(["region"]);
-    expect((await loadPack(file(), null, fetchPack)).reset).toEqual([]);
+    expect((await loadPack(file(), null, null, fetchPack)).reset).toEqual(["region"]);
+    expect((await loadPack(file(), null, null, fetchPack)).reset).toEqual([]);
   });
 
   it("falls back to automatic when the server refuses the keys", async () => {
     store(["country", "channel"]);
-    const { fetchPack } = backend((keys) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
-    expect(await loadPack(file(), null, fetchPack)).toEqual({ pack: survey, reset: ["country", "channel"] });
+    const { fetchPack } = backend(({ keys }) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
+    expect(await loadPack(file(), null, null, fetchPack)).toEqual({ pack: survey, reset: ["country", "channel"] });
   });
 
   it("keeps the stored keys when the second request fails for another reason", async () => {
     store(["country", "channel"]);
-    const { fetchPack } = backend((keys) => (keys ? new ApiError("timeout", "late") : survey));
-    await expect(loadPack(file(), null, fetchPack)).rejects.toMatchObject({ code: "timeout" });
-    expect(loadKeys(fp)).toEqual(["country", "channel"]);
+    const { fetchPack } = backend(({ keys }) => (keys ? new ApiError("timeout", "late") : survey));
+    await expect(loadPack(file(), null, null, fetchPack)).rejects.toMatchObject({ code: "timeout" });
+    expect(loadChoice(fp).keys).toEqual(["country", "channel"]);
+  });
+
+  it("one request when the choice is stored and the fingerprint is known", async () => {
+    store(["country"], ["age"]);
+    const chosen = measuredPack(["age"], chosenPack(["country"]));
+    const { asked, fetchPack } = backend(() => chosen);
+    expect(await loadPack(file(), null, fp, fetchPack)).toEqual({ pack: chosen, reset: [] });
+    expect(asked).toEqual([{ keys: ["country"], measures: ["age"] }]);
+  });
+
+  it("no fingerprint: automatic first, then the stored measures", async () => {
+    store(null, ["age"]);
+    const { asked, fetchPack } = backend(({ measures }) => (measures ? measuredPack(measures) : survey));
+    expect((await loadPack(file(), null, null, fetchPack)).pack.measures_source).toBe("user");
+    expect(asked).toEqual([AUTOMATIC, { keys: null, measures: ["age"] }]);
+  });
+
+  it("one stale part keeps the other", async () => {
+    store(["country"], ["ghost"]);
+    const { asked, fetchPack } = backend(({ keys, measures }) =>
+      measures ? new ApiError("invalid_measures", "no", 422) : keys ? chosenPack(keys) : survey,
+    );
+    const { pack, reset } = await loadPack(file(), null, fp, fetchPack);
+    expect(asked).toEqual([{ keys: ["country"], measures: ["ghost"] }, AUTOMATIC, byKeys("country")]);
+    expect(pack.keys_source).toBe("user");
+    expect(reset).toEqual(["ghost"]);
+    expect(loadChoice(fp)).toEqual(byKeys("country"));
+    // said once, and one request again
+    expect((await loadPack(file(), null, fp, fetchPack)).reset).toEqual([]);
+    expect(asked).toHaveLength(4);
+  });
+
+  it("does not ask twice for a choice that is refused for no visible reason", async () => {
+    store(["country", "channel"], ["age"]);
+    const { asked, fetchPack } = backend(({ keys }) => (keys ? new ApiError("invalid_keys", "no", 422) : survey));
+    const { pack, reset } = await loadPack(file(), null, fp, fetchPack);
+    expect(asked).toHaveLength(2);
+    expect(pack).toBe(survey);
+    expect(reset).toEqual(["country", "channel", "age"]);
+    expect(loadChoice(fp)).toEqual(AUTOMATIC);
+  });
+
+  it("any other error is thrown", async () => {
+    store(["country"], ["age"]);
+    const { asked, fetchPack } = backend(() => new ApiError("server_error", "oops", 500));
+    await expect(loadPack(file(), null, fp, fetchPack)).rejects.toMatchObject({ code: "server_error" });
+    expect(asked).toHaveLength(1);
+    expect(loadChoice(fp)).toEqual({ keys: ["country"], measures: ["age"] });
+  });
+});
+
+describe("admitMeasure", () => {
+  const file = new File(["a"], "t.csv");
+  const stored = (measures: string[] | null) => {
+    saveState(fp, { ...autoState(survey), measures });
+    admitMeasure(file, fp, "x");
+    return loadChoice(fp).measures;
+  };
+
+  it("puts the new column first, in the place of the last one when full", () => {
+    expect(stored(["a", "b", "c", "d", "e", "f"])).toEqual(["x", "a", "b", "c", "d", "e"]);
+    expect(stored(["a"])).toEqual(["x", "a"]);
+    expect(stored(["a", "x"])).toEqual(["x", "a"]);
+  });
+
+  it("leaves the automatic pick alone", () => {
+    expect(stored(null)).toBe(null);
+    admitMeasure(new File(["b"], "u.csv"), "unknown", "x");
+    expect(memory.data.has(STORAGE_PREFIX + "unknown")).toBe(false);
+  });
+
+  it("changes the choice of this session too", async () => {
+    rememberChoice(file, null, { keys: ["country"], measures: ["a"] });
+    admitMeasure(file, fp, "x");
+    const asked: Choice[] = [];
+    await loadPack(file, null, null, async (choice) => (asked.push(choice), survey));
+    expect(asked).toEqual([{ keys: ["country"], measures: ["x", "a"] }]);
   });
 });

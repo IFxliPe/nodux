@@ -246,6 +246,16 @@ describe("dashboardPack", () => {
     expect(JSON.parse(form.get("keys") as string)).toEqual(["country", "channel"]);
   });
 
+  it("sends measures as JSON, in the chosen order, and leaves them out when automatic", async () => {
+    let fetchMock = stubFetch(fixtureCase("survey").pack);
+    await dashboardPack(file, { sheet: null, overrides: {}, measures: ["nps", "age"] });
+    const form = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect(JSON.parse(form.get("measures") as string)).toEqual(["nps", "age"]);
+    fetchMock = stubFetch(fixtureCase("survey").pack);
+    await dashboardPack(file, { sheet: null, overrides: {}, measures: null });
+    expect((fetchMock.mock.calls[0][1]?.body as FormData).has("measures")).toBe(false);
+  });
+
   it("leaves keys out when empty or null", async () => {
     for (const keys of [[], null, undefined]) {
       const fetchMock = stubFetch(fixtureCase("survey").pack);

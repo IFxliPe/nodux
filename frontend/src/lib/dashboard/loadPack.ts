@@ -1,78 +1,106 @@
 /**
- * First pack of a file: automatic, or with the keys the visitor chose
- * before (this session, or stored with the layout). A choice that cannot be
- * used any more falls back to automatic and is reported once in `reset`.
+ * First pack of a file: automatic, or with the columns the visitor chose
+ * before (this session, or stored with the layout). A part of the choice that
+ * cannot be used any more falls back to automatic and is reported once in `reset`.
  */
 import { ApiError } from "@/lib/api/client";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { SharedView } from "@/lib/share/link";
 
-import { keysToFetch, staleKeys } from "./keys";
+import { AUTOMATIC, choiceToFetch, isAutomatic, staleKeys, staleMeasures, type Choice } from "./keys";
 import { autoState, rekey, type DashboardState } from "./state";
-import { loadKeys, readState, resetKeys } from "./storage";
+import { admitStoredMeasure, loadChoice, readState, resetChoice, withMeasure } from "./storage";
 
-export type FetchPack = (keys: string[] | null) => Promise<DashboardPack>;
+export type FetchPack = (choice: Choice) => Promise<DashboardPack>;
 
-/** Keys chosen in this session, so opening the page again needs one request. */
-const session = new WeakMap<File, { sheet: string | null; keys: string[] }>();
+/** The choice of this session, for a browser that stores nothing. */
+const session = new WeakMap<File, { sheet: string | null; choice: Choice }>();
 
-export function rememberKeys(file: File, sheet: string | null, keys: string[] | null): void {
-  if (keys) session.set(file, { sheet, keys });
+export function rememberChoice(file: File, sheet: string | null, choice: Choice | null): void {
+  if (choice && !isAutomatic(choice)) session.set(file, { sheet, choice });
   else session.delete(file);
 }
 
-function isRefused(error: unknown): boolean {
-  return error instanceof ApiError && error.code === "invalid_keys";
+/** A calculated number column was added: when the measures are the visitor's
+ * choice, it goes first in it. */
+export function admitMeasure(file: File, fingerprint: string, column: string): void {
+  const entry = session.get(file);
+  const measures = entry?.choice.measures;
+  if (entry && measures) {
+    session.set(file, { ...entry, choice: { ...entry.choice, measures: withMeasure(measures, column) } });
+  }
+  admitStoredMeasure(fingerprint, column);
 }
 
+function isRefused(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === "invalid_keys" || error.code === "invalid_measures");
+}
+
+function namesOf(choice: Choice): string[] {
+  return [...(choice.keys ?? []), ...(choice.measures ?? [])];
+}
+
+/** With the `fingerprint` of the profile, a stored choice goes with the first
+ * request. A backend older than v0.15.0 has none: automatic first, then the choice. */
 export async function loadPack(
   file: File,
   sheet: string | null,
+  fingerprint: string | null,
   fetchPack: FetchPack,
 ): Promise<{ pack: DashboardPack; reset: string[] }> {
   const remembered = session.get(file);
-  const recent = remembered && remembered.sheet === sheet ? remembered.keys : null;
-  if (recent) {
+  const recent = remembered && remembered.sheet === sheet ? remembered.choice : null;
+  const known = recent ?? (fingerprint ? loadChoice(fingerprint) : null);
+  const direct = known !== null && !isAutomatic(known);
+  if (direct) {
     try {
-      return { pack: await fetchPack(recent), reset: [] };
+      const pack = await fetchPack(known);
+      rememberChoice(file, sheet, known);
+      return { pack, reset: [] };
     } catch (error) {
       // the column types changed since: decide again from the automatic pack
       if (!isRefused(error)) throw error;
-      rememberKeys(file, sheet, null);
+      rememberChoice(file, sheet, null);
     }
   }
-  const pack = await fetchPack(null);
-  const stored = recent ?? loadKeys(pack.facts.fingerprint);
-  const wanted = keysToFetch(stored, pack);
-  let reset = staleKeys(stored, pack);
-  if (wanted) {
+  const auto = await fetchPack(AUTOMATIC);
+  const stored = known ?? loadChoice(auto.facts.fingerprint);
+  const wanted = choiceToFetch(stored, auto);
+  let reset = [...staleKeys(stored.keys, auto), ...staleMeasures(stored.measures, auto)];
+  let pack = auto;
+  if (direct && reset.length === 0) {
+    // refused although every name is an option: asking again would not help
+    reset = namesOf(stored);
+  } else if (!isAutomatic(wanted)) {
     try {
-      const chosen = await fetchPack(wanted);
-      rememberKeys(file, sheet, wanted);
-      return { pack: chosen, reset: [] };
+      pack = await fetchPack(wanted);
+      rememberChoice(file, sheet, wanted);
     } catch (error) {
       if (!isRefused(error)) throw error;
-      reset = wanted;
+      reset = [...namesOf(wanted), ...reset];
     }
   }
-  if (reset.length > 0) resetKeys(pack.facts.fingerprint, pack);
+  if (reset.length > 0) resetChoice(auto.facts.fingerprint, pack);
   return { pack, reset };
 }
 
-/** The pack of a shared view (M19): its keys, or automatic when the server
+/** The pack of a shared view (M19): its columns, or automatic when the server
  * refuses them. Reads and writes nothing of this browser's own dashboards. */
-export async function loadSharedPack(keys: string[] | null, fetchPack: FetchPack): Promise<DashboardPack> {
+export async function loadSharedPack(choice: Choice, fetchPack: FetchPack): Promise<DashboardPack> {
   try {
-    return await fetchPack(keys);
+    return await fetchPack(choice);
   } catch (error) {
-    if (keys === null || !isRefused(error)) throw error;
-    return fetchPack(null);
+    if (isAutomatic(choice) || !isRefused(error)) throw error;
+    return fetchPack(AUTOMATIC);
   }
 }
 
-/** Were the keys of the link refused, so that `pack` is the automatic one? */
-export function sharedKeysRefused(view: SharedView, pack: DashboardPack): boolean {
-  return view.keys !== null && pack.keys_source !== "user";
+/** The columns of the link that `pack` was not made with, because the server refused them. */
+export function sharedRefused(view: SharedView, pack: DashboardPack): string[] {
+  return [
+    ...(pack.keys_source === "user" ? [] : (view.keys ?? [])),
+    ...(pack.measures_source === "user" ? [] : (view.measures ?? [])),
+  ];
 }
 
 /** What a link shows on its pack: the view, checked like a stored state. */
@@ -80,7 +108,7 @@ export function sharedState(view: SharedView, pack: DashboardPack): DashboardSta
   // value codes only mean something for the table they were made on
   const state = view.fingerprint === pack.facts.fingerprint ? readState(view.state, pack) : null;
   if (!state) return autoState(pack);
-  if (!sharedKeysRefused(view, pack)) return state;
-  // the blocks belong to other keys: automatic layout, with the edits that fit
+  if (sharedRefused(view, pack).length === 0) return state;
+  // the blocks belong to other columns: automatic layout, with the edits that fit
   return rekey({ past: [], present: state, future: [] }, pack, pack).present;
 }

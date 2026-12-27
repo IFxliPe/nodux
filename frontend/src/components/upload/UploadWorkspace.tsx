@@ -10,7 +10,7 @@ import { canCalculate, mergeLists, profileWithSaved, type FetchProfile } from "@
 import { loadCalculated, saveCalculated } from "@/lib/calculated/storage";
 import { calculatedError } from "@/lib/calculated/text";
 import type { Calculated } from "@/lib/calculated/types";
-import { rememberKeys } from "@/lib/dashboard/loadPack";
+import { admitMeasure, rememberChoice } from "@/lib/dashboard/loadPack";
 import { askNewLayout, forgetColumn } from "@/lib/dashboard/storage";
 import { dropDraft } from "@/lib/dashboard/useDashboardState";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
@@ -287,7 +287,7 @@ export function UploadWorkspace() {
   }
 
   /** Ask for the table with this list; when it works, it is the visitor's own. */
-  async function changeColumns(list: Calculated[], removed: string | null): Promise<string | null> {
+  async function changeColumns(list: Calculated[], change: { added: string } | { removed: string }): Promise<string | null> {
     if (!file) return "";
     const outcome = await runProfile(file, sheet, lastGoodRef.current.overrides, list, { keepProfile: true, quiet: true });
     if ("error" in outcome) return outcome.error ?? "";
@@ -295,16 +295,19 @@ export function UploadWorkspace() {
     const { fingerprint } = outcome.profile;
     if (!fingerprint) return null;
     saveCalculated(fingerprint, list);
-    if (removed !== null) {
-      forgetColumn(fingerprint, removed);
-      rememberKeys(file, sheet, null);
+    if ("removed" in change) {
+      forgetColumn(fingerprint, change.removed);
+      rememberChoice(file, sheet, null);
+    } else {
+      const kind = outcome.profile.columns.find((column) => column.name === change.added)?.kind;
+      if (kind === "number" || kind === "integer") admitMeasure(file, fingerprint, change.added);
     }
     askNewLayout(fingerprint);
     return null;
   }
 
   async function addColumn(item: Calculated): Promise<string | null> {
-    const problem = await changeColumns([...ownColumns(), item], null);
+    const problem = await changeColumns([...ownColumns(), item], { added: item.name });
     if (problem === null) closeForm(fill(t.calculated.added, { name: item.name }));
     return problem;
   }
@@ -312,7 +315,7 @@ export function UploadWorkspace() {
   const removeColumn = (name: string) =>
     changeColumns(
       ownColumns().filter((item) => item.name !== name),
-      name,
+      { removed: name },
     );
 
   /** Back to where the form was opened from. */
@@ -449,6 +452,7 @@ export function UploadWorkspace() {
         file={file}
         sheet={sheet}
         overrides={overrides}
+        fingerprint={profile.fingerprint ?? null}
         totalRows={profile.rows}
         cleanedCount={profile.notices.length}
         onBack={() => {
