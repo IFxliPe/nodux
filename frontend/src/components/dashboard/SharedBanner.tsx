@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 
+import { loadCalculated } from "@/lib/calculated/storage";
 import { hasStored } from "@/lib/dashboard/storage";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
@@ -20,7 +21,8 @@ export function SharedBanner({ filename, fingerprint, busy, onKeep, onOwn }: Pro
   const { t } = useAppText();
   const s = t.share;
   const id = useId();
-  const [saved] = useState(() => hasStored(fingerprint));
+  // their own calculated columns are replaced too, so they count as something saved
+  const [saved] = useState(() => hasStored(fingerprint) || loadCalculated(fingerprint).length > 0);
   return (
     <section className="dv-shared" aria-labelledby={id} data-no-print>
       <p id={id} className="font-medium">

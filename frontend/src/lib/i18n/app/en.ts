@@ -814,7 +814,7 @@ export const appEn = {
     copied: "Link copied.",
     copyFailed: "Copy the selected link by hand.",
     includeNotes: "Include my notes ({n})",
-    contents: "The link holds column names, filters, questions and notes, never the rows of your file. Anyone with the link can read them.",
+    contents: "The link holds column names, formulas, filters, questions and notes, never the rows of your file. Anyone with the link can read them.",
     forSample: "It opens the sample on this view.",
     forFile: "The other person needs the same file: {file}.",
     tooLong: "This view is too long for a link.",

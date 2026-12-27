@@ -811,7 +811,7 @@ export const appFr: AppMessages = {
     copied: "Lien copié.",
     copyFailed: "Copiez vous-même le lien sélectionné.",
     includeNotes: "Inclure mes notes ({n})",
-    contents: "Le lien contient des noms de colonnes, des filtres, des questions et des notes, jamais les lignes de votre fichier. Toute personne qui a le lien peut les lire.",
+    contents: "Le lien contient des noms de colonnes, des formules, des filtres, des questions et des notes, jamais les lignes de votre fichier. Toute personne qui a le lien peut les lire.",
     forSample: "Il ouvre l’exemple sur cette vue.",
     forFile: "L’autre personne a besoin du même fichier\u202f: {file}.",
     tooLong: "Cette vue est trop longue pour un lien.",

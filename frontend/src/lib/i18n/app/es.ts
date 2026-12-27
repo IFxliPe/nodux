@@ -807,7 +807,7 @@ export const appEs: AppMessages = {
     copied: "Enlace copiado.",
     copyFailed: "Copia a mano el enlace seleccionado.",
     includeNotes: "Incluir mis notas ({n})",
-    contents: "El enlace lleva nombres de columnas, filtros, preguntas y notas, nunca las filas de tu archivo. Quien tenga el enlace puede leerlos.",
+    contents: "El enlace lleva nombres de columnas, fórmulas, filtros, preguntas y notas, nunca las filas de tu archivo. Quien tenga el enlace puede leerlos.",
     forSample: "Abre el ejemplo en esta vista.",
     forFile: "La otra persona necesita el mismo archivo: {file}.",
     tooLong: "Esta vista es demasiado larga para un enlace.",
