@@ -12,7 +12,7 @@ from app.services.dashboard_candidates import KeyColumns
 from app.services.dashboard_pack import LAYOUT_SIZE, MAX_POINTS, build_pack, pick_kpis, pick_layout
 from app.services.tabular import LoadedTable
 from app.services.typing_rules import type_table
-from tests.pack_helpers import RETAIL, SURVEY, load
+from tests.pack_helpers import RETAIL, SURVEY, load, wide_data
 
 
 def _pack(path, sheet=None, overrides=None) -> DashboardPack:
@@ -262,10 +262,82 @@ def test_auto_pack_unchanged():
     fixture = Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "pack" / "__fixtures__" / "packs.json"
     cases = json.loads(fixture.read_text(encoding="utf-8"))["cases"]
     stored = next(c["pack"] for c in cases if c["pack"]["facts"]["filename"] == SURVEY.name)
-    new_fields = {"key_options", "keys_source"}
+    new_fields = {"key_options", "keys_source", "measure_options", "measures_source"}
     fresh = _pack(SURVEY).model_dump(mode="json", exclude={"table_token", "table_expires_in"} | new_fields)
     stored = {k: v for k, v in stored.items() if k not in new_fields}
     # The fixture script reads the CSV with LF line ends: another fingerprint.
     fresh["facts"].pop("fingerprint")
     stored["facts"] = {k: v for k, v in stored["facts"].items() if k != "fingerprint"}
     assert fresh == stored
+
+
+# --- M21: chosen measures ---------------------------------------------------
+
+
+def _measured(measures, data=None, keys=None) -> DashboardPack:
+    return build_pack(_loaded(data or wide_data()), "t.csv", b"x", None, None, keys=keys, measures=measures)
+
+
+def _measures(pack: DashboardPack) -> list[str]:
+    return [m.column for m in pack.cube.measures]
+
+
+def test_measure_options():
+    data = wide_data()
+    data["m1"] = ["" if i % 4 == 0 else v for i, v in enumerate(data["m1"])]  # 25 % missing: last and weak
+    data["m2"] = [str(i % 90 + 3) for i in range(len(data["m2"]))]
+    p = _build(data)
+    assert p.measures_source == "auto"
+    assert [o.column for o in p.measure_options] == [f"m{i}" for i in range(2, 9)] + ["m1"]
+    assert [o.in_use for o in p.measure_options] == [True] * 6 + [False] * 2
+    assert [o.weak for o in p.measure_options] == [False] * 7 + [True]
+    assert [o.kind for o in p.measure_options] == ["integer"] + ["number"] * 7
+
+
+def test_added_measure_has_block_and_kpi():
+    p = _measured(["m1", "m2", "m3", "m4", "m5", "m8"])
+    assert p.measures_source == "user" and p.keys_source == "auto"
+    assert _measures(p) == ["m1", "m2", "m3", "m4", "m5", "m8"]
+    by_id = {c.id: c for c in p.candidates}
+    assert any("m8" in (by_id[i].measure, by_id[i].second) for i in p.layout)
+    assert len(p.layout) == LAYOUT_SIZE == len(set(p.layout))
+    assert p.kpis[0].type == "rows"
+    assert (p.kpis[1].type, p.kpis[1].measure) == ("mean", "m8")
+    assert [o.column for o in p.measure_options if o.in_use] == ["m1", "m2", "m3", "m4", "m5", "m8"]
+
+
+def test_choice_equal_to_automatic():
+    auto, user = _measured(None), _measured([f"m{i}" for i in range(1, 7)])
+    assert user.measures_source == "user"
+    assert user.cube == auto.cube and user.candidates == auto.candidates
+    assert user.layout == auto.layout and user.headline == auto.headline and user.kpis == auto.kpis
+    assert user.key_options == auto.key_options and user.facts == auto.facts
+
+
+def test_chosen_measures_and_keys_together():
+    p = _measured(["m8"], keys=["h"])
+    assert _measures(p) == ["m8"] and [d.column for d in p.cube.dimensions] == ["h"]
+    assert (p.keys_source, p.measures_source) == ("user", "user")
+
+
+def test_unticked_calculated_measure():
+    loaded = _loaded(wide_data())
+    definition = [{"type": "formula", "name": "total", "formula": "m1 + m2"}]
+    typed = extend_table(type_table(loaded.frame, None), parse_calculated(json.dumps(definition)))
+    p = build_pack(loaded, "t.csv", b"x", None, None, typed=typed, measures=["m3"])
+    assert not [c for c in p.candidates if "total" in (c.measure, c.second)]
+    assert p.measure_options[0].column == "total" and not p.measure_options[0].in_use
+    assert p.layout
+
+
+def test_one_measure_no_dimension():
+    data = {k: v for k, v in wide_data().items() if k.startswith("m")}
+    p = _measured(["m8"], data)
+    assert _measures(p) == ["m8"]
+    assert p.layout == ["overview:-:-:-", "distribution:m8:-:-"]
+
+
+def test_pick_kpis_added_measures_first():
+    cands = [_cand("rank_bars", 0.9 - i / 10, f"m{i}", "g") for i in range(5)]
+    keys = KeyColumns(dimensions=[("g", "category")], measures=[f"m{i}" for i in range(5)], time=None)
+    assert [k.measure for k in pick_kpis(cands, keys, ("m4", "m1"))] == [None, "m4", "m1", "m0", "m2"]

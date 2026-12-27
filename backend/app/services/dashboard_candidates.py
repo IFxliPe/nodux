@@ -62,16 +62,19 @@ def is_scale(typed: TypedTable, column: str) -> bool:
     return DIM_MIN <= typed.frame[column].nunique(dropna=True) <= SCALE_MAX_DISTINCT
 
 
+def has_many_missing(typed: TypedTable, column: str) -> bool:
+    """More than 20 % blank, or nothing at all."""
+    series = typed.frame[column]
+    present = int(series.notna().sum())
+    return not present or (len(series) - present) / len(series) > WEAK_MISSING_SHARE
+
+
 def is_weak(typed: TypedTable, column: str) -> bool:
     """More than 20 % blank, or more than one distinct value per two present rows."""
+    if has_many_missing(typed, column):
+        return True
     series = typed.frame[column]
-    total = len(series)
-    present = int(series.notna().sum())
-    if not total or not present:
-        return True
-    if (total - present) / total > WEAK_MISSING_SHARE:
-        return True
-    return series.nunique(dropna=True) / present > WEAK_DISTINCT_RATIO
+    return series.nunique(dropna=True) / int(series.notna().sum()) > WEAK_DISTINCT_RATIO
 
 
 class EtaScorer:
@@ -211,11 +214,39 @@ def score_candidates(
     return sorted(candidates, key=lambda c: (-c.score, c.id))
 
 
-def key_measures(typed: TypedTable) -> list[str]:
-    """The measures of the cube: calculated ones first (the visitor asked for them), 6 in all."""
+def ordered_measures(typed: TypedTable) -> list[str]:
+    """Every column that can be measured: calculated ones first (the visitor
+    asked for them), then the fewest missing values."""
     measures = measures_of(typed)
     first = [name for name in measures if name in typed.calculated]
-    return (first + [name for name in measures if name not in typed.calculated])[:MAX_MEASURES]
+    return first + [name for name in measures if name not in typed.calculated]
+
+
+def key_measures(typed: TypedTable) -> list[str]:
+    """The measures of the automatic cube, 6 in all."""
+    return ordered_measures(typed)[:MAX_MEASURES]
+
+
+def chosen_measures(typed: TypedTable, chosen: list[str]) -> list[str]:
+    """The visitor's measures (M21), validated, in their order."""
+    if len(chosen) > MAX_MEASURES:
+        raise AppError(
+            422,
+            "invalid_measures",
+            f"At most {MAX_MEASURES} columns can be measured.",
+            [ErrorDetail(field="measures", message=f"{len(chosen)} > {MAX_MEASURES}")],
+        )
+    known = set(measures_of(typed))
+    for i, name in enumerate(chosen):
+        if name not in known or name in chosen[:i]:
+            reason = "cannot be measured" if name not in known else "is chosen twice"
+            raise AppError(
+                422,
+                "invalid_measures",
+                f"Column {name!r} {reason}.",
+                [ErrorDetail(field="column", message=name)],
+            )
+    return list(chosen)
 
 
 def _ranked_options(
@@ -286,22 +317,23 @@ def select_keys(
     scorer: EtaScorer | None = None,
     chosen: list[str] | None = None,
     options: list[tuple[str, str, bool]] | None = None,
+    measures: list[str] | None = None,
 ) -> KeyColumns:
     """Key dimensions, up to 6 measures, the time column.
 
     Automatic: the best `key_options` fill the free slots. With `chosen`
     (non-empty, M18) those columns are validated and used in their order;
     any problem raises 422 invalid_keys. `options`, when given, must be
-    key_options(typed), so the ranking is not computed twice.
+    key_options(typed), so the ranking is not computed twice. `measures`
+    comes from chosen_measures; it does not change the dimensions (M21).
     """
     scorer = scorer or EtaScorer(typed)
-    measures = key_measures(typed)
     if options is None:
-        options = _ranked_options(typed, measures, scorer)
+        options = key_options(typed, scorer)
     time = time_key(typed)
     room = MAX_KEY_DIMENSIONS - (1 if time else 0)
     if chosen:
         dimensions = _chosen_dimensions(options, chosen, time, room)
     else:
         dimensions = [(name, kind) for name, kind, _ in options[:room]]
-    return KeyColumns(dimensions=dimensions, measures=measures, time=time)
+    return KeyColumns(dimensions=dimensions, measures=measures or key_measures(typed), time=time)

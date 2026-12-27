@@ -17,7 +17,7 @@ from app.services.dashboard_candidates import (
     select_keys,
 )
 from app.services.explore import measures_of
-from tests.pack_helpers import SURVEY, typed, typed_sample
+from tests.pack_helpers import SURVEY, typed, typed_sample, wide_data
 
 
 def test_survey_keys():
@@ -315,3 +315,52 @@ def test_no_calculated_same_options():
     table = typed_sample(SURVEY)
     assert key_measures(table) == measures_of(table)[:MAX_MEASURES]
     assert [name for name, _, _ in key_options(table)][:3] == ["subscribed", "gender", "country"]
+
+
+# --- M21: chosen measures ---------------------------------------------------
+
+
+def test_ordered_measures_is_not_cut():
+    from app.services.dashboard_candidates import ordered_measures
+
+    t = _extend(typed(wide_data()), {"type": "formula", "name": "total", "formula": "m1 + m2"})
+    assert ordered_measures(t) == ["total"] + [f"m{i}" for i in range(1, 9)]
+    assert key_measures(t) == ordered_measures(t)[:MAX_MEASURES]
+
+
+def test_chosen_measures_order():
+    from app.services.dashboard_candidates import chosen_measures
+
+    assert chosen_measures(typed(wide_data()), ["m8", "m2"]) == ["m8", "m2"]
+
+
+@pytest.mark.parametrize(
+    "chosen, field, message",
+    [
+        (["m1", "m1"], "column", "m1"),
+        (["ghost"], "column", "ghost"),
+        (["g"], "column", "g"),
+        ([f"m{i}" for i in range(1, 8)], "measures", "7 > 6"),
+    ],
+)
+def test_invalid_measures(chosen, field, message):
+    from app.core.errors import AppError
+    from app.services.dashboard_candidates import chosen_measures
+
+    with pytest.raises(AppError) as info:
+        chosen_measures(typed(wide_data()), chosen)
+    assert info.value.status == 422 and info.value.code == "invalid_measures"
+    assert (info.value.details[0].field, info.value.details[0].message) == (field, message)
+
+
+def test_choice_keeps_dimensions():
+    # m8 depends on h only, so ranking the dimensions by m8 would put h first
+    # (the groups overlap: disjoint ones would be brackets of their measure)
+    data = wide_data()
+    data["m1"] = [str(10 * "north south west".split().index(g) + i % 17 + 0.5) for i, g in enumerate(data["g"])]
+    data["m8"] = [str(10 * "abcd".index(h) + i % 17 + 0.5) for i, h in enumerate(data["h"])]
+    t = typed(data)
+    auto, user = select_keys(t), select_keys(t, measures=["m8"])
+    assert auto.dimensions[0] == ("g", "category")
+    assert user.measures == ["m8"]
+    assert (user.dimensions, user.time) == (auto.dimensions, auto.time)

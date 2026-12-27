@@ -90,6 +90,15 @@ class KeyOption(BaseModel):
     weak: bool
 
 
+class MeasureOption(BaseModel):
+    """A number column the Dashboard may measure (M21), in automatic order."""
+
+    column: str
+    kind: Literal["number", "integer"]
+    in_use: bool
+    weak: bool  # many missing values
+
+
 class DashboardPack(BaseModel):
     facts: DatasetFacts
     cube: Cube
@@ -101,6 +110,8 @@ class DashboardPack(BaseModel):
     extras: dict[str, NumericSummary]
     key_options: list[KeyOption] = []
     keys_source: Literal["auto", "user"] = "auto"
+    measure_options: list[MeasureOption] = []
+    measures_source: Literal["auto", "user"] = "auto"
     # Set by the API when the parsed table is kept in memory (M15a).
     table_token: str | None = None
     table_expires_in: int | None = None

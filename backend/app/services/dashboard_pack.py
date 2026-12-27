@@ -13,8 +13,19 @@ from app.schemas.dashboard import (
     DatasetFacts,
     KeyOption,
     KpiSpec,
+    MeasureOption,
 )
-from app.services.dashboard_candidates import EtaScorer, KeyColumns, key_options, score_candidates, select_keys
+from app.services.dashboard_candidates import (
+    EtaScorer,
+    KeyColumns,
+    chosen_measures,
+    has_many_missing,
+    key_measures,
+    key_options,
+    ordered_measures,
+    score_candidates,
+    select_keys,
+)
 from app.services.dashboard_cube import build_cube
 from app.services.profiling import clean_float, numeric_summary
 from app.services.tabular import LoadedTable
@@ -84,10 +95,13 @@ def pick_layout(candidates: list[BlockCandidate], added: tuple[str, ...] = ()) -
     return [block.id for block in _with_added(layout, candidates, added)]
 
 
-def pick_kpis(candidates: list[BlockCandidate], keys: KeyColumns) -> list[KpiSpec]:
-    """Row count, then up to 4 figures from the best-ranked candidates."""
+def pick_kpis(
+    candidates: list[BlockCandidate], keys: KeyColumns, added: tuple[str, ...] = ()
+) -> list[KpiSpec]:
+    """Row count, then up to 4 figures: the measures the visitor added (M21),
+    then the best-ranked candidates."""
     booleans = {name for name, kind in keys.dimensions if kind == "boolean"}
-    kpis = [KpiSpec(type="rows")]
+    kpis = [KpiSpec(type="rows")] + [KpiSpec(type="mean", measure=name) for name in added[: MAX_KPIS - 1]]
     for candidate in candidates:
         if len(kpis) == MAX_KPIS:
             break
@@ -131,6 +145,7 @@ def build_pack(
     overrides: dict[str, ColumnKind] | None,
     typed: TypedTable | None = None,
     keys: list[str] | None = None,
+    measures: list[str] | None = None,
 ) -> DashboardPack:
     # `typed`, when given, must equal type_table(loaded.frame, overrides) (the cached copy).
     if typed is None:
@@ -138,7 +153,11 @@ def build_pack(
     scorer = EtaScorer(typed)
     chosen = keys or None
     options = key_options(typed, scorer)
-    key_cols = select_keys(typed, scorer, chosen, options)
+    measured = chosen_measures(typed, measures) if measures else None
+    key_cols = select_keys(typed, scorer, chosen, options, measured)
+    # Measures the automatic pick does not have: the visitor asked for them.
+    automatic = key_measures(typed)
+    added = tuple(name for name in key_cols.measures if name not in automatic)
     cube = build_cube(typed, key_cols)
     in_use = {d.column for d in cube.dimensions}
 
@@ -148,7 +167,7 @@ def build_pack(
         for c in score_candidates(typed, key_cols, scorer)
         if all(name in known for name in (c.measure, c.dimension, c.second) if name is not None)
     ]
-    layout = pick_layout(candidates, typed.calculated)
+    layout = pick_layout(candidates, tuple(dict.fromkeys(typed.calculated + added)))
     if all(c.type == "distribution" for c in candidates):
         # Weak file: nothing to compare or follow over time. The headline
         # describes the table; distributions follow.
@@ -172,9 +191,19 @@ def build_pack(
         candidates=candidates,
         layout=layout,
         headline=layout[0] if layout else None,
-        kpis=pick_kpis(candidates, key_cols),
+        kpis=pick_kpis(candidates, key_cols, added),
         associations=[_association(typed, c) for c in candidates if c.type == "association"],
         extras={m.column: numeric_summary(typed.frame[m.column]) for m in cube.measures},
         key_options=[KeyOption(column=name, kind=kind, in_use=name in in_use, weak=weak) for name, kind, weak in options],
         keys_source="user" if chosen else "auto",
+        measure_options=[
+            MeasureOption(
+                column=name,
+                kind=typed.typing[name].kind,
+                in_use=name in key_cols.measures,
+                weak=has_many_missing(typed, name),
+            )
+            for name in ordered_measures(typed)
+        ],
+        measures_source="user" if measured else "auto",
     )

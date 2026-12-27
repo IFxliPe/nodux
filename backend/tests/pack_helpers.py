@@ -1,5 +1,6 @@
 """Shared loaders for the dashboard pack tests (M14a)."""
 
+import random
 from pathlib import Path
 
 import pandas as pd
@@ -31,3 +32,12 @@ def typed_derived() -> TypedTable:
     from scripts.make_pack_fixtures import DERIVED_NAME, derived_csv
 
     return type_table(load_table(derived_csv(), DERIVED_NAME, LIMITS).frame)
+
+
+def wide_data(rows: int = 120) -> dict:
+    """8 number columns without blanks (m1 to m8) and two categories (M21)."""
+    rng = random.Random(21)
+    data = {f"m{i}": [str(rng.randint(10, 9999) / 10) for _ in range(rows)] for i in range(1, 9)}
+    data["g"] = [("north", "south", "west")[i % 3] for i in range(rows)]
+    data["h"] = [("a", "b", "c", "d")[i % 4] for i in range(rows)]
+    return data
