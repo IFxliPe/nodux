@@ -83,12 +83,26 @@ Run them on the deployed URLs before sharing the link.
 The web app is live before the API: until the API is deployed there is no "Measures" button and no "6 of 23" line.
 
 - [x] Before the API deploy (2026-12-27, API still v0.15.0; en at 1440 px, es at 390 px): no button, no line, the README link opens on 73 rows, 0 console errors.
-- [ ] Health reports `0.16.0`.
-- [ ] Live `/dashboard` with `sample=messy` and `measures=["Satisfaction (0-10)"]`: sum and count in the cube equal a plain Python sum over the workbook; `["ghost"]` answers 422 `invalid_measures`.
-- [ ] Browser, en at 1440 px and es at 390 px: the line, the dialog, a reload with one `/dashboard` request, a shared link in a second browser, the README link (73 rows), footer API v0.16.0, 0 console errors.
-- [ ] Timings: **Add column** on the retail sample (median ≤ 1.94 s, the M20 figure), a new choice on the survey sample (median < 2 s), a new choice on the Messy sample (recorded).
+- [x] Health reports `0.16.0` (2026-12-27).
+- [x] Live `/dashboard` with `sample=messy` and `measures=["Satisfaction (0-10)"]` (2026-12-27): 4000 rows, 4000 answers and sum 25418 in the cube, equal to a plain Python sum over the workbook; the four dimensions stay automatic; `["ghost"]` answers 422 `invalid_measures` and names the column.
+- [x] Browser, en at 1440 px and es at 390 px (2026-12-27): "6 of 23" line, dialog with 23 boxes and 6 ticked, mean 6.35 for the chosen measure = Python, one `/dashboard` request when the page is opened again, the shared link opens in a second browser with the chosen measure and saves nothing there, "Back to automatic" brings the line back, README link 73 rows, footer API v0.16.0, no sideways scroll, 0 console errors.
+- [x] Timings (2026-12-27): **Add column** on the retail sample 1.39 s at the median (M20: 1.94 s), a new choice on the survey sample 0.87 s (target under 2 s); see "M21 timings".
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
-- [ ] Lighthouse mobile live `/upload`, 3 runs: median performance ≥ 95.
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 1.0-1.2 s, TBT 50-60 ms, CLS 0.
+
+### M21 timings
+
+Live (Vercel + Render free, v0.16.0, 2026-12-27), 1440 px:
+
+| Step | Runs | Median |
+|---|---|---|
+| **Add column** `quantity * unit_price` on the retail sample, until its block shows | 1.39, 1.89, 1.38, 1.37 s | 1.39 s |
+| New choice of measures on the survey sample, from **Apply** until the dialog closes | 0.89, 0.87, 0.86, 0.86 s | 0.87 s |
+| The same on the Messy sample (4000 x 40) | 3.43, 3.96, 3.97, 3.45 s | 3.71 s |
+| Messy sample with a remembered choice, opened again until the chosen block shows (en / es) | 4.35 / 4.56 s | - |
+| Shared link on the Messy sample in a second browser (en / es) | 5.81 / 4.98 s | - |
+
+What changed for **Add column**: `/explore` now waits for the Dashboard, so the two no longer compete for the single worker. The Messy sample has no target: with chosen measures the ready-made pack of the sample does not apply and Render builds a new one.
 
 ### M20 release checks (calculated columns, v0.15.0)
 

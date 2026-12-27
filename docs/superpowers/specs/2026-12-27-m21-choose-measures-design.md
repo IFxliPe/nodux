@@ -103,3 +103,15 @@ Live targets: **Add column** at the median no slower than 1.94 s. A new choice o
 - Exact es/fr wording, within the copy style of the Dimensions dialog.
 - Whether `KeyOption` and `MeasureOption` share a base class.
 - How `Explorer` learns that the pack has settled (a callback is enough).
+
+## Calls made while building
+
+Added 2026-12-27. The rules for the choice are in `docs/METRICS.md`, "Chosen measures".
+
+- `weak` on a measure means many missing values only. The share of distinct values, used for dimensions, says nothing about a number column.
+- With 6 measures taken, Ctrl+K "Use X as a measure" and a new calculated column both push out the last automatic measure, not the visitor's own pick. Only when none is automatic does the last one leave.
+- Which measures are automatic is read from the file's profile, because a column can be added before any Dashboard was opened. If this list ever differed from the server's, another measure would leave; no figure would change.
+- A remembered choice goes with the first request. If the server refuses it, the automatic pack is loaded with the part that is still valid; a choice refused although every name is offered is dropped whole, without a third request.
+- One notice covers a lost dimension and a lost measure: "No longer available: ... The automatic choice is used instead."
+- The rule "`/explore` starts after the pack, or when another page opens" stays inside `Explorer` and is proved by E2E tests, not by a separate function.
+- Live v0.16.0: a new choice takes 0.87 s at the median on the survey sample, 3.71 s on the Messy sample; **Add column** 1.39 s (1.94 s in M20).
