@@ -82,7 +82,7 @@ Run them on the deployed URLs before sharing the link.
 
 The web app is live before the API: until the API is deployed there is no "Measures" button and no "6 of 23" line.
 
-- [ ] Before the API deploy: no button, no line, the README link opens on 73 rows, 0 console errors.
+- [x] Before the API deploy (2026-12-27, API still v0.15.0; en at 1440 px, es at 390 px): no button, no line, the README link opens on 73 rows, 0 console errors.
 - [ ] Health reports `0.16.0`.
 - [ ] Live `/dashboard` with `sample=messy` and `measures=["Satisfaction (0-10)"]`: sum and count in the cube equal a plain Python sum over the workbook; `["ghost"]` answers 422 `invalid_measures`.
 - [ ] Browser, en at 1440 px and es at 390 px: the line, the dialog, a reload with one `/dashboard` request, a shared link in a second browser, the README link (73 rows), footer API v0.16.0, 0 console errors.
