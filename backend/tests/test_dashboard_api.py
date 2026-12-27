@@ -70,7 +70,7 @@ def test_dashboard_bad_overrides(client: TestClient) -> None:
 
 
 def test_health_version(client: TestClient) -> None:
-    assert client.get("/api/v1/health").json()["version"] == "0.15.0"
+    assert client.get("/api/v1/health").json()["version"] == "0.16.0"
 
 
 # --- M18: the visitor's key columns -----------------------------------------
@@ -151,3 +151,67 @@ def test_dashboard_unknown_key_named(client: TestClient) -> None:
     response = post(client, SURVEY.read_bytes(), SURVEY.name, keys='["nope"]')
     assert_error(response, 422, "invalid_keys")
     assert response.json()["error"]["details"] == [{"field": "column", "message": "nope"}]
+
+
+# --- M21: the visitor's measures --------------------------------------------
+
+
+def _measures(body: dict) -> list[str]:
+    return [m["column"] for m in body["cube"]["measures"]]
+
+
+def test_measures_field(client: TestClient) -> None:
+    raw = SURVEY.read_bytes()
+    auto = post(client, raw, SURVEY.name).json()
+    response = post(client, raw, SURVEY.name, measures='["age"]')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _measures(body) == ["age"] and body["measures_source"] == "user"
+    assert [o["column"] for o in body["measure_options"] if o["in_use"]] == ["age"]
+    assert body["facts"] == auto["facts"] and _dims(body) == _dims(auto)
+    assert auto["measures_source"] == "auto" and len(_measures(auto)) == 4
+
+
+@pytest.mark.parametrize("measures", ["", "[]"])
+def test_empty_measures_is_automatic(client: TestClient, measures: str) -> None:
+    body = post(client, SURVEY.read_bytes(), SURVEY.name, measures=measures).json()
+    assert body["measures_source"] == "auto" and len(_measures(body)) == 4
+
+
+def test_measures_with_token_and_keys() -> None:
+    client = make_client(FakeClock())[0]
+    token = _form(client, "profile", sample="survey").json()["table_token"]
+    body = _form(client, table_token=token, keys='["country"]', measures='["age"]').json()
+    assert _dims(body) == ["submitted_at", "country"] and _measures(body) == ["age"]
+    assert (body["keys_source"], body["measures_source"]) == ("user", "user")
+    # A refused choice does not cost the visitor the parsed table.
+    assert_error(_form(client, table_token=token, measures='["ghost"]'), 422, "invalid_measures")
+    assert _form(client, table_token=token).status_code == 200
+
+
+def test_calculated_measure_can_be_chosen(client: TestClient) -> None:
+    calculated = json.dumps([{"type": "formula", "name": "yearly", "formula": "monthly_spend * 12"}])
+    body = post(client, SURVEY.read_bytes(), SURVEY.name, calculated=calculated, measures='["age", "yearly"]').json()
+    assert _measures(body) == ["age", "yearly"]
+
+
+@pytest.mark.parametrize(
+    "measures, field",
+    [('"age"', "measures"), ("[1]", "measures"), ('{"a": 1}', "measures"), ("[", "measures"), ('["ghost"]', "column")],
+)
+def test_bad_measures(client: TestClient, measures: str, field: str) -> None:
+    response = post(client, SURVEY.read_bytes(), SURVEY.name, measures=measures)
+    assert_error(response, 422, "invalid_measures")
+    assert response.json()["error"]["details"][0]["field"] == field
+
+
+def test_sample_memo_is_not_served_for_a_choice() -> None:
+    client = make_client(FakeClock())[0]
+    first = _without_token(_form(client, sample="survey").json())
+    chosen = _without_token(_form(client, sample="survey", measures='["age"]').json())
+    again = _without_token(_form(client, sample="survey").json())
+    assert _measures(chosen) == ["age"] and again == first
+    # Nor is a choice kept as the sample's answer.
+    fresh = make_client(FakeClock())[0]
+    assert _measures(_form(fresh, sample="survey", measures='["age"]').json()) == ["age"]
+    assert _without_token(_form(fresh, sample="survey").json()) == first

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import PurePath
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
@@ -81,7 +81,7 @@ MAX_FILTER_CATEGORIES = 200
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FORM_FIELDS = (
     "mapping", "date_from", "date_to", "categories", "sheet", "overrides", "filters", "text", "query", "locale",
-    "table_token", "sample", "keys", "calculated",
+    "table_token", "sample", "keys", "measures", "calculated",
 )
 
 _ERRORS = {status: {"model": ErrorResponse} for status in (400, 413, 415, 422)}
@@ -128,8 +128,9 @@ def _parse_categories(value: str | None) -> list[str]:
     return sorted({item.strip() for item in data if item.strip()})
 
 
-def _parse_keys(value: str | None) -> list[str] | None:
-    """The Dashboard key columns the visitor chose; None means automatic."""
+def _chosen_names(upload: "_Upload", field: Literal["keys", "measures"]) -> list[str] | None:
+    """The Dashboard columns the visitor chose; None means automatic."""
+    value = upload.fields.get(field)
     if not value:
         return None
     try:
@@ -137,8 +138,8 @@ def _parse_keys(value: str | None) -> list[str] | None:
     except json.JSONDecodeError:
         data = None
     if not isinstance(data, list) or not all(isinstance(item, str) for item in data):
-        message = "keys must be a JSON list of column names."
-        raise AppError(422, "invalid_keys", message, [ErrorDetail(field="keys", message=message)])
+        message = f"{field} must be a JSON list of column names."
+        raise AppError(422, f"invalid_{field}", message, [ErrorDetail(field=field, message=message)])
     return data or None
 
 
@@ -440,16 +441,16 @@ async def explore_upload(
 
 def _dashboard(
     cache: TableCache, samples: SampleStore, load: CachedLoad, sheet: str | None, overrides,
-    keys: list[str] | None = None, calculated=None,
+    keys: list[str] | None = None, measures: list[str] | None = None, calculated=None,
 ) -> DashboardPack:
     # The raw bytes (cached or uploaded) feed the fingerprint, so it is the same either way.
     sheet = _table_sheet(cache, load, sheet)
 
     def build() -> DashboardPack:
         typed = typed_cached(cache, load, overrides, calculated)
-        return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed, keys)
+        return build_pack(load.table, load.filename, load.raw, sheet, overrides, typed, keys, measures)
 
-    if keys is None and _default_sample(samples, load, sheet, overrides, calculated):
+    if keys is None and measures is None and _default_sample(samples, load, sheet, overrides, calculated):
         return _with_token(samples.pack(load.sample, build), load)
     return _with_token(build(), load)
 
@@ -465,12 +466,12 @@ async def dashboard_upload(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DashboardPack:
     upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
-    overrides, keys = _overrides(upload), _parse_keys(upload.fields.get("keys"))
-    calculated = _calculated(upload)
+    overrides, calculated = _overrides(upload), _calculated(upload)
+    keys, measures = _chosen_names(upload, "keys"), _chosen_names(upload, "measures")
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
         lambda load: _dashboard(
-            _cache(request), _samples(request), load, _sheet(upload), overrides, keys, calculated,
+            _cache(request), _samples(request), load, _sheet(upload), overrides, keys, measures, calculated,
         ),
     )
 

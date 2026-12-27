@@ -13036,7 +13036,28 @@
      "trend:quantity:-:-",
      "distribution:quantity:-:-",
      "distribution:unit_cost:-:-"
-    ]
+    ],
+    "measure_options": [
+     {
+      "column": "quantity",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "unit_price",
+      "in_use": true,
+      "kind": "number",
+      "weak": false
+     },
+     {
+      "column": "unit_cost",
+      "in_use": true,
+      "kind": "number",
+      "weak": false
+     }
+    ],
+    "measures_source": "auto"
    },
    "sample": "nodux-retail-sample-synthetic.csv",
    "simulations": [
@@ -20997,7 +21018,34 @@
      "share:-:gender:-",
      "share:-:country:-",
      "rank_bars:satisfaction:subscribed:-"
-    ]
+    ],
+    "measure_options": [
+     {
+      "column": "age",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "satisfaction",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "nps",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "monthly_spend",
+      "in_use": true,
+      "kind": "number",
+      "weak": false
+     }
+    ],
+    "measures_source": "auto"
    },
    "sample": "nodux-survey-sample-synthetic.csv",
    "simulations": [
@@ -28786,7 +28834,22 @@
      "trend:amount:-:-",
      "rank_bars:amount:region:-",
      "rank_bars:amount:qty:-"
-    ]
+    ],
+    "measure_options": [
+     {
+      "column": "qty",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "amount",
+      "in_use": true,
+      "kind": "number",
+      "weak": false
+     }
+    ],
+    "measures_source": "auto"
    },
    "sample": "edge-cases-synthetic.csv",
    "simulations": [
@@ -35424,7 +35487,28 @@
      "rank_bars:satisfaction:age_bracket:-",
      "rank_bars:spend:country:-",
      "rank_bars:spend:region:-"
-    ]
+    ],
+    "measure_options": [
+     {
+      "column": "age",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     },
+     {
+      "column": "spend",
+      "in_use": true,
+      "kind": "number",
+      "weak": false
+     },
+     {
+      "column": "satisfaction",
+      "in_use": true,
+      "kind": "integer",
+      "weak": false
+     }
+    ],
+    "measures_source": "auto"
    },
    "sample": "derived-synthetic.csv",
    "simulations": [
