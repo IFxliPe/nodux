@@ -82,7 +82,7 @@ Run them on the deployed URLs before sharing the link.
 
 The web app is live before the API: until the API is deployed, `/upload` shows no "Add column" button and no section.
 
-- [ ] Before the API deploy: no button, no section, 0 console errors.
+- [x] Before the API deploy (2026-12-26, API still v0.14.0; en at 1440 px, es at 390 px): no button, no section, the README link opens on 73 rows, 0 console errors.
 - [ ] Health reports `0.15.0`.
 - [ ] Live `/query` with `sample=sales`, `revenue = quantity * unit_price` and the weekday of `order_date`: "average revenue by weekday" equals a plain Python calculation on the CSV.
 - [ ] Browser, en at 1440 px and es at 390 px: add a column, reload, open a shared link in a second browser; the README link still opens; 0 console errors. Add column to Dashboard in 2 s or less, recorded in "M20 timings".
