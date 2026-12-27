@@ -11,7 +11,7 @@ import type { TimeRange, Where } from "@/lib/pack/cube";
 import { parseCandidate } from "@/lib/pack/findings";
 
 import { validCustom } from "./customBlocks";
-import { chosenKeys, chosenMeasures, MAX_MEASURES, type Choice } from "./keys";
+import { chosenKeys, chosenMeasures, MAX_MEASURES, withRoom, type Choice } from "./keys";
 import {
   autoState,
   isPinId,
@@ -277,17 +277,19 @@ export function askNewLayout(fingerprint: string): void {
   if (raw) writeEntry(fingerprint, { ...raw, relayout: true });
 }
 
-/** Measures with a new column first, in the place of the last one when full. */
-export function withMeasure(measures: string[], column: string): string[] {
-  return [column, ...measures.filter((name) => name !== column)].slice(0, MAX_MEASURES);
+/** Measures with a new column first. When full, the last of the `automatic`
+ * ones leaves, so a measure the visitor picked stays. */
+export function withMeasure(measures: string[], column: string, automatic: string[]): string[] {
+  const others = measures.filter((name) => name !== column);
+  return [column, ...withRoom(others, automatic)].slice(0, MAX_MEASURES);
 }
 
 /** A calculated number column was added (M21): it takes part in the stored
  * choice of measures. An automatic pick puts it first by itself. */
-export function admitStoredMeasure(fingerprint: string, column: string): void {
+export function admitStoredMeasure(fingerprint: string, column: string, automatic: string[]): void {
   const raw = readEntry(fingerprint);
   const measures = storedNames(raw?.measures);
-  if (raw && measures) writeEntry(fingerprint, { ...raw, measures: withMeasure(measures, column) });
+  if (raw && measures) writeEntry(fingerprint, { ...raw, measures: withMeasure(measures, column, automatic) });
 }
 
 /**

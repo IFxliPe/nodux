@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api/client";
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { SharedView } from "@/lib/share/link";
 
-import { AUTOMATIC, choiceToFetch, isAutomatic, staleKeys, staleMeasures, type Choice } from "./keys";
+import { AUTOMATIC, automaticMeasures, choiceToFetch, isAutomatic, staleKeys, staleMeasures, type Choice } from "./keys";
 import { autoState, rekey, type DashboardState } from "./state";
 import { admitStoredMeasure, loadChoice, readState, resetChoice, withMeasure } from "./storage";
 
@@ -16,20 +16,24 @@ export type FetchPack = (choice: Choice) => Promise<DashboardPack>;
 /** The choice of this session, for a browser that stores nothing. */
 const session = new WeakMap<File, { sheet: string | null; choice: Choice }>();
 
+/** What the last pack of a file would measure by itself (`admitMeasure`). */
+const automaticOf = new WeakMap<File, string[]>();
+
 export function rememberChoice(file: File, sheet: string | null, choice: Choice | null): void {
   if (choice && !isAutomatic(choice)) session.set(file, { sheet, choice });
   else session.delete(file);
 }
 
 /** A calculated number column was added: when the measures are the visitor's
- * choice, it goes first in it. */
+ * choice, it goes first in it, and an automatic one makes room. */
 export function admitMeasure(file: File, fingerprint: string, column: string): void {
+  const automatic = automaticOf.get(file) ?? [];
   const entry = session.get(file);
   const measures = entry?.choice.measures;
   if (entry && measures) {
-    session.set(file, { ...entry, choice: { ...entry.choice, measures: withMeasure(measures, column) } });
+    session.set(file, { ...entry, choice: { ...entry.choice, measures: withMeasure(measures, column, automatic) } });
   }
-  admitStoredMeasure(fingerprint, column);
+  admitStoredMeasure(fingerprint, column, automatic);
 }
 
 function isRefused(error: unknown): boolean {
@@ -40,6 +44,8 @@ function namesOf(choice: Choice): string[] {
   return [...(choice.keys ?? []), ...(choice.measures ?? [])];
 }
 
+type Loaded = { pack: DashboardPack; reset: string[] };
+
 /** With the `fingerprint` of the profile, a stored choice goes with the first
  * request. A backend older than v0.15.0 has none: automatic first, then the choice. */
 export async function loadPack(
@@ -47,7 +53,18 @@ export async function loadPack(
   sheet: string | null,
   fingerprint: string | null,
   fetchPack: FetchPack,
-): Promise<{ pack: DashboardPack; reset: string[] }> {
+): Promise<Loaded> {
+  const loaded = await firstPack(file, sheet, fingerprint, fetchPack);
+  automaticOf.set(file, automaticMeasures(loaded.pack));
+  return loaded;
+}
+
+async function firstPack(
+  file: File,
+  sheet: string | null,
+  fingerprint: string | null,
+  fetchPack: FetchPack,
+): Promise<Loaded> {
   const remembered = session.get(file);
   const recent = remembered && remembered.sheet === sheet ? remembered.choice : null;
   const known = recent ?? (fingerprint ? loadChoice(fingerprint) : null);

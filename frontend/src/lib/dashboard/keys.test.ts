@@ -438,6 +438,19 @@ describe("admitMeasure", () => {
     expect(memory.data.has(STORAGE_PREFIX + "unknown")).toBe(false);
   });
 
+  it("keeps the visitor's own pick: an automatic measure leaves", async () => {
+    const own = new File(["c"], "wide.csv");
+    const option = (column: string) => ({ column, kind: "number" as const, in_use: true, weak: false });
+    const wide = { ...survey, measure_options: ["a", "b", "c", "d", "e", "f", "mine"].map(option) };
+    saveState(fp, { ...autoState(survey), measures: ["a", "b", "c", "d", "e", "mine"] });
+    await loadPack(own, null, fp, async () => wide);
+    admitMeasure(own, fp, "x");
+    expect(loadChoice(fp).measures).toEqual(["x", "a", "b", "c", "d", "mine"]);
+    const asked: Choice[] = [];
+    await loadPack(own, null, null, async (choice) => (asked.push(choice), wide));
+    expect(asked[0].measures).toEqual(["x", "a", "b", "c", "d", "mine"]);
+  });
+
   it("changes the choice of this session too", async () => {
     rememberChoice(file, null, { keys: ["country"], measures: ["a"] });
     admitMeasure(file, fp, "x");

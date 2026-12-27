@@ -56,13 +56,19 @@ export function replaceLast(keys: string[], column: string, room: number): strin
 /** The measures with this column added at the end. When all places are taken
  * the last automatic one leaves, so a measure the visitor picked stays. */
 export function measuresWith(pack: DashboardPack, column: string): string[] {
-  const measures = packMeasures(pack);
-  if (measures.length >= MAX_MEASURES) {
-    const automatic = new Set((pack.measure_options ?? []).slice(0, MAX_MEASURES).map((option) => option.column));
-    const last = measures.findLastIndex((name) => automatic.has(name));
-    measures.splice(last, 1); // -1, none automatic: the last one
-  }
-  return [...measures, column];
+  return [...withRoom(packMeasures(pack), automaticMeasures(pack)), column];
+}
+
+/** What the automatic pick measures, whatever the visitor chose. */
+export function automaticMeasures(pack: DashboardPack): string[] {
+  return (pack.measure_options ?? []).slice(0, MAX_MEASURES).map((option) => option.column);
+}
+
+/** The measures with one place free: when full, the last automatic one leaves. */
+export function withRoom(measures: string[], automatic: string[]): string[] {
+  if (measures.length < MAX_MEASURES) return measures;
+  const last = measures.findLastIndex((name) => automatic.includes(name));
+  return measures.toSpliced(last, 1); // -1, none automatic: the last one
 }
 
 /** How many columns can be chosen: the time column takes one place. */
