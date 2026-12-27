@@ -16,6 +16,7 @@ When the question is not fully understood, no number is shown. The answer is
 | `file` | yes | The CSV or XLSX file (same limits as `/explore`). |
 | `sheet` | no | XLSX sheet name. |
 | `overrides` | no | Column type changes, JSON object (as `/profile`). |
+| `calculated` | no | Calculated columns, JSON list (`docs/METRICS.md`, "Calculated columns"). A question names them like any other column: "average revenue by weekday". |
 | `filters` | no | Explorer cross-filters, JSON list of `{column, op, value}`. Applied first. |
 | `text` | one of | The question, 1 to 300 characters. |
 | `query` | one of | A query as JSON (the format below), for example from the builder. |

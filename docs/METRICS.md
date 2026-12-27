@@ -121,6 +121,7 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 | `file` | both | `.csv` (same decoding and delimiter detection as the sales path) or `.xlsx` |
 | `sheet` | both | XLSX sheet name; default the first table-like sheet (see below). Unknown name → 422 `unknown_sheet` |
 | `overrides` | both | JSON object `{column: kind}`, at most 200 keys; invalid → 422 `invalid_overrides` |
+| `calculated` | both, and `/dashboard`, `/query`, `/explore/export` | JSON list of at most 10 calculated columns (see "Calculated columns"); invalid → 422 `invalid_calculated` |
 | `filters` | explore | JSON array of `{column, op, value}`, at most 20; invalid → 422 `invalid_filter` |
 
 ### Loading
@@ -175,6 +176,32 @@ Found once per typing on the whole file (`backend/app/services/derived.py`); fil
 - **Bracket** (`relation: "bracket"`): a dimension D with 2–30 values brackets a measure M when, on the rows where both are present (≥ 95 % of the rows where D is), M has ≥ 2 distinct values and the groups' [min, max] ranges of M follow each other without overlap (equal endpoints allowed; sorted by range, each next max must be higher). When every group holds a single value, M must be whole numbers (a numeric code of D); a decimal per group is a lookup (a product's price) and stays. The pair (M, D) is never a dashboard candidate, a group comparison or a key-column score: "age by age bracket" only restates how the bracket was built.
 - **Code ↔ label** (`relation: "code"`): two dimensions whose values map one to one, both ways, on the rows where both are present (≥ 95 % of the rows where either is). Chains form one group. The most readable column is kept (fewer digits over its distinct values, then longer text, then file order); the others leave the explorer's dimension lists (relationships, group comparisons, dashboard keys). Filters and Ask still accept them by name. Many-to-one (country → region) is a real hierarchy and stays.
 - **Id names:** a whole-number column whose name reads as an id (a name part, accents folded: id, ids, identifier, identifiant, identificador, code, codigo, key, cle, clave, no, nro, num, numero, number, ref, reference; `N°` reads as `no`) and holds ≥ 98 % distinct values on ≥ 20 rows is kind `id`, not a measure.
+
+### Calculated columns
+
+Columns the visitor adds (M20, `backend/app/services/{calculated,formula}.py`). The definitions travel with each request in the form field `calculated`, are computed on the typed table and appended to it in order, so the profile, explorer, dashboard pack, Ask and the explorer export read them like any other column. A definition may use the ones before it. The browser never parses a formula and never computes a value.
+
+| `type` | Fields | Result |
+|---|---|---|
+| `formula` | `name`, `formula` | number |
+| `date_part` | `name`, `column`, `part` (`year`, `quarter`, `month`, `weekday`, `hour`), `locale` (`en`, `es`, `fr`) | category |
+| `ranges` | `name`, `column`, `edges` (1 to 9 decimal strings, strictly increasing) | category |
+
+- **Names:** 1 to 60 characters after trimming, no `[`, `]` or `:`, not `-`, different from every other column ignoring case.
+- **Formula:** `+ - * /` (also `−`, `×`, `÷`), unary minus, parentheses up to 20 deep, numbers (`1.5` or `1,5`) and number columns, written `[any name]` (`]]` stands for `]`) or as a bare word. At most 300 characters and 50 operations, at least one column. No functions, conditions or text. The usual priority, left to right.
+- **Exactness:** each operand is the decimal of the file (42.37, not its float). `+ - *` are exact up to 100 digits, `/` uses 28 digits, and the result is rounded half-up to 6 decimals.
+- **Blank, never 0:** a missing operand, a division by zero or a result of 1e15 or more in size gives a blank cell.
+- **Kind:** `integer` when every value is whole, else `number`; one single value is `constant` and no value is `empty`, as for any column. An `id` column is not a number until its type is changed.
+- **Date parts:** year `2026`; quarter `Q1` (en) or `T1` (es, fr); month and weekday are full names in the language of the page when the column was made (they are data from then on); hour `00` to `23`, only from a column with a time.
+- **Ranges:** edges `18, 30` give `< 18`, `18 – < 30`, `≥ 30`: the lower limit belongs to the range.
+- **Averages:** the mean of a ratio column is the mean of its rows, not a ratio of totals: the mean of row margins is not the overall margin. The form says so when a formula divides.
+- **On the Dashboard:** calculated measures take the first of the 6 measure places and calculated dimensions come first among the key columns. Every calculated column gets a block: when the score order gives it none, its best candidate (one that uses more calculated columns first, then `rank_bars`, then the score) replaces the last block without a calculated column. The headline stays.
+- **No empty findings:** ranges of a measure are its brackets ("Derived columns"). A formula and the columns it is made from, directly or through another formula, go together by construction: the pair is left out of `top_pairs`, association blocks and insights. The matrix still shows its value.
+- **Twins:** when a calculated dimension maps one to one to a column of the file, the calculated one is kept.
+- **Errors:** `422 invalid_calculated` with details `column` (the calculated column, `""` when unknown), `reason` and, for some, `value` (the unknown column, or the 1-based position). Reasons: `shape`, `too_many`, `bad_name`, `name_taken`, `unknown_column`, `not_a_number`, `not_a_date`, `no_time`, `syntax`, `too_long`, `no_column`, `bad_edges`.
+- **Memory:** the fingerprint is that of the file and sheet, whatever columns were added. `/profile` and `/join` return it, and the browser keeps the definitions in `localStorage` under `nodux-columns:<fingerprint>`. Without `calculated`, every other answer is the one of v0.14.0.
+
+Example, retail sample (synthetic): `revenue = [quantity] * [unit_price]` has mean 85.34 over 663 rows (56,580.38 in all). By `weekday` of `order_date`, Tuesday has the highest mean, 104.69.
 
 ### Generic insights
 
@@ -255,7 +282,7 @@ Cramér's V pairs are left out of the candidates: two dimensions that go togethe
 
 ### Layout, headline, KPIs
 
-- Layout: greedy in score order, at most **6** blocks; a candidate is skipped when its dimension equals the previous block's dimension, or when it is a second `association`, or when its type already has **2** blocks (variety; `rank_bars` is exempt). The headline is the first layout block. On a weak file the layout starts with `overview`.
+- Layout: greedy in score order, at most **6** blocks; a candidate is skipped when its dimension equals the previous block's dimension, or when it is a second `association`, or when its type already has **2** blocks (variety; `rank_bars` is exempt). Every calculated column then gets a block (see "Calculated columns"). The headline is the first layout block. On a weak file the layout starts with `overview`.
 - KPIs: the row count, then up to 4 more in candidate order without repeats: the mean of a `rank_bars`/`trend`/`distribution` measure, or the `true` share of a boolean `share`.
 
 ### Associations and extras
@@ -294,6 +321,7 @@ The first explorer page (M14b) draws the dashboard pack. The browser only adds t
 - **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 3` (M18; `version: 1` and `2` entries still load): the chosen key columns, block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by), notes, added blocks and pinned questions. Never rows and never answers. A bad, old or foreign entry is ignored. An edit is saved 300 ms after the last change, or at once when the page is left. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
 
 - **Dimensions (M18):** the "Dimensions" button, or Ctrl+K, chooses the key columns; the old Dashboard stays until the new pack arrives. The new automatic layout is used; added blocks and pinned questions that still fit, block settings, notes and filters on kept columns stay; the drill path and the undo history are cleared. On a reload the automatic pack is asked first, then the stored keys when they differ. Stored keys that are no longer options go back to automatic, with a note shown once.
+- **Calculated columns (M20):** "Add column", or Ctrl+K, opens the form and comes back to the Dashboard. A stored layout would hide the new blocks, so after a column is added or removed the automatic layout is used once, with the block settings, notes, filters and added blocks that still fit. Key columns the visitor chose stay chosen. Removing a column also removes its filters, notes, drill path and pinned questions: a new column with the same name has other values.
 - **Share ranks (M19):** in a share block the missing group is listed by size but has no rank; the other groups are ranked among themselves, so the tooltip ("1 of 2") and the text ("2 groups") count the same groups.
 - **Shared view (M19):** "Share", or Ctrl+K, puts what `localStorage` would hold into a link, plus the file name, sheet, fingerprint and changed column types ([SECURITY.md](SECURITY.md) "Shared links"). It holds no figures: the recipient's browser asks for the pack of the same file with the link's sheet, types and key columns, and computes everything again. The view opens only when the fingerprint matches, because value codes mean nothing on another table. If the server refuses the key columns, the automatic layout is used with the edits that still fit, and a note names the columns. Edits to a shared view stay in memory until "Keep as my dashboard".
 

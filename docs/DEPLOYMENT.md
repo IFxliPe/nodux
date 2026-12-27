@@ -78,6 +78,17 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M20 release checks (calculated columns, v0.15.0)
+
+The web app is live before the API: until the API is deployed, `/upload` shows no "Add column" button and no section.
+
+- [ ] Before the API deploy: no button, no section, 0 console errors.
+- [ ] Health reports `0.15.0`.
+- [ ] Live `/query` with `sample=sales`, `revenue = quantity * unit_price` and the weekday of `order_date`: "average revenue by weekday" equals a plain Python calculation on the CSV.
+- [ ] Browser, en at 1440 px and es at 390 px: add a column, reload, open a shared link in a second browser; the README link still opens; 0 console errors. Add column to Dashboard in 2 s or less, recorded in "M20 timings".
+- [x] Lighthouse mobile, local production build of `/upload` (2026-12-26): 100, 100, 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
+- [ ] Lighthouse mobile live `/upload`, 3 runs on a quiet PC: median >= 95 (also settles the open M19 box).
+
 ### M19 release checks (share a Dashboard view by link; web only, the API stays v0.14.0)
 
 Checked 2026-12-25 on <https://nodux-studio.vercel.app>, each recipient in a new browser context.

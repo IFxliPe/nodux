@@ -43,20 +43,22 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 Added in M19 so a visitor can say "look at this" without accounts or storage.
 
 - **The link is the storage.** "Share" writes the Dashboard view into the part of the address after `#` (`#view=1.<token>`). Browsers do not send that part in requests or in the referrer, so it reaches neither the Vercel nor the Render logs. No server ever holds the view.
-- **What is in it:** the file name, the sheet name, a SHA-256 fingerprint of the file (128 bits), changed column types, layout, filters, chosen dimensions, added blocks, pinned questions and, if the author leaves the box ticked, the notes. Filters are stored as codes, not values. **Never in it:** rows, figures or answers.
+- **What is in it:** the file name, the sheet name, a SHA-256 fingerprint of the file (128 bits), changed column types, calculated columns (names and formulas), layout, filters, chosen dimensions, added blocks, pinned questions and, if the author leaves the box ticked, the notes. Filters are stored as codes, not values. **Never in it:** rows, figures or answers.
 - **Who can read it:** anyone who has the link. It is compressed, not encrypted. The dialog says so before the link is copied.
 - **It cannot be revoked** and it does not expire. A chat app or mail provider keeps the links people send.
 - **It gives no access to a file.** For a visitor's own file the recipient must choose the same file. The browser checks the fingerprint first, and a different file is refused before any request.
 - **A link is untrusted input:** at most 8,000 characters, unpacking stops at 200,000 bytes, any other format version is refused, and the state goes through the same checks as a stored one (`readState`): unknown blocks, columns, codes, notes and pins are dropped. Text is rendered by React as text. A bad link gives a notice, never an error page.
 - **Opening a link writes nothing** to the recipient's browser storage until they press "Keep". The banner says that the notes come from whoever made the link.
 - Joined tables cannot be shared this way.
+- **Formulas in a link (M20)** are checked for shape in the browser and read by the same server parser as any other. The recipient's own calculated columns stay saved until "Keep", and the button says "replace" when there are any.
 - Code: `frontend/src/lib/share/`.
 
 ## Threat model
 
 | Asset | Threat | Control |
 |---|---|---|
-| The API process (availability) | Huge or endless uploads | Size limit checked on `Content-Length` and on bytes received (also chunked bodies, `BodySizeLimitMiddleware`), row/column/field limits, 1 file and 4 text fields per form |
+| The API process (availability) | Huge or endless uploads | Size limit checked on `Content-Length` and on bytes received (also chunked bodies, `BodySizeLimitMiddleware`), row/column/field limits, 1 file and a fixed list of small text fields per form |
+| The API process | A crafted formula in `calculated` (code, very long or deep, costly products) | Hand-written parser with a closed grammar: no `eval`, `pandas.eval` or `numexpr`, no functions or attribute access. At most 10 columns, 300 characters, 50 operations and 20 levels of parentheses each; decimals of at most 100 digits; results of 1e15 or more are blank |
 | The API process | Request floods | Per-IP limit on `/datasets/*` (`NODUX_RATE_LIMIT_PER_MINUTE`, default 30, answers 429 with `Retry-After`) |
 | User's spreadsheet | Formula injection from the exported CSV | Text cells from the upload are escaped (`docs/METRICS.md`, "Export") |
 | User's browser | Script injection, framing, sniffing | React escapes output; web app CSP, `X-Frame-Options: DENY`, `nosniff`; API answers carry `default-src 'none'` CSP |

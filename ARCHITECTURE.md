@@ -50,6 +50,7 @@ frontend/src/
     ├── pack/               exact decimal maths on the dashboard pack (BigInt): cube, findings, drivers, simulate
     ├── dashboard/          dashboard state (reducer, undo/redo, local storage), drill, brush, palette, PNG export
     ├── share/              a Dashboard view in a link: token, limits, file fingerprint (M19)
+    ├── calculated/         calculated columns: definitions, memory per file, form text; no maths (M20)
     ├── explore/            explorer text, filters, chart geometry, samples
     ├── ask/                guided query builder, example questions, answer titles
     ├── insights/           sales insight sentences
@@ -85,12 +86,13 @@ backend/app/
     ├── profiling, explore, explore_insights, filters, explore_report generic explorer
     ├── dashboard_candidates, dashboard_cube, dashboard_pack, pack_numbers   dashboard pack
     ├── ask_parser, ask_query                                         Ask (rule parser, no LLM)
+    ├── calculated, formula                                           columns the visitor adds, formula parser (M20)
     ├── join                                                          lookup join of two held tables, key suggestions (M17)
     ├── table_cache                                                   RAM cache of loaded and typed tables, and joined tables
     └── samples                                                       the public samples (3 cards + the countries lookup), parsed once per process (app/samples/)
 ```
 
-Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id; `dashboard` also takes `keys`, the key columns the person chose); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
+Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id; all take `calculated`, the visitor's own columns; `dashboard` also takes `keys`, the key columns the person chose); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
 
 - Middleware order: security headers > CORS > rate limit > body size.
 - CORS: only the listed origins, `GET` and `POST`, no credentials. Production refuses non-`https` origins.
@@ -114,4 +116,5 @@ Every business number is computed in Python with exact arithmetic (`Decimal`, sc
 | Dashboard pack: Python computes, browser combines | `docs/superpowers/specs/2026-12-10-m14-creative-dashboard-design.md` |
 | In-memory table cache with a random token | `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` |
 | A shared view travels in the link, not on a server | `docs/superpowers/specs/2026-12-24-m19-share-view-design.md` |
+| Calculated columns: sent with each request, own parser, no `eval` | `docs/superpowers/specs/2026-12-25-m20-calculated-columns-design.md` |
 | Hosting: Vercel + Render free | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |

@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.14.0 (December 2026).
+State described here: v0.15.0 (December 2026).
 
 ## The problem
 
@@ -17,6 +17,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 5. **Samples.** Three synthetic sample files (retail sales, customer survey, a deliberately messy Excel workbook) open on the Dashboard in about one second.
 6. **Join.** A second table (a list of countries, products, customers) adds its columns on a shared key. The app suggests the key pairs with their match share and lists the rows that found no match.
 7. **Share.** A link opens the same Dashboard view, with its filters and notes, in another browser. The view travels inside the link; no server keeps it. [Example: Germany in the survey sample, with a note](https://nodux-studio.vercel.app/upload?sample=survey#view=1.rZPdjtowEIVfxTpXW8lBsKH8-AWqfQaEVo49IRbJOPI4QIR49xUUWtqrSuXOMxqfczT65owaBrPVwr6X0-WimnuyrvZU18vVclbRrF77hYUGw4CjH06FDOlAYyG261sqZOTcUA5u4uQADYHhoW01Isz5ouFhzjhQkhAZptSo2uj2ArM5I3gYWJHogs0hshGbg9TW3YrCcC_QOAafGxg0tq2hcQh0hIFrbMrQaIL3xDC1bYU07G4Hg44s46LvDj5ITqEabqrciylM8XLdv6K_xEAam8gUZkfsKb1W08WBcxpfI5os7z8rm-TPNchQiUuhIv9_NluNY0OJrijdc8Nsyu1FI4eOHsT5FNr2UXDM9EQZd2PpY3sKh5Wb8hXUG4cf_57exXborlfwu3_reoKZamQ6ZRh8sPpBqbM8avVrMIkSFxOpcrL-ruqY1LORepvPVU-xb-mbsuwVRy6e_5aT-Uq9va8fQ5PbRtwgOXYwm61GH1h-vvY03i_wcvkC).
+8. **Calculated columns.** Retail files hold quantity and price but rarely revenue. The visitor writes `quantity * unit_price`, takes the weekday of a date or cuts a number into ranges, and the new column works on every page, in Ask and in shared links. Python computes it; the browser only remembers the definition.
 
 ## How the numbers stay exact
 
@@ -34,6 +35,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | No accounts and no storage | A portfolio demo should open with no sign-up. Storing files would require authentication, retention and deletion first (`docs/SECURITY.md`). Files live in server memory only while the visitor works. |
 | RAM cache with random tokens | The first call parses the file and answers with a random token; later calls send the token instead of the file. Entries expire after 15 minutes idle or 2 hours, and the cache is capped at 150 MB. An expired token is answered 410 and the browser resends the file once. |
 | Shared views live in the link | A short link would need storage. The view is compressed into the part of the address after `#`, which browsers never send to a server. For a private file the recipient needs the same file, checked by fingerprint in the browser. |
+| A small formula language, read by hand | `eval` on typed text is a security hole, and a click-only builder needs three steps for a margin. The parser knows numbers, columns, four operators and parentheses, and nothing else. A blank or a division by zero gives a blank cell, never 0. |
 | Pinned samples | The three public samples stay parsed for the life of the process, with their default answers built at startup, so the first click is fast even on a free server. |
 | Hand-made SVG charts, no chart library | Smaller bundle and full control over accessibility (table view for every chart, keyboard navigation of bars). |
 | Own WebGL2 scene on the landing page | The first design used a third-party video whose licence did not cover reuse. The scene was written from scratch, with a still-image fallback for slow or software GPUs. |
@@ -51,9 +53,9 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 | Check | Result |
 |---|---|
-| Backend tests (pytest) | 725, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 601 |
-| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 176 pass, 2 skipped by design |
+| Backend tests (pytest) | 880, coverage 98 % (CI floor 90 %) |
+| Frontend unit tests (Vitest) | 669 |
+| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 198 pass, 2 skipped by design |
 | Lighthouse mobile, live `/upload` | Performance 93 to 96, the rest 100 (`docs/DEPLOYMENT.md` "M19 release checks") |
 
 ## Measured speed (live, free Render instance)
@@ -72,12 +74,14 @@ Details and every run: `docs/DEPLOYMENT.md`.
 - **Rate limit never fired in production.** Render sits behind Cloudflare, so the forwarded header holds three addresses, not one. The proxy chain was measured on the live service and the setting changed from 1 to 3.
 - **Messy workbook too slow (9.2 s against an 8 s target).** Per-cell Python loops in loading and typing were rewritten as column operations; golden fixtures proved the output identical. Now 5.8 s.
 - **A sample memo that never matched.** After the first call the web app sends the sheet name it was given, and the server only recognised "no sheet" as the default view, so the messy sample took about 7 s instead of 1. Found by timing the live site, fixed the same day.
+- **New columns nobody saw.** With calculated columns finished, writing the browser tests showed two gaps: the weekday column was in the data but in no Dashboard block, and "yearly = monthly spend * 12" made "monthly spend goes together with yearly" the headline. Now every added column gets a block, and a formula is never compared with its own ingredients.
 - **The video licence.** Found before launch by reading the provider's terms. The video was replaced, not kept.
 
 ## Limits
 
 - Joins add columns from one lookup table on one shared key; joined tables can't be shared by link.
-- A shared link cannot be revoked, and anyone who has it can read the column names, filters and notes in it.
+- Formulas have no functions, conditions or text; a calculated column is changed by removing it and adding it again.
+- A shared link cannot be revoked, and anyone who has it can read the column names, formulas, filters and notes in it.
 - 5 MB per file, 50,000 rows, 200 columns, 1,000,000 cells (300,000 for XLSX).
 - Ask understands a fixed grammar and the file's real column names; column names are not translated.
 - Three languages: English, Spanish, French.
