@@ -9,7 +9,19 @@ import type { DashboardPack } from "@/lib/api/dashboardTypes";
 import type { ExploreResponse, KindOverrides } from "@/lib/api/exploreTypes";
 import { addableBlocks, queryToBlock } from "@/lib/dashboard/customBlocks";
 import { downloadBlockPng, pngFilename } from "@/lib/dashboard/exportPng";
-import { chosenMeasures, currentKeys, packKeys, replaceLast, roomFor, type Choice } from "@/lib/dashboard/keys";
+import {
+  canChooseMeasures,
+  chosenKeys,
+  chosenMeasures,
+  currentKeys,
+  measuresLeftOut,
+  measuresWith,
+  packKeys,
+  packMeasures,
+  replaceLast,
+  roomFor,
+  type Choice,
+} from "@/lib/dashboard/keys";
 import { loadPack, loadSharedPack, rememberChoice, sharedRefused, type FetchPack } from "@/lib/dashboard/loadPack";
 import type { PaletteItem } from "@/lib/dashboard/palette";
 import { isAutoLayout, isPinId, PIN_PREFIX, sliceOf, type BlockState, type Note, type Pin } from "@/lib/dashboard/state";
@@ -39,6 +51,7 @@ import { BlockChart } from "./charts/BlockChart";
 import { blockText, labelText, type BlockText } from "./blockText";
 import { CommandPalette } from "./CommandPalette";
 import { DimensionsDialog } from "./DimensionsDialog";
+import { MeasuresDialog } from "./MeasuresDialog";
 import { NoteEditor, NoteList, type NoteTarget } from "./Notes";
 import { Presentation, type Slide } from "./Presentation";
 import { ShareDialog } from "./ShareDialog";
@@ -137,7 +150,7 @@ export function DashboardPage({
   const rebuild = useRef<AbortController | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   useEffect(() => () => rebuild.current?.abort(), [key]);
-  const cancelKeys = useCallback(() => rebuild.current?.abort(), []);
+  const cancelChoice = useCallback(() => rebuild.current?.abort(), []);
   const applyChoice = async (choice: Choice): Promise<Rebuilt> => {
     rebuild.current?.abort();
     const controller = new AbortController();
@@ -187,7 +200,7 @@ export function DashboardPage({
       reset={current.reset}
       rebuilding={rebuilding}
       onChoice={applyChoice}
-      onCancelKeys={cancelKeys}
+      onCancelChoice={cancelChoice}
       source={source}
       explore={explore}
       onPickExplore={onPickExplore}
@@ -235,7 +248,7 @@ function Dashboard({
   reset,
   rebuilding,
   onChoice,
-  onCancelKeys,
+  onCancelChoice,
   source,
   explore,
   onPickExplore,
@@ -250,7 +263,7 @@ function Dashboard({
   reset: string[];
   rebuilding: boolean;
   onChoice(choice: Choice): Promise<Rebuilt>;
-  onCancelKeys(): void;
+  onCancelChoice(): void;
   source: DashboardSource;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
@@ -283,10 +296,12 @@ function Dashboard({
   const [incoming, setIncoming] = useState<{ text: string; n: number } | null>(null);
   const [toolMessage, setToolMessage] = useState("");
   const dimsButton = useRef<HTMLButtonElement>(null);
-  const [dimsOpen, setDimsOpen] = useState(false);
+  const measuresButton = useRef<HTMLButtonElement>(null);
+  /** The open dialog about columns: what to compare, or what to measure. */
+  const [choosing, setChoosing] = useState<keyof Choice | null>(null);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const [dimsError, setDimsError] = useState<string | null>(null);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
   const [hintClosed, setHintClosed] = useState(() => closedHints.has(source.file));
 
   const slice = sliceOf(state);
@@ -442,7 +457,7 @@ function Dashboard({
   };
   const openPalette = () => {
     // one dialog at a time
-    if (presenting || dimsOpen || shareOpen || paletteOpen) return;
+    if (presenting || choosing !== null || shareOpen || paletteOpen) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPaletteOpen(true);
   };
@@ -450,6 +465,7 @@ function Dashboard({
   // read when a dialog closes, so a palette command can still redirect it
   const toOpener = () => opener.current;
   const toDims = () => dimsButton.current;
+  const toMeasures = () => measuresButton.current;
   const toShare = () => shareButton.current;
   const present = () => setPresenting(true);
   const spareOptions = (pack.key_options ?? []).filter((option) => !currentKeys(pack).includes(option.column));
@@ -457,29 +473,35 @@ function Dashboard({
   const joined = joinFor(source.file) !== undefined;
   const joinHint = joined && pack.keys_source !== "user" && spareOptions.length > 0;
   const dropped = pack.keys_source === "user" ? pack.cube.dropped_dimensions : [];
-  const openDims = () => {
+  const spareMeasures = (pack.measure_options ?? []).filter((option) => !packMeasures(pack).includes(option.column));
+  const canMeasure = canChooseMeasures(pack);
+  const leftOut = measuresLeftOut(pack);
+  const openChoice = (part: keyof Choice) => {
     if (presenting) return;
     // the dialog is about the whole page, and a zoomed block covers it
     setZoom(null);
-    setDimsError(null);
-    setDimsOpen(true);
+    setChoiceError(null);
+    setChoosing(part);
   };
-  const closeDims = () => {
-    onCancelKeys();
-    setDimsOpen(false);
+  const openDims = () => openChoice("keys");
+  const openMeasures = () => openChoice("measures");
+  const closeChoice = () => {
+    onCancelChoice();
+    setChoosing(null);
   };
   const sample = SAMPLES.find((s) => s.id === sampleFor(source.file))?.id ?? null;
   const openShare = () => {
     setZoom(null);
     setShareOpen(true);
   };
-  const changeKeys = async (keys: string[] | null) => {
-    setDimsError(null);
+  /** Another choice for one part; the other part stays as it is. */
+  const changeChoice = async (part: keyof Choice, columns: string[] | null) => {
+    setChoiceError(null);
     setToolMessage("");
-    const result = await onChoice({ keys, measures: chosenMeasures(pack) });
+    const result = await onChoice({ keys: chosenKeys(pack), measures: chosenMeasures(pack), [part]: columns });
     if (result === null) return;
     if ("error" in result) {
-      setDimsError(result.error);
+      setChoiceError(result.error);
       setToolMessage(result.error);
       return;
     }
@@ -487,9 +509,12 @@ function Dashboard({
     setZoom(null);
     setSimFor(null);
     setGhost(null);
-    setDimsOpen(false);
+    setChoosing(null);
     // a frame later: a live region does not speak while the page is inert
-    const done = fill(d.dimensionsDone, { columns: packKeys(result.pack).join(", ") });
+    const done =
+      part === "keys"
+        ? fill(d.dimensionsDone, { columns: packKeys(result.pack).join(", ") })
+        : fill(d.measuresDone, { columns: packMeasures(result.pack).join(", ") });
     requestAnimationFrame(() => setToolMessage(done));
   };
   const closeHint = () => {
@@ -549,9 +574,10 @@ function Dashboard({
           run: () => setLocale(l),
         })),
     ];
-    // while other key columns load, the state is still that of the old ones
+    // while other columns load, the state is still that of the old ones
     if (!rebuilding) items.splice(1, 0, { id: "a:share", group: "actions", label: t.share.command, run: openShare });
     if (canChoose) items.push({ id: "a:dims", group: "actions", label: d.chooseDimensions, run: openDims });
+    if (canMeasure) items.push({ id: "a:measures", group: "actions", label: d.chooseMeasures, run: openMeasures });
     if (onAddColumn) items.push({ id: "a:column", group: "actions", label: t.calculated.command, run: onAddColumn });
     for (const { column } of spareOptions.slice(0, KEY_COMMANDS_MAX))
       items.push({
@@ -560,7 +586,7 @@ function Dashboard({
         label: fill(d.useAsDimension, { column }),
         run: () => {
           opener.current = dimsButton.current;
-          void changeKeys(replaceLast(currentKeys(pack), column, roomFor(pack)));
+          void changeChoice("keys", replaceLast(currentKeys(pack), column, roomFor(pack)));
         },
       });
     if (canUndo) items.push({ id: "a:undo", group: "actions", label: d.undo, run: () => dispatch({ type: "undo" }) });
@@ -631,6 +657,16 @@ function Dashboard({
         },
       });
     }
+    for (const { column } of canMeasure ? spareMeasures : [])
+      items.push({
+        id: `m:${column}`,
+        group: "add",
+        label: fill(d.useAsMeasure, { column }),
+        run: () => {
+          opener.current = measuresButton.current;
+          void changeChoice("measures", measuresWith(pack, column));
+        },
+      });
     const question = query.trim();
     if (question !== "")
       items.push({ id: "ask", group: "ask", label: fill(tools.askThis, { question }), run: () => askFrom(question) });
@@ -758,6 +794,17 @@ function Dashboard({
               {d.dimensions}
             </button>
           )}
+          {canMeasure && (
+            <button
+              ref={measuresButton}
+              type="button"
+              className="btn-secondary dv-toolbtn"
+              aria-haspopup="dialog"
+              onClick={openMeasures}
+            >
+              {d.measures}
+            </button>
+          )}
           {onAddColumn && (
             <button type="button" className="btn-secondary dv-toolbtn" onClick={onAddColumn}>
               {t.calculated.button}
@@ -786,7 +833,7 @@ function Dashboard({
           </button>
           <p className="dv-toolbar__said" aria-live="polite">
             <span key={announcement?.n}>{said}</span>
-            {rebuilding && !dimsOpen && <span className="dv-toolbar__msg">{d.building}</span>}
+            {rebuilding && choosing === null && <span className="dv-toolbar__msg">{d.building}</span>}
             {toolMessage && <span className="dv-toolbar__msg">{toolMessage}</span>}
           </p>
         </div>
@@ -804,6 +851,19 @@ function Dashboard({
             </button>
             <button type="button" className="dv-keynote__close" aria-label={d.joinHintClose} onClick={closeHint}>
               <span aria-hidden="true">×</span>
+            </button>
+          </div>
+        )}
+        {leftOut && (
+          <div className="dv-keynote" data-no-print>
+            <p>
+              {fill(d.measuresLeftOut, {
+                used: formatCount(leftOut.used, locale),
+                total: formatCount(leftOut.total, locale),
+              })}
+            </p>
+            <button type="button" className="link-quiet" aria-haspopup="dialog" onClick={openMeasures}>
+              {d.measuresTitle}
             </button>
           </div>
         )}
@@ -975,14 +1035,24 @@ function Dashboard({
         {paletteOpen && (
           <CommandPalette items={paletteItems} onAsk={askFrom} onClose={closePalette} returnFocus={toOpener} />
         )}
-        {dimsOpen && (
+        {choosing === "keys" && (
           <DimensionsDialog
             pack={pack}
             busy={rebuilding}
-            error={dimsError}
-            onApply={(keys) => void changeKeys(keys)}
-            onClose={closeDims}
+            error={choiceError}
+            onApply={(columns) => void changeChoice("keys", columns)}
+            onClose={closeChoice}
             returnFocus={toDims}
+          />
+        )}
+        {choosing === "measures" && (
+          <MeasuresDialog
+            pack={pack}
+            busy={rebuilding}
+            error={choiceError}
+            onApply={(columns) => void changeChoice("measures", columns)}
+            onClose={closeChoice}
+            returnFocus={toMeasures}
           />
         )}
         {shareOpen && (

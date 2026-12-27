@@ -46,11 +46,23 @@ export function chosenMeasures(pack: DashboardPack): string[] | null {
   return pack.measures_source === "user" ? packMeasures(pack) : null;
 }
 
-/** Keys or measures with this column in: in a free slot, else in the place
- * of the last (lowest-ranked) one. */
-export function replaceLast(columns: string[], column: string, room: number): string[] {
-  if (columns.includes(column)) return columns;
-  return [...columns.slice(0, room - 1), column];
+/** Keys with this column in: in a free slot, else in the place of the last
+ * (lowest-ranked) one. */
+export function replaceLast(keys: string[], column: string, room: number): string[] {
+  if (keys.includes(column)) return keys;
+  return [...keys.slice(0, room - 1), column];
+}
+
+/** The measures with this column added at the end. When all places are taken
+ * the last automatic one leaves, so a measure the visitor picked stays. */
+export function measuresWith(pack: DashboardPack, column: string): string[] {
+  const measures = packMeasures(pack);
+  if (measures.length >= MAX_MEASURES) {
+    const automatic = new Set((pack.measure_options ?? []).slice(0, MAX_MEASURES).map((option) => option.column));
+    const last = measures.findLastIndex((name) => automatic.has(name));
+    measures.splice(last, 1); // -1, none automatic: the last one
+  }
+  return [...measures, column];
 }
 
 /** How many columns can be chosen: the time column takes one place. */
@@ -103,4 +115,17 @@ export function choiceToFetch(stored: Choice, pack: DashboardPack): Choice {
 
 export function isAutomatic(choice: Choice): boolean {
   return choice.keys === null && choice.measures === null;
+}
+
+/** One number column, or an older backend: nothing to choose from. */
+export function canChooseMeasures(pack: DashboardPack): boolean {
+  return (pack.measure_options ?? []).length > 1;
+}
+
+/** How many number columns the automatic pick measures, when it leaves some
+ * out; null when there is nothing to say. */
+export function measuresLeftOut(pack: DashboardPack): { used: number; total: number } | null {
+  const used = pack.cube.measures.length;
+  const total = pack.measure_options?.length ?? 0;
+  return pack.measures_source !== "user" && total > used ? { used, total } : null;
 }

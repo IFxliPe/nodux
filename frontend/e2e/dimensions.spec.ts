@@ -109,12 +109,13 @@ test.describe("dashboard dimensions", () => {
     }, (await stored())!);
     await page.reload();
     await openSurvey(page);
-    await expect(page.getByText("Dimensions are back to automatic. No longer available: ghost.")).toBeVisible();
+    await expect(page.getByText("No longer available: ghost. The automatic choice is used instead.")).toBeVisible();
     await expect(blockOn(page, "subscribed").first()).toBeVisible();
     await page.reload();
     await openSurvey(page);
     await expect(page.getByText("No longer available")).toHaveCount(0);
-    expect(errors).toEqual([]);
+    // the remembered choice goes with the first request: refused once, then forgotten
+    expect(errors).toEqual([expect.stringContaining("status of 422")]);
   });
 
   test("es: the dialog speaks Spanish", async ({ page }) => {

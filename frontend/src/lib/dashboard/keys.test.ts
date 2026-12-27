@@ -6,10 +6,13 @@ import { fixtureCase } from "@/lib/pack/fixtures";
 
 import {
   AUTOMATIC,
+  canChooseMeasures,
   chosenKeys,
   chosenMeasures,
   currentKeys,
   keysToFetch,
+  measuresLeftOut,
+  measuresWith,
   packKeys,
   packMeasures,
   replaceLast,
@@ -239,6 +242,37 @@ describe("measures", () => {
     expect(staleMeasures(["age"], survey)).toEqual([]);
     expect(staleMeasures(null, survey)).toEqual([]);
     expect(staleMeasures(["ghost"], { ...survey, measure_options: undefined })).toEqual([]);
+  });
+
+  it("says how many number columns are left out, only for an automatic pick", () => {
+    const option = (i: number) => ({ column: `m${i}`, kind: "number" as const, in_use: i < 6, weak: false });
+    const options = Array.from({ length: 23 }, (_, i) => option(i));
+    const measures = options.slice(0, 6).map(({ column }) => ({ column, scale: 1, rounded: false }));
+    const wide = { ...survey, cube: { ...survey.cube, measures }, measure_options: options };
+    expect(measuresLeftOut(wide)).toEqual({ used: 6, total: 23 });
+    expect(measuresLeftOut({ ...wide, measures_source: "user" })).toBe(null);
+    expect(measuresLeftOut(survey)).toBe(null); // 4 of 4
+    expect(measuresLeftOut({ ...wide, measure_options: undefined })).toBe(null);
+  });
+
+  it("a new measure takes a free place, else that of the last automatic one", () => {
+    const names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
+    const measured = (...columns: string[]): DashboardPack => ({
+      ...survey,
+      cube: { ...survey.cube, measures: columns.map((column) => ({ column, scale: 1, rounded: false })) },
+      measure_options: names.map((column) => ({ column, kind: "number", in_use: columns.includes(column), weak: false })),
+    });
+    expect(measuresWith(measured("a", "b"), "g")).toEqual(["a", "b", "g"]);
+    expect(measuresWith(measured("a", "b", "c", "d", "e", "f"), "g")).toEqual(["a", "b", "c", "d", "e", "g"]);
+    // g was picked by the visitor: it stays
+    expect(measuresWith(measured("a", "b", "c", "d", "e", "g"), "h")).toEqual(["a", "b", "c", "d", "g", "h"]);
+    expect(measuresWith(measured("g", "h", "i", "j", "k", "l"), "a")).toEqual(["g", "h", "i", "j", "k", "a"]);
+  });
+
+  it("offers the choice from two number columns on, and never on an older backend", () => {
+    expect(canChooseMeasures(survey)).toBe(true);
+    expect(canChooseMeasures({ ...survey, measure_options: survey.measure_options!.slice(0, 1) })).toBe(false);
+    expect(canChooseMeasures({ ...survey, measure_options: undefined })).toBe(false);
   });
 
   it("keeps filters and time when only the measures changed", () => {
