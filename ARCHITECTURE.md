@@ -43,7 +43,7 @@ frontend/src/
 │   │                       join and shared-link cards
 │   ├── explorer/           Explorer shell, pages/ (Overview, Columns, Relationships, Trends, Ask), charts/, ask/
 │   ├── dashboard/          the generated dashboard: DashboardPage, KPIs, blocks, filters, drill, notes,
-│   │                       simulator, command palette, dimensions, sharing, presentation, Ask dock, charts/
+│   │                       simulator, command palette, dimensions, measures, sharing, presentation, Ask dock, charts/
 │   └── sales/              the sales dashboard (KpiGrid, TrendChart, BarList, GroupTable, insights, CSV export)
 └── lib/
     ├── api/                typed backend client (types mirror backend schemas), table tokens
@@ -92,7 +92,7 @@ backend/app/
     └── samples                                                       the public samples (3 cards + the countries lookup), parsed once per process (app/samples/)
 ```
 
-Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id; all take `calculated`, the visitor's own columns; `dashboard` also takes `keys`, the key columns the person chose); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
+Routes (prefix `/api/v1`): `GET /health`; sales `POST /datasets/{validate,analyze,export}`; generic `POST /datasets/{profile,explore,dashboard,query,explore/export}` (file, `table_token` or `sample` id; all take `calculated`, the visitor's own columns; `dashboard` also takes `keys`, the key columns the person chose, and `measures`, the number columns to measure); `POST /datasets/table/forget`; join `POST /datasets/join/keys` and `POST /datasets/join` (each side a `table_token` or `sample`, no files; the joined table is a new cache entry with its own token, used by every generic route).
 
 - Middleware order: security headers > CORS > rate limit > body size.
 - CORS: only the listed origins, `GET` and `POST`, no credentials. Production refuses non-`https` origins.

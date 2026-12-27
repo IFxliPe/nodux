@@ -17,7 +17,7 @@ Live: <https://nodux-studio.vercel.app/upload>
 
 The API runs on a free server: after a quiet hour the first request can take up to a minute.
 
-> **Status:** working demo (v0.15.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+> **Status:** working demo (v0.16.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
@@ -53,6 +53,7 @@ The API runs on a free server: after a quiet hour the first request can take up 
 | Choose the Dashboard dimensions (a dialog or Ctrl+K picks the columns the Dashboard compares, for example `region` after a join; Python rebuilds every figure for them; remembered per file; "Back to automatic") | Implemented (M18, v0.14.0) |
 | Share a Dashboard view by link (layout, filters, dimensions, notes and pinned questions travel in the part of the address after `#`, which is never sent to a server; opens on a sample, or on the same file chosen by the recipient and checked in the browser; the recipient's own dashboard stays untouched until "Keep"; see `docs/SECURITY.md` "Shared links") | Implemented (M19) |
 | Calculated columns ("Add column": a formula such as `quantity * unit_price`, a part of a date, or ranges of a number; computed by Python on every page, in Ask and in the export; remembered per file, carried by shared links; rules in `docs/METRICS.md`) | Implemented (M20, v0.15.0) |
+| Choose the Dashboard measures (a line says when number columns are left out, for example "6 of 23"; a dialog or Ctrl+K picks up to 6; Python rebuilds every figure, the dimensions and filters stay; remembered per file, carried by shared links) | Implemented (M21, v0.16.0) |
 
 Roadmap: [ROADMAP.md](ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 

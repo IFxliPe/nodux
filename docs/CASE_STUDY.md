@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.15.0 (December 2026).
+State described here: v0.16.0 (December 2026).
 
 ## The problem
 
@@ -76,11 +76,13 @@ Details and every run: `docs/DEPLOYMENT.md`.
 - **Messy workbook too slow (9.2 s against an 8 s target).** Per-cell Python loops in loading and typing were rewritten as column operations; golden fixtures proved the output identical. Now 5.8 s.
 - **A sample memo that never matched.** After the first call the web app sends the sheet name it was given, and the server only recognised "no sheet" as the default view, so the messy sample took about 7 s instead of 1. Found by timing the live site, fixed the same day.
 - **New columns nobody saw.** With calculated columns finished, writing the browser tests showed two gaps: the weekday column was in the data but in no Dashboard block, and "yearly = monthly spend * 12" made "monthly spend goes together with yearly" the headline. Now every added column gets a block, and a formula is never compared with its own ingredients.
+- **A silent limit.** The Dashboard measures six number columns, and until v0.16.0 it said nothing about the others: 17 of 23 were left out on the messy Excel sample. Measuring all 23 would have made that sample three times slower to build (3.1 s against 0.9 s on a laptop). The Dashboard now says "6 of 23 number columns are measured here" and lets the visitor choose the six.
 - **The video licence.** Found before launch by reading the provider's terms. The video was replaced, not kept.
 
 ## Limits
 
 - Joins add columns from one lookup table on one shared key; joined tables can't be shared by link.
+- The Dashboard measures at most 6 number columns at a time and compares at most 4 dimensions, time included; the other pages show more.
 - Formulas have no functions, conditions or text; a calculated column is changed by removing it and adding it again.
 - A shared link cannot be revoked, and anyone who has it can read the column names, formulas, filters and notes in it.
 - 5 MB per file, 50,000 rows, 200 columns, 1,000,000 cells (300,000 for XLSX).

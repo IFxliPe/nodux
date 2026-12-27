@@ -78,6 +78,18 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M21 release checks (choose the measures, v0.16.0)
+
+The web app is live before the API: until the API is deployed there is no "Measures" button and no "6 of 23" line.
+
+- [ ] Before the API deploy: no button, no line, the README link opens on 73 rows, 0 console errors.
+- [ ] Health reports `0.16.0`.
+- [ ] Live `/dashboard` with `sample=messy` and `measures=["Satisfaction (0-10)"]`: sum and count in the cube equal a plain Python sum over the workbook; `["ghost"]` answers 422 `invalid_measures`.
+- [ ] Browser, en at 1440 px and es at 390 px: the line, the dialog, a reload with one `/dashboard` request, a shared link in a second browser, the README link (73 rows), footer API v0.16.0, 0 console errors.
+- [ ] Timings: **Add column** on the retail sample (median ≤ 1.94 s, the M20 figure), a new choice on the survey sample (median < 2 s), a new choice on the Messy sample (recorded).
+- [x] Lighthouse mobile, local production build of `/upload` (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
+- [ ] Lighthouse mobile live `/upload`, 3 runs: median performance ≥ 95.
+
 ### M20 release checks (calculated columns, v0.15.0)
 
 The web app is live before the API: until the API is deployed, `/upload` shows no "Add column" button and no section.

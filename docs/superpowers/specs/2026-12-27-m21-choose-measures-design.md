@@ -75,10 +75,10 @@ Success: on the Messy Excel sample the visitor reads that 6 of 23 number columns
 - The button is there when the pack has at least 2 `measure_options`. An older API sends none, so nothing new shows.
 - The "6 of 23" line shows only while the pick is automatic and leaves something out.
 - After a change the old Dashboard stays until the new pack arrives. Then the M18 rules apply: edits that fit stay, undo history restarts. Blocks about a measure that is gone disappear; filters, time range and notes stay.
-- "Use {column} as a measure" fills a free place, else replaces the last measure.
+- "Use {column} as a measure" fills a free place, else replaces the last automatic measure (the last measure when none is automatic): it must not remove what the visitor picked. Changed during S2.
 - State keeps `version: 3` and gains `measures: string[] | null`. Entries and links made before M21 read as automatic, so the README link stays valid.
 - A remembered choice is sent with the first request, because the profile already carries the fingerprint (M20). When the server refuses it, the automatic pack is loaded, the part that can still be used (dimensions or measures) is asked for again, and one note names what is gone.
-- Adding a calculated number column while the measures are chosen puts it first in the choice; at 6 it replaces the last one. M20 promised that a new column always has a place. Removing a calculated column takes it out of the choice.
+- Adding a calculated number column while the measures are chosen puts it first in the choice; at 6 the last automatic one leaves (the last one when none is automatic; changed during S3). M20 promised that a new column always has a place. Removing a calculated column takes it out of the choice.
 - `/explore` starts when the Dashboard pack has arrived or failed, or as soon as the visitor opens another explorer page.
 
 ### Privacy

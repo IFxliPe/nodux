@@ -233,7 +233,7 @@ Floats are rounded to 4 decimals; NaN and ±inf become `null`. Percentages are 0
 
 ## Dashboard pack
 
-`POST /api/v1/datasets/dashboard` (v0.8.0) takes the same form as `/explore` without filters: `file` (.csv/.xlsx), optional `sheet`, optional `overrides`, optional `keys` (v0.14.0, see "Chosen keys"). It returns a `DashboardPack` (`schemas/dashboard.py`), computed once per upload. The M14 dashboard combines its parts in the browser so filters, brushes and drill-downs need no network.
+`POST /api/v1/datasets/dashboard` (v0.8.0) takes the same form as `/explore` without filters: `file` (.csv/.xlsx), optional `sheet`, optional `overrides`, optional `keys` (v0.14.0, see "Chosen keys"), optional `measures` (v0.16.0, see "Chosen measures"). It returns a `DashboardPack` (`schemas/dashboard.py`), computed once per upload. The M14 dashboard combines its parts in the browser so filters, brushes and drill-downs need no network.
 
 ### Number rule
 
@@ -243,7 +243,7 @@ Python computes every base number. The browser may only combine Python's parts: 
 
 - `cube.dimensions`: the time key first (when present), then up to 3 more key dimensions in priority order (4 at most in all). For each dimension, code `i < len(values)` is `values[i]`. Code `len(values)` is **Other**, and exists only when `has_other` is true (`other_distinct` = how many distinct values were folded). Code `-1` is a missing value. Other is a flag, never a label: a real value spelled `__other__` stays a normal value.
 - Categories, booleans (`true`/`false`) and rating scales keep their **top 12** values by row count (ties by label). The rest fold into Other. Time periods are never folded: `values` is every period from the first to the last at the grain (empty periods included), so codes are chronological.
-- `cube.measures`: up to **6** measures (fewest missing first). `scale` = the most decimals seen, capped at **6**. `rounded: true` means some value had more decimals and was rounded half-up to 6.
+- `cube.measures`: up to **6** measures: the calculated ones, then those with the fewest missing values, or the ones the person chose ("Chosen measures"). `scale` = the most decimals seen, capped at **6**. `rounded: true` means some value had more decimals and was rounded half-up to 6.
 - `cube.cells`: only non-empty combinations. `k` = one code per dimension, `rows` = row count, `n[j]` = non-null count of measure j, `s[j]` = exact sum of measure j as an integer string scaled by `10^scale` (each value is taken as the decimal it was written as, e.g. 42.37, not its float).
 - At most **20,000 cells**. Over the cap, the lowest-priority non-time dimension is dropped and the cube rebuilt. Dropped names are listed in `dropped_dimensions`.
 - A table with no key dimension has one cell with `k: []` holding the totals.
@@ -262,7 +262,17 @@ The person can replace the automatic key dimensions (M18). Python then builds th
 - Every name must be in `key_options`. A repeated or unknown name, the time column, too many names or a value that is not an array of strings gives `422 invalid_keys`; its details name the column (`field: "column"`) or the shape problem (`field: "keys"`).
 - `key_options` lists every column that may be a key, in the priority order above: `column`, `kind` (category, boolean, scale), `in_use` (really in the cube) and `weak`. `keys_source` is `auto` or `user`.
 - The cell cap still applies: when the chosen columns make too many combinations, the last ones are left out and listed in `cube.dropped_dimensions`; the Dashboard says which.
-- The time key and the measures stay automatic. The fingerprint does not change, and a value keeps its code whatever the other keys are, so filters stay valid on a column that is still a key.
+- The time key stays automatic, and the measures have their own choice (below). The fingerprint does not change, and a value keeps its code whatever the other keys are, so filters stay valid on a column that is still a key.
+
+### Chosen measures
+
+The person can replace the automatic measures (M21). Python builds the whole pack again for them.
+
+- `measures` is a JSON array of 1 to **6** column names, in the order they go into the cube. Missing or `[]` = automatic. It goes with `keys` or without it.
+- Every name must be in `measure_options`. A repeated or unknown name, a column that is not a number, more than 6 names or a value that is not an array of strings gives `422 invalid_measures`; its details name the column (`field: "column"`) or the shape problem (`field: "measures"`).
+- `measure_options` lists every column that can be measured, in the automatic order: `column`, `kind` (number, integer), `in_use` and `weak` (more than 20 % of its rows are blank). `measures_source` is `auto` or `user`.
+- **The key dimensions do not change:** they are ranked against the automatic measures, whatever is chosen, so filters stay on and the row count is the same.
+- A chosen measure the automatic pick lacks gets a block, by the rule of calculated columns ("On the Dashboard"), and the first KPI places after the row count.
 
 ### Candidates and scores
 
@@ -318,9 +328,11 @@ The first explorer page (M14b) draws the dashboard pack. The browser only adds t
 - **Network:** the association block's ρ under filters (`/explore` with the filters as clauses) and a drill-down into Other or by a dimension the cube cap dropped (`/query`; "inside Other" = one `ne` clause per kept value, which drops blanks like the cube). Filters on Other or missing values cannot be sent: those items say so.
 - **Why?:** exact driver contributions (`lib/pack/drivers.ts`): a mean KPI under filters vs all rows, a rank block's top group vs the block's slice (Mean only), a mean trend's last vs first period. Contributions add up to the gap; the popover shows the two biggest that push the same way.
 - **Empty:** filters that leave no rows give "No rows match these filters.", KPIs "—", and empty blocks; nothing reads as 0.
-- **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 3` (M18; `version: 1` and `2` entries still load): the chosen key columns, block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by), notes, added blocks and pinned questions. Never rows and never answers. A bad, old or foreign entry is ignored. An edit is saved 300 ms after the last change, or at once when the page is left. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
+- **Storage:** `localStorage` key `nodux-dashboard:<fingerprint>`, `version: 3` (M18; `version: 1` and `2` entries still load): the chosen key columns and measures, block order, widths, views, hidden blocks, Mean/Sum, filters, time range, drill path (each step: value kept, dimension regrouped by), notes, added blocks and pinned questions. Never rows and never answers. A bad, old or foreign entry is ignored. An edit is saved 300 ms after the last change, or at once when the page is left. Undo history: 50 steps (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z).
 
 - **Dimensions (M18):** the "Dimensions" button, or Ctrl+K, chooses the key columns; the old Dashboard stays until the new pack arrives. The new automatic layout is used; added blocks and pinned questions that still fit, block settings, notes and filters on kept columns stay; the drill path and the undo history are cleared. On a reload the automatic pack is asked first, then the stored keys when they differ. Stored keys that are no longer options go back to automatic, with a note shown once.
+- **Measures (M21):** the "Measures" button, or Ctrl+K, chooses the number columns to measure. When some are left out, a line says so ("6 of 23 number columns are measured here."). Ctrl+K "Use … as a measure" takes a free place; when all 6 are taken, the last automatic measure leaves, and only without one the last measure. A new calculated number column enters a choice by the same rule. A remembered measure that is no longer a number is named once, the automatic measures are used, and the chosen dimensions stay.
+- **Order of requests (M21):** `/explore` starts once `/dashboard` has answered or failed, or when another page is opened: the free server has one worker. A remembered choice goes with the first `/dashboard` request.
 - **Calculated columns (M20):** "Add column", or Ctrl+K, opens the form and comes back to the Dashboard. A stored layout would hide the new blocks, so after a column is added or removed the automatic layout is used once, with the block settings, notes, filters and added blocks that still fit. Key columns the visitor chose stay chosen. Removing a column also removes its filters, notes, drill path and pinned questions: a new column with the same name has other values.
 - **Share ranks (M19):** in a share block the missing group is listed by size but has no rank; the other groups are ranked among themselves, so the tooltip ("1 of 2") and the text ("2 groups") count the same groups.
 - **Shared view (M19):** "Share", or Ctrl+K, puts what `localStorage` would hold into a link, plus the file name, sheet, fingerprint and changed column types ([SECURITY.md](SECURITY.md) "Shared links"). It holds no figures: the recipient's browser asks for the pack of the same file with the link's sheet, types and key columns, and computes everything again. The view opens only when the fingerprint matches, because value codes mean nothing on another table. If the server refuses the key columns, the automatic layout is used with the edits that still fit, and a note names the columns. Edits to a shared view stay in memory until "Keep as my dashboard".

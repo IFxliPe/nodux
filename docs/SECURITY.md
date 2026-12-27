@@ -43,7 +43,7 @@ Added in M15a so a visitor does not upload and parse the same file on every clic
 Added in M19 so a visitor can say "look at this" without accounts or storage.
 
 - **The link is the storage.** "Share" writes the Dashboard view into the part of the address after `#` (`#view=1.<token>`). Browsers do not send that part in requests or in the referrer, so it reaches neither the Vercel nor the Render logs. No server ever holds the view.
-- **What is in it:** the file name, the sheet name, a SHA-256 fingerprint of the file (128 bits), changed column types, calculated columns (names and formulas), layout, filters, chosen dimensions, added blocks, pinned questions and, if the author leaves the box ticked, the notes. Filters are stored as codes, not values. **Never in it:** rows, figures or answers.
+- **What is in it:** the file name, the sheet name, a SHA-256 fingerprint of the file (128 bits), changed column types, calculated columns (names and formulas), layout, filters, chosen dimensions and measures, added blocks, pinned questions and, if the author leaves the box ticked, the notes. Filters are stored as codes, not values. **Never in it:** rows, figures or answers.
 - **Who can read it:** anyone who has the link. It is compressed, not encrypted. The dialog says so before the link is copied.
 - **It cannot be revoked** and it does not expire. A chat app or mail provider keeps the links people send.
 - **It gives no access to a file.** For a visitor's own file the recipient must choose the same file. The browser checks the fingerprint first, and a different file is refused before any request.
