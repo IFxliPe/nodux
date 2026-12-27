@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { collectErrors, expectNoHorizontalScroll, expectNoSeriousA11yViolations } from "./helpers";
 
 const SURVEY = path.resolve(__dirname, "../public/samples/nodux-survey-sample-synthetic.csv");
@@ -118,5 +118,59 @@ test.describe("generic upload and explorer", () => {
     await expect(page.getByRole("button", { name: "Try Retail sales" })).toBeDisabled();
     await page.getByRole("button", { name: "← Back to columns" }).click();
     await expect(page.getByText("600 rows · 11 columns")).toBeVisible();
+  });
+});
+
+test.describe("the Dashboard request goes first", () => {
+  /** The table requests in the order they leave; /dashboard waits for `release`. */
+  async function holdDashboard(page: Page, status = 200) {
+    const sent: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    page.on("request", (request) => {
+      const name = request.url().match(/\/datasets\/(dashboard|explore)$/)?.[1];
+      if (name && request.method() === "POST") sent.push(name);
+    });
+    await page.route("**/datasets/dashboard", async (route) => {
+      await held;
+      if (status === 200) await route.continue();
+      else await route.fulfill({ status, json: { error: { code: "internal_error", message: "x", details: [] } } });
+    });
+    await page.goto("/upload");
+    await page.getByRole("button", { name: "Try Customer survey" }).click();
+    await expect.poll(() => sent).toContain("dashboard");
+    return { sent, release };
+  }
+
+  test("/explore leaves once the pack is here", async ({ page }) => {
+    const { sent, release } = await holdDashboard(page);
+    await page.waitForTimeout(500);
+    expect(sent).toEqual(["dashboard"]);
+    release();
+    await expect(page.locator(".dv-headline")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "About this data" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Trends" })).toBeVisible();
+    expect(sent).toEqual(["dashboard", "explore"]);
+  });
+
+  test("another page does not wait for the pack, and coming back asks nothing more", async ({ page }) => {
+    const { sent, release } = await holdDashboard(page);
+    await page.getByRole("button", { name: "Columns", exact: true }).click();
+    await expect(page.locator(".ex-page").getByText("monthly_spend").first()).toBeVisible();
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    release();
+    await expect(page.locator(".dv-headline")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "About this data" })).toBeVisible();
+    expect(sent.filter((name) => name === "explore")).toHaveLength(1);
+  });
+
+  test("a failed pack does not hold the other pages back", async ({ page }) => {
+    const { sent, release } = await holdDashboard(page, 500);
+    expect(sent).toEqual(["dashboard"]);
+    release();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect.poll(() => sent).toEqual(["dashboard", "explore"]);
+    await page.getByRole("button", { name: "Columns", exact: true }).click();
+    await expect(page.locator(".ex-page").getByText("monthly_spend").first()).toBeVisible();
   });
 });

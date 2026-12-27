@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, exploreDataset } from "@/lib/api/client";
 import type { ExploreResponse, FilterClause, KindOverrides } from "@/lib/api/exploreTypes";
@@ -87,6 +87,17 @@ export function Explorer({
     if (focusOnOpen) heading.current?.focus();
   }, [focusOnOpen]);
   const filters = request.filters;
+  // The server has one worker, so on the Dashboard its pack goes first: this
+  // request leaves when the pack is here or has failed, or as soon as another
+  // page is opened. Once started for a table, it stays started.
+  const table = useMemo(() => ({ file, sheet, overrides }), [file, sheet, overrides]);
+  const [startedFor, setStartedFor] = useState<object | null>(null);
+  const start = useCallback(() => setStartedFor(table), [table]);
+  const mayStart = startedFor === table || page !== "dashboard";
+  const openPage = (next: Page) => {
+    if (next !== "dashboard") start();
+    setPage(next);
+  };
   const askAnswer =
     askState &&
     askState.file === file &&
@@ -97,6 +108,7 @@ export function Explorer({
       : null;
 
   useEffect(() => {
+    if (!mayStart) return;
     // Aborting on cleanup means a late answer never overwrites a newer one.
     const controller = new AbortController();
     exploreDataset(file, { sheet, overrides, filters: request.filters }, controller.signal)
@@ -108,7 +120,7 @@ export function Explorer({
         setState((previous) => ({ request, data: previous.data, error: failure }));
       });
     return () => controller.abort();
-  }, [file, sheet, overrides, request]);
+  }, [file, sheet, overrides, request, mayStart]);
 
   const loading = state.request !== request;
   const failure = loading ? null : state.error;
@@ -147,7 +159,7 @@ export function Explorer({
                 <button
                   type="button"
                   aria-current={current === p ? "page" : undefined}
-                  onClick={() => setPage(p)}
+                  onClick={() => openPage(p)}
                   className="ex-nav__item"
                 >
                   {e.pages[p]}
@@ -243,10 +255,11 @@ export function Explorer({
                 sheet={sheet}
                 overrides={overrides}
                 fingerprint={fingerprint}
+                onSettled={start}
                 explore={data && !loading ? data : null}
                 onPickExplore={onPick}
                 onClearExploreFilters={onClear}
-                onOpenAsk={() => setPage("ask")}
+                onOpenAsk={() => openPage("ask")}
                 shared={shared}
                 onAddColumn={onAddColumn}
                 onLeaveShared={(kept) => {

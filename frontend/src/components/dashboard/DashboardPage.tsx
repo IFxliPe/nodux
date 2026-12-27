@@ -75,6 +75,8 @@ type Props = {
   overrides: KindOverrides;
   /** Of the table, from its profile; null on a backend older than v0.15.0. */
   fingerprint: string | null;
+  /** The first pack of the table is here, or it failed. */
+  onSettled(): void;
   explore: ExploreResponse | null;
   onPickExplore(column: string, value: string): void;
   onClearExploreFilters(): void;
@@ -108,6 +110,7 @@ export function DashboardPage({
   sheet,
   overrides,
   fingerprint,
+  onSettled,
   explore,
   onPickExplore,
   onClearExploreFilters,
@@ -136,15 +139,20 @@ export function DashboardPage({
         }))
       : loadPack(file, sheet, fingerprint, fetchPack);
     loading
-      .then(({ pack, reset }) => setLoad({ key, pack, reset, error: null }))
+      .then(({ pack, reset }) => {
+        if (controller.signal.aborted) return;
+        setLoad({ key, pack, reset, error: null });
+        onSettled();
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const failure =
           error instanceof ApiError ? { code: error.code, message: error.message } : { code: null, message: "" };
         setLoad({ key, pack: null, reset: [], error: failure });
+        onSettled();
       });
     return () => controller.abort();
-  }, [file, sheet, overrides, fingerprint, request, key]);
+  }, [file, sheet, overrides, fingerprint, onSettled, request, key]);
 
   // Other keys or measures: the old dashboard stays until the new pack is here.
   const rebuild = useRef<AbortController | null>(null);
