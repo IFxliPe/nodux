@@ -83,11 +83,23 @@ Run them on the deployed URLs before sharing the link.
 The web app is live before the API: until the API is deployed, `/upload` shows no "Add column" button and no section.
 
 - [x] Before the API deploy (2026-12-26, API still v0.14.0; en at 1440 px, es at 390 px): no button, no section, the README link opens on 73 rows, 0 console errors.
-- [ ] Health reports `0.15.0`.
-- [ ] Live `/query` with `sample=sales`, `revenue = quantity * unit_price` and the weekday of `order_date`: "average revenue by weekday" equals a plain Python calculation on the CSV.
-- [ ] Browser, en at 1440 px and es at 390 px: add a column, reload, open a shared link in a second browser; the README link still opens; 0 console errors. Add column to Dashboard in 2 s or less, recorded in "M20 timings".
+- [x] Health reports `0.15.0` (2026-12-27).
+- [x] Live `/query` with `sample=sales`, `revenue = quantity * unit_price` and the weekday of `order_date`: "average revenue by weekday" equals a plain Python calculation on the CSV for all 7 days (Tuesday first, 104.694). `/dashboard` has the block `revenue` by `weekday`; `quantity *` answers 422 `invalid_calculated`, `syntax`, position 11.
+- [x] Browser, en at 1440 px and es at 390 px: revenue (mean 85.34) and weekday added, both still there when the page is opened again, Monday filter 85 rows = the CSV; the shared link opens in a second browser on 85 rows and saves nothing there; the README link still opens (73 rows); footer API v0.15.0, no sideways scroll, 0 console errors. Add column to Dashboard: median 1.94 s, one run of eight over 2 s ("M20 timings").
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-26): 100, 100, 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
-- [ ] Lighthouse mobile live `/upload`, 3 runs on a quiet PC: median >= 95 (also settles the open M19 box).
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-27): 96, 97, 98; accessibility, best practices and SEO 100; LCP 1.0 s, TBT 160-240 ms, CLS 0. Also settles the open M19 box.
+
+### M20 timings
+
+Live (Vercel + Render free, v0.15.0, 2026-12-27), retail sample, from **Add column** until the new block shows:
+
+| Step | Runs | Median |
+|---|---|---|
+| Formula `quantity * unit_price` | 1.96, 1.93, 1.95, 1.93 s | 1.94 s |
+| Weekday of `order_date` | 2.42, 1.94, 1.91, 1.92 s | 1.93 s |
+| Shared link in a second browser, until its Dashboard shows (en / es) | 3.38 / 2.78 s | - |
+
+Where the time goes: `/profile` 0.3-0.4 s, then `/explore` (0.7-1.2 s) and `/dashboard` (1.2-1.4 s) together on the single worker. The target of 2 s is met at the median with little room.
 
 ### M19 release checks (share a Dashboard view by link; web only, the API stays v0.14.0)
 
@@ -99,7 +111,7 @@ Checked 2026-12-25 on <https://nodux-studio.vercel.app>, each recipient in a new
 - [x] "Open my own dashboard" gives back the recipient's own one (132 rows, storage byte-identical); "Keep and replace" saves the shared view and the address becomes plain `/upload`.
 - [x] The `#view=` part appears in no request URL, body or referrer; 0 console errors.
 - [x] The README tour and the case study have a shared link, checked by `frontend/src/lib/share/readmeLink.test.ts`.
-- [ ] Lighthouse mobile live `/upload` (perf >= 95): **94, 96, 93**, one point short at the median; accessibility, best practices and SEO 100, LCP 0.9-1.0 s, CLS 0. Only the blocking time moved (235-303 ms), and the test PC was slower than usual: the same local build gave 100 and 100, then 96 an hour later. Side by side on that PC, local builds in turns: M18 93, 95, 95; M19 94, 95, 92. So M19 (6 KB more JavaScript) is not the cause. Measure again on a quiet PC.
+- [x] Lighthouse mobile live `/upload` (perf >= 95): 96, 97, 98 on 2026-12-27 (v0.15.0). First measured **94, 96, 93**, one point short at the median; accessibility, best practices and SEO 100, LCP 0.9-1.0 s, CLS 0. Only the blocking time moved (235-303 ms), and the test PC was slower than usual: the same local build gave 100 and 100, then 96 an hour later. Side by side on that PC, local builds in turns: M18 93, 95, 95; M19 94, 95, 92. So M19 (6 KB more JavaScript) is not the cause.
 
 ### M18 release checks (choose the Dashboard dimensions, v0.14.0)
 

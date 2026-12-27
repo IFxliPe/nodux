@@ -56,7 +56,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Backend tests (pytest) | 880, coverage 98 % (CI floor 90 %) |
 | Frontend unit tests (Vitest) | 669 |
 | End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 198 pass, 2 skipped by design |
-| Lighthouse mobile, live `/upload` | Performance 93 to 96, the rest 100 (`docs/DEPLOYMENT.md` "M19 release checks") |
+| Lighthouse mobile, live `/upload` | Performance 96 to 98, the rest 100 (`docs/DEPLOYMENT.md` "M20 release checks") |
 
 ## Measured speed (live, free Render instance)
 
@@ -65,6 +65,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Click a sample card until the Dashboard shows | 0.6 to 1.7 s |
 | Own 4,000 x 40 messy workbook, first read (`/profile`) | 5.8 s median (was 9.2 s before the loading rewrite) |
 | Later calls on the same file (token, no upload) | about 1 to 2 s |
+| Add a calculated column until its block shows | 1.9 s median |
 
 Details and every run: `docs/DEPLOYMENT.md`.
 

@@ -129,3 +129,18 @@ For the way to write a formula, a click-only builder (`column` `operator` `colum
 ## Left to the builder
 
 Layout of the section, wording in es and fr, test names not given in the plan.
+
+## Calls made while building
+
+Added 2026-12-27. The rules for values and the Dashboard are in `docs/METRICS.md`, "Calculated columns".
+
+- `+ - *` are exact up to 100 digits, not without limit, and a formula has at most 50 operations: 150 products on 50,000 rows took 3.5 s.
+- A calculated dimension that maps one to one to a column of the file is the one kept.
+- A constant calculated column is stored as text, like any constant column, so a later formula cannot use it.
+- Every calculated column gets a Dashboard block, even when a stronger finding loses its place. The headline stays.
+- A formula is never compared with its own columns, so an informative pair such as revenue and quantity is not proposed either.
+- Removing a column also removes its pinned answers, without undo. A note on a whole block stays and is listed as loose.
+- A joined table asks for the main table's columns plus those saved for that join before, at most 10.
+- Columns of a shared link cannot be removed one by one: keep the view first. "Keep" replaces the visitor's own columns, and the button says so.
+- A refused saved list is tried again after a type change, which may be what makes it fit.
+- Known and left as is: month and quarter of one date give an obvious association on the explorer pages; "Insert" adds no space after an operator.
