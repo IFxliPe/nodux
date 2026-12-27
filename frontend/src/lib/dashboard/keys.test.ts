@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
+import type { ColumnProfile } from "@/lib/api/exploreTypes";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
 import {
   AUTOMATIC,
+  automaticOf,
   canChooseMeasures,
   chosenKeys,
   chosenMeasures,
@@ -422,7 +424,7 @@ describe("admitMeasure", () => {
   const file = new File(["a"], "t.csv");
   const stored = (measures: string[] | null) => {
     saveState(fp, { ...autoState(survey), measures });
-    admitMeasure(file, fp, "x");
+    admitMeasure(file, fp, "x", ["a", "b", "c", "d", "e", "f"]);
     return loadChoice(fp).measures;
   };
 
@@ -434,28 +436,36 @@ describe("admitMeasure", () => {
 
   it("leaves the automatic pick alone", () => {
     expect(stored(null)).toBe(null);
-    admitMeasure(new File(["b"], "u.csv"), "unknown", "x");
+    admitMeasure(new File(["b"], "u.csv"), "unknown", "x", []);
     expect(memory.data.has(STORAGE_PREFIX + "unknown")).toBe(false);
   });
 
-  it("keeps the visitor's own pick: an automatic measure leaves", async () => {
-    const own = new File(["c"], "wide.csv");
-    const option = (column: string) => ({ column, kind: "number" as const, in_use: true, weak: false });
-    const wide = { ...survey, measure_options: ["a", "b", "c", "d", "e", "f", "mine"].map(option) };
+  it("keeps the visitor's own pick: an automatic measure leaves", () => {
     saveState(fp, { ...autoState(survey), measures: ["a", "b", "c", "d", "e", "mine"] });
-    await loadPack(own, null, fp, async () => wide);
-    admitMeasure(own, fp, "x");
+    admitMeasure(file, fp, "x", ["a", "b", "c", "d", "e", "f"]);
     expect(loadChoice(fp).measures).toEqual(["x", "a", "b", "c", "d", "mine"]);
-    const asked: Choice[] = [];
-    await loadPack(own, null, null, async (choice) => (asked.push(choice), wide));
-    expect(asked[0].measures).toEqual(["x", "a", "b", "c", "d", "mine"]);
   });
 
   it("changes the choice of this session too", async () => {
     rememberChoice(file, null, { keys: ["country"], measures: ["a"] });
-    admitMeasure(file, fp, "x");
+    admitMeasure(file, fp, "x", ["a", "b", "c", "d", "e", "f"]);
     const asked: Choice[] = [];
     await loadPack(file, null, null, async (choice) => (asked.push(choice), survey));
     expect(asked).toEqual([{ keys: ["country"], measures: ["x", "a"] }]);
+  });
+});
+
+describe("automaticOf", () => {
+  const column = (name: string, missing: number, role = "measure") => ({ name, missing, role }) as ColumnProfile;
+
+  it("ranks like Python: calculated ones, then the fewest missing, 6 in all", () => {
+    const columns = [
+      column("late", 5),
+      column("city", 0, "dimension"),
+      ...["a", "b", "c", "d", "e"].map((name) => column(name, 1)),
+      column("full", 0),
+      column("made", 9),
+    ];
+    expect(automaticOf(columns, ["made"])).toEqual(["made", "full", "a", "b", "c", "d"]);
   });
 });

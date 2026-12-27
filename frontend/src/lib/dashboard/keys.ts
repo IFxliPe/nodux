@@ -4,6 +4,7 @@
  * validates every choice and rebuilds the pack (docs/METRICS.md, "Dashboard pack").
  */
 import type { DashboardPack } from "@/lib/api/dashboardTypes";
+import type { ColumnProfile } from "@/lib/api/exploreTypes";
 
 /** Mirrors MAX_KEY_DIMENSIONS in backend/app/services/dashboard_candidates.py. */
 const MAX_KEYS = 4;
@@ -64,11 +65,24 @@ export function automaticMeasures(pack: DashboardPack): string[] {
   return (pack.measure_options ?? []).slice(0, MAX_MEASURES).map((option) => option.column);
 }
 
+/** The same from the profile, before any pack is here: calculated columns
+ * first, then the fewest missing (`ordered_measures` in the backend). It only
+ * decides which measure makes room for a new column. */
+export function automaticOf(columns: ColumnProfile[], calculated: string[]): string[] {
+  const own = (column: ColumnProfile) => (calculated.includes(column.name) ? 0 : 1);
+  return columns
+    .filter((column) => column.role === "measure")
+    .sort((a, b) => own(a) - own(b) || a.missing - b.missing)
+    .slice(0, MAX_MEASURES)
+    .map((column) => column.name);
+}
+
 /** The measures with one place free: when full, the last automatic one leaves. */
 export function withRoom(measures: string[], automatic: string[]): string[] {
   if (measures.length < MAX_MEASURES) return measures;
   const last = measures.findLastIndex((name) => automatic.includes(name));
-  return measures.toSpliced(last, 1); // -1, none automatic: the last one
+  const leaves = last === -1 ? measures.length - 1 : last;
+  return measures.filter((_, i) => i !== leaves);
 }
 
 /** How many columns can be chosen: the time column takes one place. */

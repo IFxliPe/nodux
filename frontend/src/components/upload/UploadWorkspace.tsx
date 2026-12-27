@@ -10,6 +10,7 @@ import { canCalculate, mergeLists, profileWithSaved, type FetchProfile } from "@
 import { loadCalculated, saveCalculated } from "@/lib/calculated/storage";
 import { calculatedError } from "@/lib/calculated/text";
 import type { Calculated } from "@/lib/calculated/types";
+import { automaticOf } from "@/lib/dashboard/keys";
 import { admitMeasure, rememberChoice } from "@/lib/dashboard/loadPack";
 import { askNewLayout, forgetColumn } from "@/lib/dashboard/storage";
 import { dropDraft } from "@/lib/dashboard/useDashboardState";
@@ -299,8 +300,13 @@ export function UploadWorkspace() {
       forgetColumn(fingerprint, change.removed);
       rememberChoice(file, sheet, null);
     } else {
-      const kind = outcome.profile.columns.find((column) => column.name === change.added)?.kind;
-      if (kind === "number" || kind === "integer") admitMeasure(file, fingerprint, change.added);
+      const { columns } = outcome.profile;
+      const kind = columns.find((column) => column.name === change.added)?.kind;
+      if (kind === "number" || kind === "integer") {
+        const before = columns.filter((column) => column.name !== change.added);
+        const automatic = automaticOf(before, list.map((item) => item.name));
+        admitMeasure(file, fingerprint, change.added, automatic);
+      }
     }
     askNewLayout(fingerprint);
     return null;
