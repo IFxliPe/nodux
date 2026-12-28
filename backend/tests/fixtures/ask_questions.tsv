@@ -1,0 +1,134 @@
+file	question	expected
+survey	average satisfaction in Germany	Average of satisfaction where country is Germany
+survey	what is the average age	Average of age
+survey	satisfaction by country	Average of satisfaction by country, top 10
+survey	average nps for each country	Average of nps by country, top 10
+survey	which country has the highest satisfaction	Average of satisfaction by country, top 10
+survey	which channel has the lowest nps	Average of nps by channel, bottom 10
+survey	country with the highest total monthly spend	Sum of monthly_spend by country, top 10
+survey	highest nps in Germany	Maximum of nps where country is Germany
+survey	lowest satisfaction by channel	Minimum of satisfaction by channel, top 10
+survey	most common channel	Number of rows by channel, top 10
+survey	country with the most respondents	Number of rows by country, top 10
+survey	how many countries	Distinct values of country
+survey	number of channels	Distinct values of channel
+survey	how many different countries	Distinct values of country
+survey	how many people are subscribed	Number of rows where subscribed is true
+survey	how many people are not subscribed	Number of rows where subscribed is false
+survey	how many women in Germany	Number of rows where gender is female and country is Germany
+survey	how many people under 30	Number of rows where age < 30
+survey	average monthly spend for people over 40	Average of monthly_spend where age > 40
+survey	average satisfaction of people older than 60	Average of satisfaction where age > 60
+survey	average nps where age between 20 and 30	Average of nps where age between 20 and 30
+survey	compare satisfaction between Germany and France	Average of satisfaction by country where country is one of Germany, France, top 10
+survey	average nps except Canada and Mexico	Average of nps where country is not Canada and country is not Mexico
+survey	average nps without Germany	Average of nps where country is not Germany
+survey	average nps for people outside Germany	Average of nps where country is not Germany
+survey	how many respondents not in Colombia	Number of rows where country is not Colombia
+survey	average nps in May 2026	Average of nps where submitted_at is 2026-05
+survey	average nps since July 2026	Average of nps where submitted_at >= 2026-07
+survey	average nps after 2026-06-01	Average of nps where submitted_at > 2026-06-01
+survey	responses in 2026	Number of rows where submitted_at is 2026
+survey	monthly spend by month	Average of monthly_spend per month of submitted_at
+survey	average monthly nps	Average of nps per month of submitted_at
+survey	average satisfaction of app users	builder
+survey	average satisfaction growth by country	builder
+survey	average age difference by country	builder
+survey	average nps of young female	builder
+survey	how many complaints by country	builder
+survey	median satisfaction change per month	builder
+survey	average weekly nps by country	builder
+survey	total satisfaction trend	builder
+survey	responses per week	builder
+survey	responses last month	builder
+survey	percentage of subscribed by country	builder
+survey	what share of respondents use the app	builder
+survey	satisfaction vs nps	builder
+survey	average satisfaction and nps by country	builder
+survey	standard deviation of nps	builder
+survey	who spends the most	builder
+survey	top 3 countries	builder
+survey	average nps in Narnia	builder
+survey	average nps in Italy	builder
+survey	average nps 3	builder
+survey	qué país tiene la mayor satisfacción	Average of satisfaction by country, top 10
+survey	cuál es la edad promedio	Average of age
+survey	satisfacción promedio por país	Average of satisfaction by country, top 10
+survey	promedio de satisfacción en Alemania	Average of satisfaction where country is Germany
+survey	promedio de nps por país desde julio de 2026	Average of nps by country where submitted_at >= 2026-07, top 10
+survey	promedio de nps en mayo de 2026	Average of nps where submitted_at is 2026-05
+survey	cuántas personas mayores de 40	Number of rows where age > 40
+survey	cuántos países hay	Distinct values of country
+survey	cuántas mujeres en España	Number of rows where gender is female and country is Spain
+survey	gasto promedio por país	Average of monthly_spend by country, top 10
+survey	qué canal tiene el nps más alto	Average of nps by channel, top 10
+survey	canal con menos respuestas	Number of rows by channel, bottom 10
+survey	promedio de nps excluyendo Canadá	Average of nps where country is not Canada
+survey	promedio de nps sin Canadá ni México	Average of nps where country is not Canada and country is not Mexico
+survey	cuántas personas no viven en Francia	builder
+survey	porcentaje de suscritos por país	builder
+survey	quel pays a la plus haute satisfaction	Average of satisfaction by country, top 10
+survey	âge moyen par genre	Average of age by gender, top 10
+survey	nps moyen depuis juillet 2026	Average of nps where submitted_at >= 2026-07
+survey	nps moyen hors Canada	Average of nps where country is not Canada
+survey	nps moyen sans l'Allemagne	Average of nps where country is not Germany
+survey	combien de réponses en juin 2026	Number of rows where submitted_at is 2026-06
+survey	combien de femmes en Espagne	Number of rows where gender is female and country is Spain
+survey	part des abonnés par pays	builder
+retail	total quantity by category	Sum of quantity by category, top 10
+retail	quantity by region in 2025	Sum of quantity by region where order_date is 2025, top 10
+retail	total quantity in March 2025	Sum of quantity where order_date is 2025-03
+retail	total quantity in March	Sum of quantity where order_date is 2025-03
+retail	total quantity in Q1 2025	Sum of quantity where order_date between 2025-01 and 2025-03
+retail	total quantity before June 2025	Sum of quantity where order_date < 2025-06
+retail	quantity from January to March 2025	Sum of quantity where order_date between 2025-01 and 2025-03
+retail	how many orders	Distinct values of order_id
+retail	how many orders per month	Distinct values of order_id per month of order_date
+retail	how many orders in the North	Distinct values of order_id where region is North
+retail	how many products per region	Distinct values of product by region, top 10
+retail	top 5 products by quantity	Sum of quantity by product, top 5
+retail	highest unit price	Maximum of unit_price
+retail	highest unit price by product	Maximum of unit_price by product, top 10
+retail	which region has the lowest total quantity	Sum of quantity by region, bottom 10
+retail	total quantity excluding North	Sum of quantity where region is not North
+retail	average unit price without Home and Sports	Average of unit_price where category is not Home and category is not Sports
+retail	average price by product	Average of unit_price by product, top 10
+retail	daily total quantity	Sum of quantity per day of order_date
+retail	how many units per region	Sum of quantity by region, top 10
+retail	total unit cost excluding shipping by region	builder
+retail	total revenue by product	builder
+retail	best selling product	builder
+retail	which product sold the most	builder
+retail	quantity per quarter	builder
+retail	average quantity per customer by region	builder
+retail	cantidad total por categoría	Sum of quantity by category, top 10
+retail	cantidad total en 2025 por región	Sum of quantity by region where order_date is 2025, top 10
+retail	cuántos pedidos por mes	Distinct values of order_id per month of order_date
+retail	quantité totale par catégorie	Sum of quantity by category, top 10
+retail	quantité par mois en 2025	Sum of quantity per month of order_date where order_date is 2025
+retail	combien de commandes en mars 2025	Distinct values of order_id where order_date is 2025-03
+panel	average lifeExp in 1952	Average of lifeExp where year is 1952
+panel	lifeExp since 1990	Average of lifeExp where year >= 1990
+panel	average lifeExp by continent in 2007	Average of lifeExp by continent where year is 2007, top 10
+panel	average lifeExp from 1980 to 2000	Average of lifeExp where year between 1980 and 2000
+panel	average lifeExp between 1980 and 2000	Average of lifeExp where year between 1980 and 2000
+panel	average lifeExp by year	Average of lifeExp per year
+panel	which continent has the highest lifeExp	Average of lifeExp by continent, top 10
+panel	average lifeExp excluding Africa	Average of lifeExp where continent is not Africa
+panel	promedio de lifeExp en 1952	Average of lifeExp where year is 1952
+panel	promedio de lifeExp desde 1990 por continente	Average of lifeExp by continent where year >= 1990, top 10
+panel	lifeExp moyenne après 1990	Average of lifeExp where year > 1990
+orders	total sales by city	Sum of Sales by City, top 10
+orders	total sales in 2024	Sum of Sales where InvoiceDate is 2024
+orders	how many customers	Distinct values of CustomerID
+orders	total sales per customer	Sum of Sales by CustomerID, top 10
+orders	total sales by state	builder
+forms	satisfaction moyenne par ville	Average of Satisfaction (1-10) by Votre ville, top 10
+forms	combien de réponses par ville	Number of rows by Votre ville, top 10
+forms	budget moyen par canal	Average of Budget mensuel by Canal, top 10
+forms	average satisfaction by city	Average of Satisfaction (1-10) by Votre ville, top 10
+forms	âge moyen à Lyon	Average of Âge where Votre ville is Lyon
+retail	average quantity per order	builder
+retail	average daily quantity	builder
+retail	which month had the highest quantity	builder
+retail	total number of orders	Distinct values of order_id

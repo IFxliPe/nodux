@@ -1,0 +1,61 @@
+file	question	expected
+survey	what's the average satisfaction for women	Average of satisfaction where gender is female
+survey	show me the median age per country	Median of age by country, top 10
+survey	how many respondents are there from Mexico	Number of rows where country is Mexico
+survey	which gender has the lowest satisfaction	Average of satisfaction by gender, bottom 10
+survey	channel with the fewest responses	Number of rows by channel, bottom 10
+survey	average nps other than Spain	Average of nps where country is not Spain
+survey	nps by channel since August 2026	Average of nps by channel where submitted_at >= 2026-08, top 10
+survey	average nps until June 2026	Average of nps where submitted_at <= 2026-06
+survey	average age across countries	Average of age by country, top 10
+survey	total monthly spend in France by channel	Sum of monthly_spend by channel where country is France, top 10
+survey	how many men use the app	builder
+survey	average nps per region	builder
+survey	satisfaction gap between men and women	builder
+survey	average happy customers by country	builder
+survey	nps of 9	builder
+survey	expected monthly spend next year	builder
+survey	average satisfaction rank by channel	builder
+survey	edad media de las mujeres en Colombia	Average of age where gender is female and country is Colombia
+survey	cuál es el canal con más respuestas	Number of rows by channel, top 10
+survey	país con el gasto mensual más bajo	Average of monthly_spend by country, bottom 10
+survey	cuántos hombres menores de 25	Number of rows where gender is male and age < 25
+survey	nps medio por canal en junio de 2026	Average of nps by channel where submitted_at is 2026-06, top 10
+survey	satisfacción máxima por género	Maximum of satisfaction by gender, top 10
+survey	promedio de edad de todos menos Francia	builder
+survey	evolución del nps por mes	builder
+survey	satisfaction moyenne des hommes	Average of satisfaction where gender is male
+survey	quel canal a le nps le plus faible	Average of nps by channel, bottom 10
+survey	nombre de pays	Distinct values of country
+survey	dépense totale par pays	Sum of monthly_spend by country, top 10
+survey	combien de personnes de plus de 50 ans	Number of rows where age > 50
+survey	âge médian en Allemagne et en France	Median of age where country is one of Germany, France
+survey	nps moyen avant août 2026	Average of nps where submitted_at < 2026-08
+survey	satisfaction moyenne chez les jeunes	builder
+retail	what was the total quantity in the second quarter of 2025	Sum of quantity where order_date between 2025-04 and 2025-06
+retail	average unit cost per category	Average of unit_cost by category, top 10
+retail	which category has the highest average unit price	Average of unit_price by category, top 10
+retail	bottom 3 products by quantity	Sum of quantity by product, bottom 3
+retail	number of orders by region	Distinct values of order_id by region, top 10
+retail	quantity of Electronics in the South	Sum of quantity where category is Electronics and region is South
+retail	total quantity during summer	builder
+retail	profit by category	builder
+retail	average discount	builder
+retail	total quantity in 2025-07	Sum of quantity where order_date is 2025-07
+retail	cuántas unidades en febrero de 2025	Sum of quantity where order_date is 2025-02
+retail	precio máximo por producto	Maximum of unit_price by product, top 10
+retail	cantidad por región sin el Norte	builder
+retail	los 3 mejores productos por cantidad	Sum of quantity by product, top 3
+retail	combien de produits par catégorie	Distinct values of product by category, top 10
+retail	quantité totale entre avril et juin 2025	Sum of quantity where order_date between 2025-04 and 2025-06
+retail	prix moyen hors Beauty	Average of unit_price where category is not Beauty
+panel	median lifeExp in Asia after 1970	Median of lifeExp where continent is Asia and year > 1970
+panel	lifeExp in 2007 by continent	Average of lifeExp by continent where year is 2007, top 10
+panel	how many continents	Distinct values of continent
+panel	qué continente tiene la menor lifeExp	Average of lifeExp by continent, bottom 10
+panel	lifeExp maximale en 1977	Maximum of lifeExp where year is 1977
+orders	average sales in Denver	Average of Sales where City is Denver
+orders	which customer has the highest total sales	Sum of Sales by CustomerID, top 10
+orders	sales from March to May 2024	Sum of Sales where InvoiceDate between 2024-03 and 2024-05
+forms	budget moyen à Nantes	Average of Budget mensuel where Votre ville is Nantes
+forms	satisfaction moyenne en ligne	builder
