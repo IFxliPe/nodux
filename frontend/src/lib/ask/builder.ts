@@ -60,6 +60,8 @@ function filled(clause: FilterClause): boolean {
 
 /** The rules of the backend's `_check_share`, as something to choose. */
 function missingInShare(state: BuilderState, part: FilterClause[]): string[] {
+  // a part with no value yet is not "no part": that is a percentage of something else
+  if (state.share?.part.some((c) => c.column && !filled(normalised(c)))) return ["a value for the part"];
   if (part.length > 0) return part.some((c) => state.group_by.includes(c.column)) ? ["a part on another column"] : [];
   if (state.agg === "distinct") return ["a part"];
   if (state.group_by.length === 0) return ["a group or a part"];

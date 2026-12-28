@@ -2,7 +2,8 @@
 
 No LLM and nothing is executed. The text is split into words; each word
 is matched against the keywords (services/ask_words.py), the file's own
-column names (exact, then difflib at 0.85 for words of 3+ letters, then part
+column names (exact, then difflib at 0.85 for words of 3+ letters that start
+with the same letter, then part
 of a name or another language, services/ask_names.py) and the labels of
 category columns (exact, then countries and genders in another language). The result is a QueryDraft; a query
 is returned only when every word was used, names rows or is a filler. A word
@@ -164,7 +165,11 @@ class _Matcher:
         letters = sum(ch.isalpha() for word in span for ch in word)
         if letters < FUZZY_MIN_LETTERS or any(w[0].isdigit() for w in span):
             return None
-        candidates = self.fuzzy.get(len(span), {})
+        # A typing error seldom changes a first letter; "unsubscribed" and "dissatisfaction" do.
+        candidates = {
+            name: column for name, column in self.fuzzy.get(len(span), {}).items()
+            if [word[0] for word in name.split()] == [word[0] for word in span]
+        }  # fmt: skip
         found = difflib.get_close_matches(" ".join(span), list(candidates), n=1, cutoff=FUZZY_CUTOFF)
         if not found:
             return None

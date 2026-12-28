@@ -53,6 +53,15 @@ describe("a percentage", () => {
     expect(missing({ ...start, share: { part: [blank] } })).toEqual(["a group or a part"]);
   });
 
+  it("waits for the value of a part: without it, the answer would be another percentage", () => {
+    const half = { ...app, value: "" };
+    const open = { column: "age", op: "between" as const, value: ["20", ""] };
+    const value = ["a value for the part"];
+    expect(missing({ ...start, group_by: ["country"], share: { part: [half] } })).toEqual(value);
+    expect(missing({ ...start, share: { part: [app, open] } })).toEqual(value);
+    expect(missing({ ...start, group_by: ["country"], share: { part: [app, blank] } })).toBeNull();
+  });
+
   it("sends the part as it sends filters, and no share otherwise", () => {
     const several = { column: "country", op: "in" as const, value: "Colombia, Germany" };
     const outcome = toQuery({ ...start, share: { part: [several, blank] } }, SURVEY_COLUMNS);

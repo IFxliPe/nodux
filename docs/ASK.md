@@ -86,7 +86,7 @@ The text is folded (lower case, no accents) and split into words. Dates (`YYYY-M
 2. A keyword (tables below).
 3. A label of a category or boolean column, exact. Labels are never fuzzy-matched.
 4. A period in words (`May 2026`, `Q1 2025`, `1952`), when it is longer than the keyword found or nothing was found.
-5. A column name by similarity (`difflib`, cutoff 0.85). It needs at least 3 letters and the same number of words as the column name.
+5. A column name by similarity (`difflib`, cutoff 0.85). It needs at least 3 letters, the same number of words as the column name and the same first letter in each word: "unsubscribed" is not a typing error of `subscribed`.
 6. A country or a gender in another language, when one label of the file fits.
 7. A column by part of its name or in another language ("Names" below). Two words or more of a name go before a shorter keyword: "gasto mensual" is `monthly_spend`, not "per month".
 

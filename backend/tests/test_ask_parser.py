@@ -106,6 +106,24 @@ def test_fuzzy_column():
     assert parsed.confidence >= 0.6
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "unsubscribed rate by country",
+        "how many unsubscribed in Germany",
+        "nonsubscribed rate",
+        "average dissatisfaction by country",
+        "insatisfaction par pays",
+        "average score b by country",
+    ],
+)
+def test_the_opposite_of_a_name_is_not_a_typing_error(question):
+    columns = [*COLUMNS, AskColumn("subscribed", "boolean", ("true", "false")), AskColumn("Score A", "integer")]
+    result = parse_question(question, columns)
+    assert result.query is None
+    assert result.unknown
+
+
 def test_short_tokens_do_not_fuzzy_match():
     assert parse_question("average ns by country", COLUMNS).query is None
 

@@ -480,6 +480,7 @@ export const appEs: AppMessages = {
       "one group only, or a part": "un solo grupo, o una parte",
       "a part": "una parte",
       "a part on another column": "una parte sobre otra columna",
+      "a value for the part": "un valor para la parte",
     },
     aggs: {
       count: "contar filas",

@@ -488,6 +488,7 @@ export const appEn = {
       "one group only, or a part": "one group only, or a part",
       "a part": "a part",
       "a part on another column": "a part on another column",
+      "a value for the part": "a value for the part",
     },
     aggs: {
       count: "count rows",
