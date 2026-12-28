@@ -402,7 +402,7 @@ export const appFr: AppMessages = {
     formAria: "Poser une question",
     label: "Posez une question sur ce fichier",
     hint: "En anglais, espagnol ou français. Python calcule chaque nombre et aucun mot n’est ignoré.",
-    placeholder: "ex. moyenne de satisfaction par country",
+    placeholder: "ex. satisfaction moyenne par pays",
     submit: "Demander",
     tryLabel: "Essayez",
     working: "En cours…",

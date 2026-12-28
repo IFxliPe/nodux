@@ -42,3 +42,13 @@ def test_preview_values(facts: dict) -> None:
     change = ((total / previous - 1) * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)
     assert preview["change_pct"] == str(change)
     assert preview["total_thousands"] == str((total / 1000).quantize(Decimal("0.1"), ROUND_HALF_UP))
+
+
+def test_every_language_asks_the_same_in_its_own_words(facts: dict) -> None:
+    figures = [{k: v for k, v in entry.items() if k not in ("question", "chips")} for entry in facts["ask"].values()]
+    assert figures[0] == figures[1] == figures[2]
+    english_names = ("country", "gender", "channel", "age", "monthly", "spend")
+    for locale in ("es", "fr"):
+        entry = facts["ask"][locale]
+        words = " ".join([entry["question"], *entry["chips"]]).lower().split()
+        assert not set(words) & set(english_names), locale

@@ -398,7 +398,7 @@ export const appEs: AppMessages = {
     formAria: "Hacer una pregunta",
     label: "Haz una pregunta sobre este archivo",
     hint: "En inglés, español o francés. Python calcula cada número y no se salta ninguna palabra.",
-    placeholder: "p. ej. promedio de satisfaction por country",
+    placeholder: "p. ej. satisfacción promedio por país",
     submit: "Preguntar",
     tryLabel: "Prueba",
     working: "Trabajando en ello…",

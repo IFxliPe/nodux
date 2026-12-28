@@ -20,11 +20,11 @@
       ]
     },
     "es": {
-      "question": "promedio de satisfacción por country",
+      "question": "satisfacción promedio por país",
       "chips": [
-        "cuántas respuestas por channel en Colombia",
-        "media de nps por gender",
-        "promedio de age por country"
+        "cuántas respuestas por canal en Colombia",
+        "media de nps por género",
+        "edad promedio por país"
       ],
       "group": "Germany",
       "value": "3.77",
@@ -39,11 +39,11 @@
       ]
     },
     "fr": {
-      "question": "moyenne de satisfaction par country",
+      "question": "satisfaction moyenne par pays",
       "chips": [
-        "moyenne de nps par country",
-        "les 3 meilleurs country par somme de monthly spend",
-        "moyenne de age par gender"
+        "nps moyen par pays",
+        "les 3 meilleurs pays par dépense mensuelle totale",
+        "âge moyen par genre"
       ],
       "group": "Germany",
       "value": "3.77",

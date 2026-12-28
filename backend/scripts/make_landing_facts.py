@@ -29,19 +29,19 @@ LOCALES = ("en", "es", "fr")
 BASE = "/api/v1/datasets"
 
 # The main question and three chips per locale, all answered on the survey
-# sample. Column names are not translated (docs/ASK.md).
+# sample. Ask knows the names in the three languages (docs/ASK.md, "Names").
 QUESTIONS = {
     "en": (
         "average satisfaction by country",
         ["how many respondents in Colombia", "top 5 countries by average nps", "average age by gender"],
     ),
     "es": (
-        "promedio de satisfacción por country",
-        ["cuántas respuestas por channel en Colombia", "media de nps por gender", "promedio de age por country"],
+        "satisfacción promedio por país",
+        ["cuántas respuestas por canal en Colombia", "media de nps por género", "edad promedio por país"],
     ),
     "fr": (
-        "moyenne de satisfaction par country",
-        ["moyenne de nps par country", "les 3 meilleurs country par somme de monthly spend", "moyenne de age par gender"],
+        "satisfaction moyenne par pays",
+        ["nps moyen par pays", "les 3 meilleurs pays par dépense mensuelle totale", "âge moyen par genre"],
     ),
 }
 
