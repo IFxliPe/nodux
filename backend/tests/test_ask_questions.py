@@ -84,3 +84,21 @@ def test_an_unknown_word_opens_the_builder(file):
 )
 def test_french_file_in_english_and_spanish(question, expected):
     assert outcome("messy", question) == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("panier moyen par pays", "Average of Panier moyen (€) by Pays, top 10"),
+        ("average panier moyen by country", "Average of Panier moyen (€) by Pays, top 10"),
+        ("total Revenu mensuel", "Sum of Revenu mensuel (€)"),
+        ("moyenne de visites / mois par canal", "Average of Visites / mois by Canal, top 10"),
+    ],
+)
+def test_names_with_keywords(question, expected):
+    assert outcome("messy", question) == expected
+
+
+@pytest.mark.parametrize(("file", "question", "expected"), QUESTIONS, ids=[q for _, q, _ in QUESTIONS])
+def test_every_question(file, question, expected):
+    assert outcome(file, question) == expected

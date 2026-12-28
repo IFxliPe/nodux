@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft, ReadAs
 from app.schemas.explore import FilterClause
-from app.services.ask_names import AskColumn, Names
+from app.services.ask_names import AskColumn, Names, is_additive, is_gender_name, is_quantity
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
 from app.services.ask_time import BareMonth, Moment, Period, TimeRange, is_year, read_time
 from app.services.ask_words import (
@@ -46,8 +46,9 @@ MAX_VALUES = 200
 FUZZY_CUTOFF = 0.85
 FUZZY_MIN_LETTERS = 3
 MAX_SPAN = 6
-# "Highest" with a dimension and no "by" ranks its groups: a maximum would mislead.
-EXTREMES = frozenset({("highest",), ("lowest",)})
+MAX_AGE = 120
+# "Plus de réponses", with rows after it, ranks: it is no comparison.
+_MORE_OF = frozenset({("plus", "de"), ("moins", "de")})
 # Words that may change nothing: every other word must be used.
 NOT_USED_OK = frozenset({"row", "stop", "filler"})
 # Stopwords that lead to a date: "sales of 2025", "ventas de marzo".
@@ -67,7 +68,7 @@ class ParsedQuestion:
     read_as: list[ReadAs]  # what Ask assumed, shown on the answer
 
 
-@dataclass
+@dataclass(eq=False)  # two equal words are two items
 class _Item:
     role: str  # a keyword role (ask_words.py), column, value, literal or unknown
     arg: object
@@ -277,6 +278,8 @@ class _Assembler:
         self.sort: str | None = None
         self.limit: int | None = None
         self.read_as: list[ReadAs] = []
+        self.super: str | None = None  # "highest"/"lowest": an order, a rank or a maximum
+        self.ranked = False  # "which country has the most ...": groups in order of the measure
 
     def at(self, k: int) -> _Item | None:
         return self.items[k] if 0 <= k < len(self.items) else None
@@ -286,9 +289,12 @@ class _Assembler:
             handler = getattr(self, f"_on_{item.role}", None)
             if handler is not None:
                 handler(k, item)
+        self._highest()
         self._measure()
         self._leftovers()
         self._check()
+        self._default_agg()
+        self._check_agg()
         return QueryDraft(
             agg=self.agg,
             column=self.column,
@@ -320,6 +326,9 @@ class _Assembler:
         if column.kind == "boolean":
             return False  # the rows with yes, see _leftovers
         target.used = True
+        if self.agg is None and column.kind in MEASURE_KINDS and is_quantity(column.name):
+            self.agg, self.column = "sum", column.name  # "how many units"
+            return True
         if self.agg is not None or not (
             column.kind in ("category", "id") or (column.kind == "text" and is_code_name(column.name))
         ):
@@ -334,20 +343,97 @@ class _Assembler:
         if target is None:
             return
         elif target.role == "column":
+            if target.arg.kind in MEASURE_KINDS and any(i.role == "top" for i in self.items):
+                return  # "top 5 products by quantity": the measure
             target.used = True
             self._group(target.arg.name)
         elif target.role == "grain":
             target.used = True
-            dates = [c for c in self.matcher.columns.values() if c.kind in DATE_KINDS]
-            if not dates:
-                self.blocked = True
-                return
-            self.time_grain = _arg(target)
-            # the first date column that has such a period, else the first one
-            fits = [c for c in dates if coarser(c.finest, self.time_grain) == self.time_grain]
-            self._group((fits or dates)[0].name)
-        elif target.role != "agg":
+            self._group_by_time(_arg(target))
+        elif target.role not in ("agg", "super"):
             self.blocked = True  # "by" followed by nothing to group by
+
+    def _group_by_time(self, grain: Grain) -> None:
+        dates = [c for c in self.matcher.columns.values() if c.kind in DATE_KINDS]
+        if not dates or self.time_grain not in (None, grain):
+            self.blocked = True
+            return
+        self.time_grain = grain
+        # the first date column that has such a period, else the first one
+        fits = [c for c in dates if coarser(c.finest, grain) == grain]
+        self._group((fits or dates)[0].name)
+
+    def _on_every(self, k: int, item: _Item) -> None:
+        """"Daily quantity"."""
+        item.used = True
+        self._group_by_time(_arg(item))
+
+    def _on_super(self, k: int, item: _Item) -> None:
+        item.used = True
+        if self.super not in (None, _arg(item)):
+            self.blocked = True
+        self.super = _arg(item)
+
+    def _on_common(self, k: int, item: _Item) -> None:
+        """"Most common channel"."""
+        item.used = True
+        self._rank_by_count(_arg(item))
+
+    def _on_most(self, k: int, item: _Item) -> None:
+        item.used = self._most(k, _arg(item))
+
+    def _most(self, k: int, order: str) -> bool:
+        """"The most respondents", "the most customers", "the most quantity"."""
+        target = self.at(k + 1)
+        if target is not None and target.role == "column" and target.arg.kind == "boolean":
+            target = self.at(k + 2)  # "the most subscribed people"
+        if target is None:
+            return False
+        if target.role == "row":
+            self._rank_by_count(order)
+            return True
+        if target.role != "column":
+            return False
+        if target.arg.kind in MEASURE_KINDS:
+            if not is_additive(target.arg.name):
+                return False
+        elif not self._count_of(target):
+            return False
+        self._rank(order)
+        return True
+
+    def _rank_by_count(self, order: str) -> None:
+        if self.agg not in (None, "count"):
+            self.blocked = True
+        self.agg = "count"
+        self._rank(order)
+
+    def _rank(self, order: str) -> None:
+        if self.sort not in (None, order):
+            self.blocked = True
+        self.sort, self.ranked = order, True
+
+    def _highest(self) -> None:
+        """What "highest" is: the order of another aggregation, a rank of groups
+        ("which country has the highest ...") or the maximum."""
+        if self.super is None:
+            return
+        if self.agg is not None:
+            if self.sort not in (None, self.super):
+                self.blocked = True
+            self.sort = self.super
+            self.ranked = bool(self._free_dimensions())
+        elif self._free_dimensions():
+            self._rank(self.super)
+        else:
+            self.agg = "max" if self.super == "desc" else "min"
+
+    def _free_dimensions(self) -> list[_Item]:
+        return [
+            item
+            for item in self.items
+            if item.role == "column" and not item.used and item.arg.kind not in (*MEASURE_KINDS, "boolean")
+        ]
 
     def _on_top(self, k: int, item: _Item) -> None:
         item.used = True
@@ -370,6 +456,12 @@ class _Assembler:
     def _on_cmp(self, k: int, item: _Item) -> None:
         item.used = True
         literal = self.at(k + 1)
+        if literal is not None and literal.role in ("row", "column") and item.words in _MORE_OF:
+            item.used = self._most(k, "desc" if _arg(item) == "gt" else "asc")
+            return
+        if literal is not None and literal.role == "literal" and self._is_age(k, k + 1):
+            self._age_filter(k, _arg(item), [literal], item.text)
+            return
         if literal is not None and literal.role == "period":
             self._time_filter(k, _arg(item), literal)
             return
@@ -391,6 +483,9 @@ class _Assembler:
             return
         if low is None or high is None or low.role != "literal" or high.role != "literal":
             self.blocked = True
+            return
+        if self._is_age(k, k + 2):
+            self._age_filter(k, "between", [low, high])
             return
         low.used = high.used = True
         values = [_literal_value(low), _literal_value(high)]
@@ -438,7 +533,74 @@ class _Assembler:
             k += 1
         return found
 
+    # -- age ----------------------------------------------------------------
+
+    def _on_age(self, k: int, item: _Item) -> None:
+        literal = self.at(k + 1)
+        if literal is not None and literal.role == "literal":
+            item.used = True
+            self._age_filter(k, _arg(item), [literal], item.text)
+
+    def _on_literal(self, k: int, item: _Item) -> None:
+        """"Aged 18 to 30", "de 18 a 30 ans"."""
+        other = k + 1
+        to = self.at(other)
+        if to is not None and to.role == "to":
+            other += 1
+        high = self.at(other)
+        if item.used or high is None or high.role != "literal" or not self._is_age(k, other):
+            return
+        if other > k + 1:
+            to.used = True
+        elif not self._years_follow(other) and self.items[k - 1].role != "aged":
+            return  # two numbers in a row are no range
+        self._age_filter(k, "between", [item, high])
+
+    def _on_aged(self, k: int, item: _Item) -> None:
+        after = self.at(k + 1)
+        item.used = after is not None and after.role in ("literal", "cmp", "between")
+
+    def _is_age(self, k: int, last: int) -> bool:
+        """Whether the numbers from k to last are ages: "years" after them, or people before."""
+        before = self.at(k - 1)
+        if self._years_follow(last):
+            return True
+        if before is None:
+            return False
+        is_gender = before.role == "value" and before.arg is not None and is_gender_name(before.arg[0])
+        return is_gender or before.role in ("row", "aged")
+
+    def _years_follow(self, k: int) -> bool:
+        after = self.at(k + 1)
+        return after is not None and after.role == "grain" and _arg(after) == "year"
+
+    def _age_filter(self, k: int, op: str | None, numbers: list[_Item], word: str = "") -> None:
+        for number in numbers:
+            number.used = True
+        last = self.items.index(numbers[-1])
+        if self._years_follow(last):
+            self.items[last + 1].used = True
+        values = [_literal_value(number) for number in numbers]
+        match = self.matcher.names.column(("age",))
+        column = self.matcher.columns.get(match.column) if match is not None and match.column else None
+        if column is None or column.kind not in MEASURE_KINDS or max(values) > MAX_AGE:
+            self.blocked = True
+            return
+        if self._names_column(k, column.name):
+            self.items[k - 1].used = True
+        else:
+            words = f"{word} {numbers[0].text}" if word else "-".join(number.text for number in numbers)
+            self.read_as.append(ReadAs(code="age", words=words, value=column.name))
+        self.filters.append(FilterClause(column=column.name, op=op, value=values if op == "between" else values[0]))
+
+    # -- labels ---------------------------------------------------------------
+
     def _on_ne(self, k: int, item: _Item) -> None:
+        after = self.at(k + 1)
+        if item.words == ("menos",) and after is not None and after.role in ("row", "column"):
+            item.used = self._most(k, "asc")  # "menos respuestas"
+            if item.used:
+                return
         start = k + 1
         while (target := self.at(start)) is not None and target.role in ("intro", "row"):
             start += 1  # "except in Canada", "excluding people from Canada"
@@ -642,33 +804,47 @@ class _Assembler:
             self.column = choice.arg.name
 
     def _leftovers(self) -> None:
-        extreme = any(item.words in EXTREMES for item in self.items)
+        dimensions = self._free_dimensions()
+        if self.ranked and (self.group_by or not dimensions):
+            self.blocked = True  # "... by channel": one winner per channel?
         for item in self.items:
             if item.role != "column" or item.used:
                 continue
             item.used = True
             if item.arg.kind in MEASURE_KINDS:
                 self.blocked = True  # a second measure: which one?
-            elif item.arg.kind == "boolean" and self.sort is None:
+            elif item.arg.kind == "boolean" and (self.sort is None or dimensions):
                 self.filters.append(FilterClause(column=item.arg.name, op="eq", value="true"))
             else:
-                if extreme:
-                    self.blocked = True  # "which country has the highest ...": a rank, not a maximum
                 self._group(item.arg.name)
-        if self.agg is None and self.group_by and any(i.role == "row" for i in self.items):
-            self.agg = "count"  # "respondents by country"
 
     def _check(self) -> None:
-        if self.sort is not None and not self.group_by:
-            self.blocked = True  # "top" of nothing
+        by_date = any(self.matcher.columns[name].kind in DATE_KINDS for name in self.group_by)
+        if self.sort is not None and (not self.group_by or by_date):
+            self.blocked = True  # "top" of nothing, or of a line in date order
+        if any(not item.used and item.role not in NOT_USED_OK for item in self.items):
+            self.blocked = True
+
+    def _default_agg(self) -> None:
+        """No "average" or "total" in the question: the answer says which one it took."""
+        if self.agg is not None or self.blocked:
+            return
+        if self.column is not None:
+            self.agg = "sum" if is_additive(self.column) else "mean"
+            self.read_as.append(ReadAs(code="agg", words="", value=self.agg))
+        elif (self.group_by or self.filters) and any(i.role == "row" for i in self.items):
+            self.agg = "count"  # "respondents by country"
+
+    def _check_agg(self) -> None:
         if self.agg == "distinct" and self.column in self.group_by:
             self.blocked = True
         if self.agg in ("mean", "median") and any(
             item.short_id and item.arg.name in self.group_by for item in self.items
         ):
             self.blocked = True  # "average per order": of its rows, or of the orders?
-        if any(not item.used and item.role not in NOT_USED_OK for item in self.items):
-            self.blocked = True
+        every = any(item.role == "every" for item in self.items)
+        if self.agg in ("mean", "median") and every and self.column is not None and is_additive(self.column):
+            self.blocked = True  # "average daily quantity": of the rows, or of the days?
 
 
 def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:

@@ -73,11 +73,19 @@ CONCEPTS: dict[str, tuple[str, ...]] = {
     "monthly": ("monthly", "mensual", "mensuel", "mensuelle"),
     "annual": ("annual", "yearly", "anual", "annuel", "annuelle"),
 }
-# Concept words that are also keywords. None today.
-SHARED_WITH_KEYWORDS: frozenset[str] = frozenset()
+# Concept words that are also keywords: "monthly nps" groups by month, "gasto
+# mensual" is monthly_spend (a name of two words goes before a keyword).
+SHARED_WITH_KEYWORDS = frozenset(CONCEPTS["monthly"] + CONCEPTS["annual"])
 
 # They describe another word: "monthly nps" does not name monthly_spend.
 DESCRIBING_WORDS = frozenset({"unit", "unitario", "unitaria", "unitaire", *CONCEPTS["monthly"], *CONCEPTS["annual"]})
+
+# Measures that people add up, unless the name also says it is a rate or an average.
+_ADDITIVE = ("=quantity", "=sales", "=revenue", "=amount", "=profit")
+_NOT_ADDITIVE_WORDS = frozenset({
+    "rate", "ratio", "percent", "percentage", "pct", "margin", "per", "tasa", "porcentaje", "margen", "por",
+    "taux", "pourcentage", "marge", "par",
+})  # fmt: skip
 
 GENDERS: tuple[tuple[str, ...], ...] = (
     ("female", "females", "woman", "women", "mujer", "mujeres", "femme", "femmes", "femenino", "feminin"),
@@ -160,6 +168,20 @@ def _meanings(word: str) -> frozenset[str]:
     return frozenset(forms).union(*(_CONCEPT_OF.get(form, frozenset()) for form in forms))
 
 
+def is_additive(name: str) -> bool:
+    """Whether a measure is added up when the question does not say how."""
+    words = name_words(name)
+    means = frozenset().union(*map(_meanings, words))
+    averaged = any((keyword := KEYWORDS.get((word,))) is not None and keyword.arg == "mean" for word in words)
+    if averaged or "%" in name or "=price" in means or not _NOT_ADDITIVE_WORDS.isdisjoint(words):
+        return False
+    return not means.isdisjoint(_ADDITIVE)
+
+
+def is_quantity(name: str) -> bool:
+    return is_additive(name) and any("=quantity" in _meanings(word) for word in name_words(name))
+
+
 def _is_stop(word: str) -> bool:
     keyword = KEYWORDS.get((word,))
     return keyword is not None and keyword.role == "stop"
@@ -180,7 +202,8 @@ def _name(column: str) -> _Name:
         if _is_stop(word) or word.isdigit():
             continue
         is_code = word in CODE_WORDS or (at == len(words) - 1 and word in CODE_LAST_WORDS)
-        if is_code or not word.isalpha() or (word,) in KEYWORDS:
+        is_keyword = (word,) in KEYWORDS and word not in SHARED_WITH_KEYWORDS
+        if is_code or not word.isalpha() or is_keyword:
             complete = False
             continue
         keys.append(_meanings(word))
@@ -203,6 +226,10 @@ def _fits(span: Sequence[frozenset[str]], name: _Name) -> bool:
     return bool(span) and len(span) <= len(name.keys) and place(0, frozenset())
 
 
+def is_gender_name(column: str) -> bool:
+    return any("=gender" in key for key in _name(column).keys)
+
+
 class Names:
     """The names and labels of one file, ready to be looked up."""
 
@@ -211,7 +238,7 @@ class Names:
         self._names = [(column.name, _name(column.name)) for column in columns]
         self._labels: dict[int, list[tuple[str, str]]] = {}
         for column in columns:
-            is_gender = any("=gender" in key for key in _name(column.name).keys)
+            is_gender = is_gender_name(column.name)
             for label in column.values:
                 group = self._group_of_label(fold_words(label), is_gender)
                 if group is not None:

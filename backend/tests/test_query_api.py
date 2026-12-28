@@ -48,7 +48,7 @@ def test_text_answered(client: TestClient) -> None:
 
 
 def test_text_needs_builder_has_no_numbers(client: TestClient) -> None:
-    body = post(client, text="satisfaction by country").json()
+    body = post(client, text="satisfaction vs nps by country").json()
     assert body["status"] == "needs_builder"
     assert body["result"] is None
     assert body["chart_hint"] is None

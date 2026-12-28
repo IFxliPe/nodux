@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.services.ask_names import CONCEPTS, LABEL_GROUPS, SHARED_WITH_KEYWORDS, AskColumn, Names
+from app.services.ask_names import CONCEPTS, LABEL_GROUPS, SHARED_WITH_KEYWORDS, AskColumn, Names, is_additive
 from app.services.ask_words import KEYWORDS, fold_words
 
 
@@ -117,3 +117,21 @@ def test_word_lists_are_clean():
     labels = [name for group in LABEL_GROUPS for name in group]
     assert len(labels) == len(set(labels))
     assert not {name for name in labels if fold_words(name) in KEYWORDS}
+
+
+@pytest.mark.parametrize(
+    "name", ["quantity", "Sales", "Ventas", "total_amount", "Quantité", "revenue", "Units", "Ingresos", "profit"]
+)
+def test_additive(name):
+    assert is_additive(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "unit_price", "sale_price", "sales_rate", "average_sales", "Sales %", "profit margin", "satisfaction",
+        "Revenu mensuel (€)", "age", "monthly_spend", "sales per day",
+    ],
+)
+def test_not_additive(name):
+    assert not is_additive(name)

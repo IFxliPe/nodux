@@ -27,6 +27,10 @@ def _sum(column: str, **extra) -> dict:
     return {"measure": {"agg": "sum", "column": column}, **extra}
 
 
+def _notes(parsed):
+    return [(note.code, note.words, note.value) for note in parsed.read_as]
+
+
 def _count(**extra) -> dict:
     return {"measure": {"agg": "count"}, **extra}
 
@@ -106,11 +110,11 @@ def test_short_tokens_do_not_fuzzy_match():
     assert parse_question("average ns by country", COLUMNS).query is None
 
 
-def test_no_agg_keyword_needs_builder():
+def test_no_agg_keyword_takes_the_average_and_says_so():
     parsed = parse_question("satisfaction by country", COLUMNS)
-    assert parsed.query is None
-    assert parsed.draft.column == "satisfaction"
-    assert parsed.draft.group_by == ["country"]
+    assert parsed.query == AskQuery.model_validate(_mean("satisfaction", group_by=["country"]))
+    assert _notes(parsed) == [("agg", "", "mean")]
+    assert parse_question("average satisfaction by country", COLUMNS).read_as == []
 
 
 def test_unknown_value_is_not_dropped():
@@ -320,15 +324,6 @@ def test_a_word_that_is_also_a_label_needs_builder():
     assert parse_question("average nps without Canada", columns).query is None
 
 
-@pytest.mark.parametrize("text", ["which country has the highest nps", "lowest nps country", "highest country nps"])
-def test_highest_group_is_not_the_maximum(text):
-    # Every country has a 10: a maximum per country does not answer "which one".
-    assert _ask(text) is None
-
-
-# ------------------------------------------- names in part, three languages
-
-
 def test_orders_are_counted_not_rows():
     assert _ask("how many orders by channel") == _query(_distinct("order_id", group_by=["channel"]))
     assert _ask("cuántos pedidos") == _query(_distinct("order_id"))
@@ -518,3 +513,229 @@ def test_ask_columns_know_their_dates():
     columns = {c.name: c for c in ask_columns(typed)}
     assert columns["d"].span == (date(2025, 1, 2), date(2025, 3, 4))
     assert columns["n"].span is None
+
+
+# ------------------------------------------- ranks, average or total, age
+
+SHOP = [
+    AskColumn("country", "category", ("Canada", "Germany")),
+    AskColumn("channel", "category", ("app", "web")),
+    AskColumn("gender", "category", ("female", "male")),
+    AskColumn("subscribed", "boolean", ("true", "false")),
+    AskColumn("CustomerID", "id"),
+    AskColumn("nps", "integer"),
+    AskColumn("quantity", "integer"),
+    AskColumn("monthly_spend", "number"),
+    AskColumn("age", "integer"),
+    AskColumn("order_date", "date", span=(date(2025, 1, 2), date(2025, 12, 31))),
+]
+RANK = {"group_by": ["country"], "sort": "desc"}
+
+
+def _shop(text, columns=SHOP):
+    return parse_question(text, columns)
+
+
+def test_default_agg():
+    parsed = _shop("quantity by country")
+    assert parsed.query == _query(_sum("quantity", group_by=["country"]))
+    assert _notes(parsed) == [("agg", "", "sum")]
+    assert _shop("nps in Canada in 2025").query is not None
+    assert _shop("responses in 2025").query == _query(
+        _count(filters=[{"column": "order_date", "op": "eq", "value": "2025"}])
+    )
+
+
+def test_nothing_is_assumed_for_the_builder():
+    parsed = _shop("nps by country zorgly")
+    assert parsed.query is None
+    assert parsed.draft.agg is None
+    assert parsed.read_as == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "which country has the highest nps",
+        "country with the highest nps",
+        "highest nps country",
+        "country with the largest nps",
+        "country with the best nps",
+        "qué país tiene el mayor nps",
+        "qué país tiene el nps más alto",
+        "país con mejor nps",
+        "quel pays a le plus haut nps",
+        "quel pays a le nps le plus élevé",
+        "pays avec le meilleur nps",
+    ],
+)
+def test_rank(text):
+    parsed = _shop(text)
+    assert parsed.query == _query(_mean("nps", **RANK))
+    assert ("agg", "", "mean") in _notes(parsed)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "which country has the lowest nps",
+        "country with the worst nps",
+        "qué país tiene el menor nps",
+        "país con el nps más bajo",
+        "quel pays a le nps le plus faible",
+        "pays avec la plus basse nps",
+    ],
+)
+def test_rank_from_the_bottom(text):
+    assert _shop(text).query == _query(_mean("nps", group_by=["country"], sort="asc"))
+
+
+def test_rank_with_an_aggregation():
+    assert _shop("which country has the highest total nps").query == _query(_sum("nps", **RANK))
+    assert _shop("lowest average nps by country").query == _query(_mean("nps", group_by=["country"], sort="asc"))
+    assert _shop("which country has the highest quantity").query == _query(_sum("quantity", **RANK))
+    assert _shop("which country has the highest number of customers").query == _query(_distinct("CustomerID", **RANK))
+
+
+def test_highest_without_a_ranked_group_is_the_maximum():
+    assert _shop("highest nps").query == _query({"measure": {"agg": "max", "column": "nps"}})
+    assert _shop("highest nps by country").query == _query(
+        {"measure": {"agg": "max", "column": "nps"}, "group_by": ["country"]}
+    )
+    assert _shop("nps más bajo en Canada").query == _query(
+        {
+            "measure": {"agg": "min", "column": "nps"},
+            "filters": [{"column": "country", "op": "eq", "value": "Canada"}],
+        }
+    )
+    assert _shop("highest nps").read_as == []
+
+
+@pytest.mark.parametrize(
+    ("text", "sort"),
+    [
+        ("most common country", "desc"),
+        ("most frequent country", "desc"),
+        ("country with the most respondents", "desc"),
+        ("least common country", "asc"),
+        ("country with the fewest responses", "asc"),
+        ("país más frecuente", "desc"),
+        ("país con más respuestas", "desc"),
+        ("país con menos respuestas", "asc"),
+        ("pays le plus fréquent", "desc"),
+        ("pays avec le plus de réponses", "desc"),
+        ("pays avec le moins de réponses", "asc"),
+    ],
+)
+def test_rank_by_rows(text, sort):
+    assert _shop(text).query == _query(_count(group_by=["country"], sort=sort))
+
+
+def test_rank_by_other_things():
+    assert _shop("country with the most customers").query == _query(_distinct("CustomerID", **RANK))
+    assert _shop("country with the most quantity").query == _query(_sum("quantity", **RANK))
+    assert _shop("country with the most subscribed people").query == _query(
+        _count(filters=[{"column": "subscribed", "op": "eq", "value": "true"}], **RANK)
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "which country has the highest nps by channel",  # one winner per channel?
+        "most common country by channel",
+        "which customer has the highest nps",  # the average of the rows of a customer
+        "highest average nps",
+        "highest total quantity per month",
+        "which month had the highest quantity",
+        "country with the most nps",
+        "which country sold the most",
+        "most common",
+        "highest lowest nps by country",
+        "top 3 countries",
+    ],
+)
+def test_unclear_ranks_need_builder(text):
+    assert _shop(text).query is None
+
+
+def test_top_by_measure():
+    top5 = {"group_by": ["country"], "sort": "desc", "limit": 5}
+    assert _shop("top 5 countries by quantity").query == _query(_sum("quantity", **top5))
+    assert _shop("top 5 countries by average nps").query == _query(_mean("nps", **top5))
+    assert _shop("los 5 mejores países por quantity").query == _query(_sum("quantity", **top5))
+    assert _shop("average nps by age").query is None
+
+
+def test_how_many_units():
+    assert _shop("how many units by country").query == _query(_sum("quantity", group_by=["country"]))
+    assert _shop("how many nps").query is None
+    money = [SHOP[0], AskColumn("Sales", "number")]
+    assert _shop("how many sales by country", money).query is None  # sales made, or money?
+
+
+def test_period_adverbs():
+    per_day = {"group_by": ["order_date"], "time_grain": "day"}
+    per_month = {"group_by": ["order_date"], "time_grain": "month"}
+    assert _shop("daily total quantity").query == _query(_sum("quantity", **per_day))
+    assert _shop("monthly quantity").query == _query(_sum("quantity", **per_month))
+    assert _shop("average monthly nps").query == _query(_mean("nps", **per_month))
+    assert _shop("nps mensual promedio").query == _query(_mean("nps", **per_month))
+    assert _shop("nps mensuel moyen").query == _query(_mean("nps", **per_month))
+    assert _shop("average monthly spend").query == _query(_mean("monthly_spend"))
+    assert _shop("gasto mensual promedio").query == _query(_mean("monthly_spend"))
+    for text in ("average daily quantity", "average weekly nps", "monthly quantity by country", "daily"):
+        assert _shop(text).query is None, text
+    assert _shop("monthly quantity", SHOP[:-1]).query is None
+
+
+def _aged(op, value):
+    return {"column": "age", "op": op, "value": value}
+
+
+@pytest.mark.parametrize(
+    ("text", "clause", "words"),
+    [
+        ("how many people under 30", ("lt", 30), "under 30"),
+        ("how many people older than 30", ("gt", 30), "older than 30"),
+        ("how many people over 30 years old", ("gt", 30), "over 30"),
+        ("cuántas personas mayores de 40", ("gt", 40), "mayores de 40"),
+        ("cuántas personas menores de 40 años", ("lt", 40), "menores de 40"),
+        ("cuántas personas de más de 40 años", ("gt", 40), "mas de 40"),
+        ("combien de personnes de plus de 50 ans", ("gt", 50), "plus de 50"),
+        ("combien de personnes de moins de 50 ans", ("lt", 50), "moins de 50"),
+        ("how many people aged 18 to 30", ("between", [18, 30]), "18-30"),
+        ("cuántas personas entre 18 y 30 años", ("between", [18, 30]), "18-30"),
+        ("cuántas personas de 18 a 30 años", ("between", [18, 30]), "18-30"),
+        ("combien de personnes de 18 à 30 ans", ("between", [18, 30]), "18-30"),
+    ],
+)
+def test_age(text, clause, words):
+    parsed = _shop(text)
+    assert parsed.query == _query(_count(filters=[_aged(*clause)]))
+    assert _notes(parsed) == [("age", words, "age")]
+
+
+def test_age_of_a_gender():
+    female = {"column": "gender", "op": "eq", "value": "female"}
+    assert _shop("average nps of women over 40").query == _query(_mean("nps", filters=[female, _aged("gt", 40)]))
+    assert _shop("average nps where age over 40 years").query == _query(_mean("nps", filters=[_aged("gt", 40)]))
+    assert _shop("average nps where age over 40 years").read_as == []
+
+
+def test_age_needs_one_age_column():
+    without = [c for c in SHOP if c.name != "age"]
+    two = [*without, AskColumn("customer_age", "integer"), AskColumn("partner_age", "integer")]
+    for columns in (without, two):
+        assert _shop("how many people under 30", columns).query is None
+        assert _shop("how many people aged 18 to 30", columns).query is None
+    for text in ("average monthly spend over 40", "how many people over 1000", "how many people aged", "how many people 18 30"):
+        assert _shop(text).query is None, text
+
+
+def test_a_rank_of_years_needs_builder():
+    # A time series is shown in date order: the winner would not come first.
+    columns = [AskColumn("nps", "integer"), AskColumn("year", "date", finest="year")]
+    assert parse_question("which year has the highest nps", columns).query is None
+    assert parse_question("top 3 year by average nps", columns).query is None
+    assert parse_question("highest nps by year", columns).query is not None
