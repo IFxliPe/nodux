@@ -15,7 +15,9 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
+import pandas as pd
 from pydantic import ValidationError
 
 from app.core.errors import AppError
@@ -23,6 +25,7 @@ from app.schemas.ask import AskQuery, QueryDraft, ReadAs
 from app.schemas.explore import FilterClause
 from app.services.ask_names import AskColumn, Names
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
+from app.services.ask_time import BareMonth, Moment, Period, TimeRange, is_year, read_time
 from app.services.ask_words import (
     KEYWORDS,
     LANGUAGES,
@@ -36,7 +39,7 @@ from app.services.ask_words import (
 )
 from app.services.explore import coarser
 from app.services.profiling import value_label
-from app.services.typing_rules import CODE_LAST_WORDS, CODE_WORDS, TypedTable, is_code_name
+from app.services.typing_rules import CODE_LAST_WORDS, CODE_WORDS, Grain, TypedTable, is_code_name
 
 MAX_QUESTION_CHARS = 300
 MAX_VALUES = 200
@@ -47,7 +50,9 @@ MAX_SPAN = 6
 EXTREMES = frozenset({("highest",), ("lowest",)})
 # Words that may change nothing: every other word must be used.
 NOT_USED_OK = frozenset({"row", "stop", "filler"})
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Stopwords that lead to a date: "sales of 2025", "ventas de marzo".
+_OF_WORDS = frozenset({("of",), ("de",), ("del",), ("du",)})
+_LEADS_TO_DATE = frozenset({"intro", "when", "between"})
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 
 
@@ -82,6 +87,11 @@ def _tokens(text: str) -> list[str]:
     return list(TOKEN.findall(fold(re.sub(r"\b[oO][ùÙ]\b", "dans", text))))
 
 
+def _span(series: pd.Series, kind: str) -> tuple[date, date] | None:
+    days = series.dropna() if kind in DATE_KINDS else None
+    return None if days is None or days.empty else (days.min().date(), days.max().date())
+
+
 def ask_columns(typed: TypedTable) -> list[AskColumn]:
     columns = []
     for name in typed.frame.columns:
@@ -90,7 +100,9 @@ def ask_columns(typed: TypedTable) -> list[AskColumn]:
         if kind in ("category", "boolean"):
             counts = typed.frame[name].dropna().map(lambda v, k=kind: value_label(v, k)).value_counts()
             values = tuple(str(label) for label in counts.index[:MAX_VALUES])
-        columns.append(AskColumn(name=str(name), kind=kind, values=values, finest=typed.typing[name].finest))
+        columns.append(
+            AskColumn(str(name), kind, values, typed.typing[name].finest, _span(typed.frame[name], kind))
+        )
     return columns
 
 
@@ -127,7 +139,7 @@ class _Matcher:
 
     def close(self, span: tuple[str, ...]) -> _Item | None:
         letters = sum(ch.isalpha() for word in span for ch in word)
-        if letters < FUZZY_MIN_LETTERS or any(_NUMBER.match(w) or _DATE.match(w) for w in span):
+        if letters < FUZZY_MIN_LETTERS or any(w[0].isdigit() for w in span):
             return None
         candidates = self.fuzzy.get(len(span), {})
         found = difflib.get_close_matches(" ".join(span), list(candidates), n=1, cutoff=FUZZY_CUTOFF)
@@ -155,11 +167,20 @@ class _Matcher:
             return None
         return _Item("value", found, span, read_as=ReadAs(code="label", words=" ".join(span), value=found[1]))
 
-    def read(self, words: tuple[str, ...], at: int) -> _Item | None:
+    def _time(self, words: tuple[str, ...], at: int, led: bool) -> _Item | None:
+        found = read_time(words, at, led)
+        if found is not None and found[1] == 1 and is_year(words[at]) and _is_between(words[:at]):
+            return None  # "between 1000 and 2000": years or values, see _years_column
+        return None if found is None else _Item("period", found[0], words[at : at + found[1]])
+
+    def read(self, words: tuple[str, ...], at: int, led: bool) -> _Item | None:
         """The longest reading at this position, the file's own words first."""
         spans = [words[at : at + length] for length in range(min(MAX_SPAN, len(words) - at), 0, -1)]
         exact = next(filter(None, map(self.exact, spans)), None)
         if exact is None or exact.role not in ("column", "value"):
+            period = self._time(words, at, led)
+            if period is not None and (exact is None or len(period.words) > len(exact.words)):
+                return period
             longer = [span for span in spans if len(span) > (len(exact.words) if exact else 1)]
             named = next(filter(None, map(self.named, longer)), None)
             if named is not None:
@@ -170,16 +191,32 @@ class _Matcher:
         return next((item for way in ways for item in map(way, spans) if item is not None), None)
 
 
+def _is_between(before: tuple[str, ...]) -> bool:
+    keyword = KEYWORDS.get(before[-1:])
+    return keyword is not None and keyword.role == "between"
+
+
+def _leads_to_date(items: list[_Item]) -> bool:
+    """Whether a bare year or month may follow: "in", "since", "of", a date column."""
+    if items and items[-1].role == "stop" and items[-1].words in _OF_WORDS:
+        return True
+    said = [item for item in items if item.role not in ("stop", "filler")][-2:]
+    if not said:
+        return False
+    if said[-1].role == "period":  # "between March and May"
+        return len(said) == 2 and said[0].role == "between"
+    return said[-1].role in _LEADS_TO_DATE or (said[-1].role == "column" and said[-1].arg.kind in DATE_KINDS)
+
+
 def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
     words = tuple(tokens)
     items: list[_Item] = []
     i = 0
     while i < len(words):
-        item = matcher.read(words, i)
+        item = matcher.read(words, i, _leads_to_date(items))
         if item is None:
             word = words[i]
-            is_literal = _DATE.match(word) or _NUMBER.match(word)
-            item = _Item("literal", word, (word,)) if is_literal else _Item("unknown", None, (word,))
+            item = _Item("literal" if _NUMBER.match(word) else "unknown", word, (word,))
         items.append(item)
         i += len(item.words)
     return items
@@ -195,13 +232,26 @@ def _language(items: list[_Item]) -> Language:
     return next(language for language in LANGUAGES if hits[language] == best)
 
 
-def _literal_value(item: _Item) -> str | float:
-    text = str(item.arg)
-    return text if _DATE.match(text) else float(text)
+def _literal_value(item: _Item) -> float:
+    return float(str(item.arg))
 
 
-def _is_year(value: str | float) -> bool:
-    return isinstance(value, float) and value.is_integer() and 1000 <= value <= 2999
+def _is_year(value: float) -> bool:
+    return value.is_integer() and is_year(str(int(value)))
+
+
+def _grain(value: str) -> Grain:
+    return {4: "year", 7: "month"}.get(len(value), "day")
+
+
+def _months(span: tuple[date, date], month: int) -> list[str]:
+    """Each time this month comes between the first and the last day."""
+    first, last = span
+    return [
+        f"{year}-{month:02d}"
+        for year in range(first.year, last.year + 1)
+        if (first.year, first.month) <= (year, month) <= (last.year, last.month)
+    ]
 
 
 def _arg(item: _Item) -> str | None:
@@ -226,6 +276,7 @@ class _Assembler:
         self.filters: list[FilterClause] = []
         self.sort: str | None = None
         self.limit: int | None = None
+        self.read_as: list[ReadAs] = []
 
     def at(self, k: int) -> _Item | None:
         return self.items[k] if 0 <= k < len(self.items) else None
@@ -311,7 +362,7 @@ class _Assembler:
             return
         number.used = True
         value = _literal_value(number)
-        if isinstance(value, float) and value.is_integer() and 1 <= value <= 50:
+        if value.is_integer() and 1 <= value <= 50:
             self.limit = int(value)
         else:
             self.blocked = True
@@ -319,6 +370,9 @@ class _Assembler:
     def _on_cmp(self, k: int, item: _Item) -> None:
         item.used = True
         literal = self.at(k + 1)
+        if literal is not None and literal.role == "period":
+            self._time_filter(k, _arg(item), literal)
+            return
         if literal is None or literal.role != "literal":
             self.blocked = True
             return
@@ -332,15 +386,40 @@ class _Assembler:
         if low is not None and low.role == "value":
             self._compare_values(k)
             return
+        if low is not None and high is not None and low.role == high.role == "period":
+            self._time_between(k, low, high)
+            return
         if low is None or high is None or low.role != "literal" or high.role != "literal":
             self.blocked = True
             return
         low.used = high.used = True
         values = [_literal_value(low), _literal_value(high)]
-        if isinstance(values[0], str) != isinstance(values[1], str):
-            self.blocked = True
+        years = self._years_column(k, values)
+        if years is not None:
+            texts = sorted(str(int(value)) for value in values)
+            self.filters.append(FilterClause(column=years, op="between", value=texts))
             return
         self._filter(k, "between", values)
+
+    def _years_column(self, k: int, values: list[float]) -> str | None:
+        """"Average lifeExp between 1980 and 2000": two years, when the only
+        number column is the measure and the file has those years."""
+        if not all(map(_is_year, values)):
+            return None
+        numbers = [i for i in self.items if i.role == "column" and i.arg.kind in MEASURE_KINDS]
+        counts = self.agg == "count" or (self.agg is None and any(i.role == "row" for i in self.items))
+        if len(numbers) != 1 or counts:
+            return None
+        column = self._date_column(k, "year")
+        if column is None or self._names_column(k, column.name):
+            return column.name if column is not None else None
+        span = column.span
+        inside = span is not None and span[0].year <= min(values) and max(values) <= span[1].year
+        return column.name if inside else None
+
+    def _names_column(self, k: int, name: str) -> bool:
+        before = self.at(k - 1)
+        return before is not None and before.role == "column" and before.arg.name == name
 
     def _compare_values(self, k: int) -> None:
         """"Between Germany and France": both labels, side by side."""
@@ -397,9 +476,8 @@ class _Assembler:
 
     def _named_by_column(self, k: int, column: str) -> None:
         """"country Canada", "where country is not Canada": the column names the filter."""
-        before = self.at(k - 1)
-        if before is not None and before.role == "column" and before.arg.name == column:
-            before.used = True
+        if self._names_column(k, column):
+            self.items[k - 1].used = True
 
     def _keep_or_exclude(self, op: str, column: str) -> None:
         """Keeping some labels of a column and excluding others: never guess."""
@@ -418,13 +496,116 @@ class _Assembler:
     def _on_intro(self, k: int, item: _Item) -> None:
         item.used = self.at(k + 1) is not None
 
+    def _on_when(self, k: int, item: _Item) -> None:
+        target = self.at(k + 1)
+        if target is not None and target.role == "intro":
+            target = self.at(k + 2)  # "starting in March"
+        if target is not None and target.role == "period":
+            item.used = True
+            self._time_filter(k, _arg(item), target)
+
+    def _on_period(self, k: int, item: _Item) -> None:
+        if item.used:
+            return
+        before = self.at(k - 1)
+        led = before is not None and before.role == "intro"
+        since = led and before.words == ("from",)
+        self._time_filter(k - 1 if led else k, "gte" if since else "eq", item)
+
+    # -- dates --------------------------------------------------------------
+
+    def _date_column(self, k: int, grain: Grain) -> AskColumn | None:
+        """The date column named right before k, else the first with such periods."""
+        before = self.at(k - 1)
+        if before is not None and before.role == "column" and before.arg.kind in DATE_KINDS:
+            before.used = True
+            dates = [before.arg]
+        else:
+            dates = [c for c in self.matcher.columns.values() if c.kind in DATE_KINDS]
+        return next((c for c in dates if coarser(c.finest, grain) == grain), None)
+
+    def _time_filter(self, k: int, op: str | None, item: _Item) -> None:
+        """A period after a time word; k is where the phrase starts."""
+        item.used = True
+        found = item.arg
+        if isinstance(found, TimeRange):
+            if op in ("eq", "gte"):
+                self._time_between(k, found.first, found.last)
+            else:
+                self.blocked = True
+            return
+        column = self._date_column(k, "month" if isinstance(found, BareMonth) else _grain(found.first))
+        period = self._settle(column, found) if column is not None else None
+        if column is None or period is None or not self._year_makes_sense(k, column, period):
+            self.blocked = True
+            return
+        if op == "eq":
+            same = period.first == period.last
+            self._add_period(column, "eq" if same else "between", period.first if same else [period.first, period.last])
+        else:
+            self._add_period(column, op, period.first if op in ("gte", "lt") else period.last)
+
+    def _time_between(self, k: int, low: _Item | Moment, high: _Item | Moment) -> None:
+        moments = []
+        for side in (low, high):
+            if isinstance(side, _Item):
+                side.used = True
+                side = side.arg
+            moments.append(side)
+        first, last = moments
+        if isinstance(first, TimeRange) or isinstance(last, TimeRange):
+            self.blocked = True
+            return
+        if isinstance(first, BareMonth) and isinstance(last, Period):
+            first = self._month_before(first, last)
+        grains = ["month" if isinstance(m, BareMonth) else _grain(m.first) for m in (first, last)]
+        column = self._date_column(k, min(grains, key=("day", "month", "year").index))
+        first, last = (self._settle(column, m) if column is not None else None for m in (first, last))
+        if first is None or last is None or first.first[: len(last.last)] > last.last:
+            self.blocked = True
+            return
+        self._add_period(column, "between", [first.first, last.last])
+
+    @staticmethod
+    def _month_before(month: BareMonth, last: Period) -> Moment:
+        """"January to March 2025", "November to February 2025": the nearest one before."""
+        if _grain(last.last) == "year":
+            return month
+        year, end = int(last.last[:4]), int(last.last[5:7])
+        value = f"{year if month.month <= end else year - 1}-{month.month:02d}"
+        return Period(value, value)
+
+    def _settle(self, column: AskColumn, moment: Moment) -> Period | None:
+        """A month without a year takes the year of the file, when there is only one."""
+        if isinstance(moment, Period):
+            return moment
+        months = _months(column.span, moment.month) if column.span is not None else []
+        if len(months) != 1:
+            return None
+        self.read_as.append(ReadAs(code="month", words=moment.word, value=months[0]))
+        return Period(months[0], months[0])
+
+    def _year_makes_sense(self, k: int, column: AskColumn, period: Period) -> bool:
+        """"A price of 2000" is not a year the file never saw; "in 2000" is asked as one."""
+        item = self.at(k)
+        if item is None or item.role != "period" or _grain(period.first) != "year" or column.span is None:
+            return True
+        return column.span[0].year <= int(period.first) <= column.span[1].year
+
+    def _add_period(self, column: AskColumn, op: str | None, value: str | list[str]) -> None:
+        """Two periods that are not one range ("in May and June") would leave no rows."""
+        mine = [clause for clause in self.filters if clause.column == column.name]
+        if mine and (op in ("eq", "between") or any(clause.op in ("eq", "between") for clause in mine)):
+            self.blocked = True
+        self.filters.append(FilterClause(column=column.name, op=op, value=value))
+
     # -- helpers ----------------------------------------------------------
 
     def _group(self, name: str) -> None:
         if name not in self.group_by:
             self.group_by.append(name)
 
-    def _filter(self, k: int, op: str | None, values: list[str | float]) -> None:
+    def _filter(self, k: int, op: str | None, values: list[float]) -> None:
         column = self._filter_column(k, values[0])
         if column is None:
             return
@@ -432,20 +613,15 @@ class _Assembler:
             values = [str(int(value)) for value in values]
         self.filters.append(FilterClause(column=column, op=op, value=values if op == "between" else values[0]))
 
-    def _filter_column(self, k: int, value: str | float) -> str | None:
-        """Nearest preceding column that fits the literal, else the first date column."""
-        kinds = DATE_KINDS if isinstance(value, str) else MEASURE_KINDS
+    def _filter_column(self, k: int, value: float) -> str | None:
+        """Nearest preceding number column, or year column for a year."""
         for j in range(k - 1, -1, -1):
             item = self.items[j]
             if item.role == "column" and (
-                item.arg.kind in kinds or (item.arg.finest == "year" and _is_year(value))
+                item.arg.kind in MEASURE_KINDS or (item.arg.finest == "year" and _is_year(value))
             ):
                 item.used = True
                 return item.arg.name
-        if isinstance(value, str):
-            dates = [c for c in self.matcher.columns.values() if c.kind in DATE_KINDS]
-            if dates:
-                return dates[0].name
         self.blocked = True
         return None
 
@@ -524,7 +700,7 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
         language=language,
         recognised=[i.text for i in recognised],
         unknown=[i.text for i in unknown],
-        read_as=[i.read_as for i in items if i.read_as is not None],
+        read_as=[i.read_as for i in items if i.read_as is not None] + assembler.read_as,
     )
 
 

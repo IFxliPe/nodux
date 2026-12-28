@@ -74,6 +74,21 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
     ("ne", None, "en", "not, except, without, excluding, other than, outside, not in, not from"),
     ("ne", None, "es", "sin, excepto, excluyendo, fuera de, salvo, menos"),
     ("ne", None, "fr", "sauf, sans, hors, excluant, en dehors de"),
+    ("when", "eq", "en", "during, on"),
+    ("when", "eq", "es", "durante"),
+    ("when", "eq", "fr", "pendant"),
+    ("when", "gte", "en", "since, starting"),
+    ("when", "gte", "es", "desde, a partir de"),
+    ("when", "gte", "fr", "depuis, a partir de"),
+    ("when", "gt", "en", "after"),
+    ("when", "gt", "es", "despues de, tras"),
+    ("when", "gt", "fr", "apres"),
+    ("when", "lt", "en", "before, prior to"),
+    ("when", "lt", "es", "antes de"),
+    ("when", "lt", "fr", "avant"),
+    ("when", "lte", "en", "until, till, up to"),
+    ("when", "lte", "es", "hasta"),
+    ("when", "lte", "fr", "jusqu a, jusqu au, jusqu en, jusqu"),
     ("intro", None, "en", "in, where, for, with, from, among"),
     ("intro", None, "es", "en, donde, con, para"),
     ("intro", None, "fr", "dans, avec, pour, chez"),
@@ -96,9 +111,9 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
 
 # A word of these roles that is also a label of the file has two readings.
 # The other roles are plain words of a sentence and win, as they always did.
-YIELDS_TO_LABELS = frozenset({"ne", "or", "filler"})
+YIELDS_TO_LABELS = frozenset({"ne", "or", "when", "filler"})
 
-TOKEN = re.compile(r"\d{4}-\d{2}-\d{2}|\d+(?:\.\d+)?|[^\W_]+|[<>]=?")
+TOKEN = re.compile(r"\d{4}-\d{2}(?:-\d{2})?(?!\d)|\d+(?:\.\d+)?|[^\W_]+|[<>]=?")
 
 
 @dataclass

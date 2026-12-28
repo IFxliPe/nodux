@@ -9,6 +9,7 @@ columns or labels fit equally, none is chosen. The lists are in docs/ASK.md.
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from app.services.ask_words import KEYWORDS, fold_words, singular_forms
 from app.services.typing_rules import (
@@ -144,6 +145,7 @@ class AskColumn:
     kind: ColumnKind
     values: tuple[str, ...] = ()  # distinct labels, category/boolean only
     finest: Grain = "day"  # year and month columns have no finer period
+    span: tuple[date, date] | None = None  # first and last day, date columns only
 
 
 @dataclass(frozen=True)

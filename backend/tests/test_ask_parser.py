@@ -1,3 +1,5 @@
+from datetime import date
+
 import pandas as pd
 import pytest
 
@@ -368,3 +370,151 @@ def test_two_columns_share_the_word():
     parsed = parse_question("average price", columns)
     assert parsed.query is None
     assert parsed.unknown == ["price"]
+
+
+# ------------------------------------------------------- dates in words
+
+DATED = [
+    AskColumn("country", "category", ("Canada", "Germany")),
+    AskColumn("nps", "integer"),
+    AskColumn("price", "number"),
+    AskColumn("order_date", "date", span=(date(2025, 1, 2), date(2025, 12, 31))),
+]
+
+
+def _dated(text, columns=DATED):
+    return parse_question(text, columns)
+
+
+def _on(op, value, column="order_date"):
+    return _query(_mean("nps", filters=[{"column": column, "op": op, "value": value}]))
+
+
+@pytest.mark.parametrize(
+    ("text", "op", "value"),
+    [
+        ("average nps in May 2025", "eq", "2025-05"),
+        ("average nps May 2025", "eq", "2025-05"),
+        ("average nps during 2025", "eq", "2025"),
+        ("average nps on 2025-03-01", "eq", "2025-03-01"),
+        ("average nps for 2025", "eq", "2025"),
+        ("average nps since March 2025", "gte", "2025-03"),
+        ("average nps from March 2025", "gte", "2025-03"),
+        ("average nps after March 2025", "gt", "2025-03"),
+        ("average nps before March 2025", "lt", "2025-03"),
+        ("average nps until March 2025", "lte", "2025-03"),
+        ("average nps in Q2 2025", "between", ["2025-04", "2025-06"]),
+        ("average nps since Q2 2025", "gte", "2025-04"),
+        ("average nps after Q2 2025", "gt", "2025-06"),
+        ("average nps before Q2 2025", "lt", "2025-04"),
+        ("average nps until Q2 2025", "lte", "2025-06"),
+        ("average nps from March 2025 to May 2025", "between", ["2025-03", "2025-05"]),
+        ("average nps between March 2025 and May 2025", "between", ["2025-03", "2025-05"]),
+        ("average nps between Q1 2025 and Q3 2025", "between", ["2025-01", "2025-09"]),
+        ("promedio de nps en mayo de 2025", "eq", "2025-05"),
+        ("promedio de nps durante 2025", "eq", "2025"),
+        ("promedio de nps de 2025", "eq", "2025"),
+        ("promedio de nps desde marzo de 2025", "gte", "2025-03"),
+        ("promedio de nps después de marzo de 2025", "gt", "2025-03"),
+        ("promedio de nps antes de marzo de 2025", "lt", "2025-03"),
+        ("promedio de nps hasta marzo de 2025", "lte", "2025-03"),
+        ("promedio de nps desde marzo hasta mayo de 2025", "between", ["2025-03", "2025-05"]),
+        ("promedio de nps de marzo a mayo de 2025", "between", ["2025-03", "2025-05"]),
+        ("nps moyen en mai 2025", "eq", "2025-05"),
+        ("nps moyen pendant 2025", "eq", "2025"),
+        ("nps moyen depuis mars 2025", "gte", "2025-03"),
+        ("nps moyen à partir de mars 2025", "gte", "2025-03"),
+        ("nps moyen après mars 2025", "gt", "2025-03"),
+        ("nps moyen avant mars 2025", "lt", "2025-03"),
+        ("nps moyen jusqu'en mars 2025", "lte", "2025-03"),
+        ("nps moyen jusqu'à mars 2025", "lte", "2025-03"),
+        ("nps moyen de mars à mai 2025", "between", ["2025-03", "2025-05"]),
+    ],
+)
+def test_time_words(text, op, value):
+    assert _dated(text).query == _on(op, value)
+
+
+def test_month_without_year():
+    parsed = _dated("average nps in March")
+    assert parsed.query == _on("eq", "2025-03")
+    assert [(r.code, r.words, r.value) for r in parsed.read_as] == [("month", "march", "2025-03")]
+    two_years = [*DATED[:3], AskColumn("order_date", "date", span=(date(2024, 1, 5), date(2025, 12, 31)))]
+    assert _dated("average nps in March", two_years).query is None
+    spring = [*DATED[:3], AskColumn("order_date", "date", span=(date(2025, 4, 1), date(2025, 6, 30)))]
+    assert _dated("average nps in March", spring).query is None
+
+
+def test_months_share_the_year():
+    assert _dated("average nps from January to March 2025").query == _on("between", ["2025-01", "2025-03"])
+    assert _dated("promedio de nps entre abril y junio de 2025").query == _on("between", ["2025-04", "2025-06"])
+    # November comes before the February of the next year
+    assert _dated("average nps from November to February 2025").query == _on("between", ["2024-11", "2025-02"])
+    assert _dated("average nps from January to March").query == _on("between", ["2025-01", "2025-03"])
+    assert _dated("promedio de nps entre marzo y mayo").query == _on("between", ["2025-03", "2025-05"])
+    assert _dated("promedio de nps en el mes de marzo").query == _on("eq", "2025-03")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "average nps after 5 March 2025",
+        "average nps after March 5, 2025",
+        "average nps may rise",
+        "average nps 2025",
+        "average nps since 40",
+        "average nps since Canada",
+        "average nps since",
+        "average nps in May and June 2025",
+        "average nps from June 2025 to March 2025",
+        "average nps after January 2025 to March 2025",
+        "average nps in Q1",
+        "average nps in 2025-13",
+        "average nps last March",
+        "average price between 1000 and 2000",
+        "average nps in more than 2025",
+    ],
+)
+def test_unclear_dates_need_builder(text):
+    assert _dated(text).query is None
+
+
+def test_dates_without_a_date_column_need_builder():
+    assert _dated("average nps in 2025", DATED[:3]).query is None
+    assert _dated("average nps in May 2025", DATED[:3]).query is None
+
+
+def test_years_or_values():
+    where = _query(_mean("price", filters=[{"column": "price", "op": "between", "value": [1000, 2000]}]))
+    assert _dated("average price where price between 1000 and 2000").query == where
+    counted = _query(_count(filters=[{"column": "price", "op": "between", "value": [1000, 2000]}]))
+    assert _dated("count where price between 1000 and 2000").query == counted
+    years = [*DATED[:3], AskColumn("year", "date", finest="year", span=(date(1952, 1, 1), date(2007, 1, 1)))]
+    assert _dated("average nps between 1980 and 2000", years).query == _on("between", ["1980", "2000"], "year")
+    assert _dated("average nps where year between 1980 and 2000", years).query == _on(
+        "between", ["1980", "2000"], "year"
+    )
+    assert _dated("average nps where year is 1980", years).query == _on("eq", "1980", "year")
+    assert _dated("average nps in May 1980", years).query is None  # the column has no months
+
+
+def test_named_date_column():
+    columns = [
+        AskColumn("Sales", "number"),
+        AskColumn("Order Date", "date", span=(date(2025, 1, 1), date(2025, 12, 1))),
+        AskColumn("Ship Date", "date", span=(date(2025, 1, 1), date(2025, 12, 1))),
+    ]
+    for text in ("total sales where ship date after June 2025", "total sales with ship date after June 2025"):
+        assert _dated(text, columns).query == _query(
+            _sum("Sales", filters=[{"column": "Ship Date", "op": "gt", "value": "2025-06"}])
+        )
+    assert _dated("total sales in June 2025", columns).query == _query(
+        _sum("Sales", filters=[{"column": "Order Date", "op": "eq", "value": "2025-06"}])
+    )
+
+
+def test_ask_columns_know_their_dates():
+    typed = type_table(pd.DataFrame({"d": ["2025-01-02", "2025-03-04", None] * 20, "n": ["1", "2", "3"] * 20}, dtype=object))
+    columns = {c.name: c for c in ask_columns(typed)}
+    assert columns["d"].span == (date(2025, 1, 2), date(2025, 3, 4))
+    assert columns["n"].span is None
