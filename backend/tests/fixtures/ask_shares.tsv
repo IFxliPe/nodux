@@ -1,0 +1,107 @@
+file	question	expected
+survey	what percentage of respondents are from Germany	Percentage of rows where country is Germany
+survey	percentage of respondents from Germany	Percentage of rows where country is Germany
+survey	share of women	Percentage of rows where gender is female
+survey	what percentage are women	Percentage of rows where gender is female
+survey	% of women	Percentage of rows where gender is female
+survey	percent of people in Colombia	Percentage of rows where country is Colombia
+survey	what share of respondents use the app	Percentage of rows where channel is app
+survey	what proportion of respondents are subscribed	Percentage of rows where subscribed is true
+survey	subscription rate	Percentage of rows where subscribed is true
+survey	what percentage of respondents are not subscribed	Percentage of rows where subscribed is false
+survey	what percentage of respondents are over 40	Percentage of rows where age > 40
+survey	what percentage of responses have nps over 8	Percentage of rows where nps > 8
+survey	percentage of people from Canada or Mexico	Percentage of rows where country is one of Canada, Mexico
+survey	percentage of respondents outside Germany	Percentage of rows where country is not Germany
+survey	percentage of responses in June 2026	Percentage of rows where submitted_at is 2026-06
+survey	qué porcentaje de encuestados es de Alemania	Percentage of rows where country is Germany
+survey	porcentaje de mujeres	Percentage of rows where gender is female
+survey	qué proporción vive en Francia	Percentage of rows where country is France
+survey	tasa de suscripción	Percentage of rows where subscribed is true
+survey	pourcentage de femmes	Percentage of rows where gender is female
+survey	quelle part des répondants vient de France	Percentage of rows where country is France
+survey	taux d'abonnement	Percentage of rows where subscribed is true
+survey	percentage of women in Germany	Percentage of rows where gender is female, among rows where country is Germany
+survey	what percentage of women are in Germany	Percentage of rows where country is Germany, among rows where gender is female
+survey	what percentage of women use the app	Percentage of rows where channel is app, among rows where gender is female
+survey	what percentage of respondents in Colombia are subscribed	Percentage of rows where subscribed is true, among rows where country is Colombia
+survey	in Germany, what percentage are women	Percentage of rows where gender is female, among rows where country is Germany
+survey	percentage of women without Germany	Percentage of rows where gender is female, among rows where country is not Germany
+survey	percentage of women in June 2026	Percentage of rows where gender is female, among rows where submitted_at is 2026-06
+survey	percentage of respondents from Germany in June 2026	Percentage of rows where country is Germany, among rows where submitted_at is 2026-06
+survey	what percentage of women over 40 are subscribed	Percentage of rows where subscribed is true, among rows where gender is female and age > 40
+survey	porcentaje de mujeres en Alemania	Percentage of rows where gender is female, among rows where country is Germany
+survey	qué porcentaje de mujeres usa la app	Percentage of rows where channel is app, among rows where gender is female
+survey	part des femmes en Allemagne	Percentage of rows where gender is female, among rows where country is Germany
+survey	quel pourcentage des femmes utilise l'app	Percentage of rows where channel is app, among rows where gender is female
+survey	percentage of women by country	Percentage of rows where gender is female, by country, top 10
+survey	percentage of subscribed by country	Percentage of rows where subscribed is true, by country, top 10
+survey	subscription rate by channel	Percentage of rows where subscribed is true, by channel, top 10
+survey	women percentage by country	Percentage of rows where gender is female, by country, top 10
+survey	percentage of women by month	Percentage of rows where gender is female, per month of submitted_at
+survey	percentage of women in Germany by channel	Percentage of rows where gender is female, by channel, among rows where country is Germany, top 10
+survey	what percentage of respondents are women in each country	Percentage of rows where gender is female, by country, top 10
+survey	percentage of women by country and channel	Percentage of rows where gender is female, by country and channel, top 10
+survey	porcentaje de mujeres por país	Percentage of rows where gender is female, by country, top 10
+survey	porcentaje de suscritos por país	Percentage of rows where subscribed is true, by country, top 10
+survey	part des abonnés par pays	Percentage of rows where subscribed is true, by country, top 10
+survey	pourcentage de femmes par pays	Percentage of rows where gender is female, by country, top 10
+survey	which country has the highest share of women	Percentage of rows where gender is female, by country, top 10
+survey	top 3 countries by percentage of women	Percentage of rows where gender is female, by country, top 3
+survey	country with the lowest subscription rate	Percentage of rows where subscribed is true, by country, bottom 10
+survey	qué país tiene el mayor porcentaje de mujeres	Percentage of rows where gender is female, by country, top 10
+survey	quel pays a la plus grande part de femmes	Percentage of rows where gender is female, by country, top 10
+survey	percentage of respondents by country	Percentage of rows, by country, top 10
+survey	percent of responses per channel	Percentage of rows, by channel, top 10
+survey	breakdown of respondents by country	Percentage of rows, by country, top 10
+survey	distribution of respondents by channel	Percentage of rows, by channel, top 10
+survey	percentage of respondents by channel in Germany	Percentage of rows, by channel, among rows where country is Germany, top 10
+survey	respondents by country in percent	Percentage of rows, by country, top 10
+survey	share of responses per month	Percentage of rows, per month of submitted_at
+survey	share of monthly spend by country	Percentage of the sum of monthly_spend, by country, top 10
+survey	porcentaje de encuestados por país	Percentage of rows, by country, top 10
+survey	distribución de respuestas por canal	Percentage of rows, by channel, top 10
+survey	répartition des réponses par pays	Percentage of rows, by country, top 10
+survey	pourcentage des réponses par canal	Percentage of rows, by channel, top 10
+survey	percentage of respondents from Germany by channel	builder
+survey	what percentage of respondents are women in Germany	builder
+survey	average nps by country in percent	builder
+survey	percentage of satisfaction by country	builder
+survey	distribution of age	builder
+survey	percentage	builder
+survey	percentage by country and channel	builder
+survey	percentage of women by gender	builder
+survey	percentage of women vs men	builder
+survey	percentage growth of responses	builder
+survey	what percentage of respondents have a comment	builder
+survey	percentage of countries in Germany	builder
+survey	response rate by country	builder
+survey	average percentage of women	builder
+survey	how many women in Germany in percent	builder
+survey	percentage of nps	builder
+survey	market share of Germany	builder
+survey	50 percent of women	builder
+survey	porcentaje de nps por país	builder
+survey	part moyenne des femmes	builder
+retail	percentage of units by category	Percentage of the sum of quantity, by category, top 10
+retail	share of quantity by region	Percentage of the sum of quantity, by region, top 10
+retail	what percentage of units come from Electronics	Percentage of the sum of quantity where category is Electronics
+retail	percentage of total quantity in Sports	Percentage of the sum of quantity where category is Sports
+retail	what percentage of orders are Electronics	Percentage of distinct values of order_id where category is Electronics
+retail	percentage of rows by product	Percentage of rows, by product, top 10
+retail	porcentaje de unidades por categoría	Percentage of the sum of quantity, by category, top 10
+retail	part des quantités par région	Percentage of the sum of quantity, by region, top 10
+retail	which category has the highest share of units	Percentage of the sum of quantity, by category, top 10
+retail	percentage of orders by category	builder
+retail	percentage of unit price by category	builder
+retail	percentage of products in Electronics	builder
+retail	share of revenue by category	builder
+forms	pourcentage de réponses par ville	Percentage of rows, by Votre ville, top 10
+forms	part des réponses à Lyon	Percentage of rows where Votre ville is Lyon
+forms	part du budget par canal	Percentage of the sum of Budget mensuel, by Canal, top 10
+forms	pourcentage de satisfaction par ville	builder
+orders	share of sales by city	Percentage of the sum of Sales, by City, top 10
+orders	what percentage of sales comes from Denver	Percentage of the sum of Sales where City is Denver
+orders	percentage of invoices in Austin	Percentage of distinct values of InvoiceNo where City is Austin
+panel	percentage of rows in Asia	Percentage of rows where continent is Asia
+panel	share of lifeExp by continent	builder

@@ -1,0 +1,47 @@
+file	question	expected
+survey	what fraction of respondents live in Spain	Percentage of rows where country is Spain
+survey	percent of men	Percentage of rows where gender is male
+survey	what percent of people are in Canada	Percentage of rows where country is Canada
+survey	share of app users	builder
+survey	what percentage of men are subscribed	Percentage of rows where subscribed is true, among rows where gender is male
+survey	proportion of men in Mexico	Percentage of rows where gender is male, among rows where country is Mexico
+survey	percentage of men per country	Percentage of rows where gender is male, by country, top 10
+survey	percentage of subscribed women	builder
+survey	% of respondents by gender	Percentage of rows, by gender, top 10
+survey	percentage of web responses	Percentage of rows where channel is web
+survey	what share of women over 60 use the web	Percentage of rows where channel is web, among rows where gender is female and age > 60
+survey	country with the highest percentage of men	Percentage of rows where gender is male, by country, top 10
+survey	which channel has the lowest subscription rate	Percentage of rows where subscribed is true, by channel, bottom 10
+survey	top 2 channels by share of women	Percentage of rows where gender is female, by channel, top 2
+survey	percentage of responses since July 2026	Percentage of rows where submitted_at >= 2026-07
+survey	what percentage of Spain is subscribed	Percentage of rows where subscribed is true, among rows where country is Spain
+survey	percentage of people under 30	Percentage of rows where age < 30
+survey	percentage of respondents not in France	Percentage of rows where country is not France
+survey	median percentage of women by country	builder
+survey	percentage change in nps	builder
+survey	what percentage of respondents are happy	builder
+survey	percentage of age by country	builder
+survey	qué porcentaje de hombres está suscrito	Percentage of rows where subscribed is true, among rows where gender is male
+survey	porcentaje de respuestas en Colombia	Percentage of rows where country is Colombia
+survey	porcentaje de hombres por canal	Percentage of rows where gender is male, by channel, top 10
+survey	proporción de encuestados por género	Percentage of rows, by gender, top 10
+survey	canal con mayor porcentaje de mujeres	Percentage of rows where gender is female, by channel, top 10
+survey	qué porcentaje de personas tiene más de 50 años	Percentage of rows where age > 50
+survey	porcentaje de clientes felices	builder
+survey	quelle proportion des hommes est abonnée	Percentage of rows where subscribed is true, among rows where gender is male
+survey	pourcentage d'hommes par canal	Percentage of rows where gender is male, by channel, top 10
+survey	part des réponses au Mexique	Percentage of rows where country is Mexico
+survey	répartition des répondants par genre	Percentage of rows, by gender, top 10
+survey	quel pourcentage des répondants a plus de 60 ans	Percentage of rows where age > 60
+survey	taux de satisfaction par pays	builder
+retail	share of units sold in the North	builder
+retail	what percentage of units come from the South region	Percentage of the sum of quantity where region is South
+retail	breakdown of units by category	Percentage of the sum of quantity, by category, top 10
+retail	percentage of orders in Beauty	Percentage of distinct values of order_id where category is Beauty
+retail	proporción de unidades por región	Percentage of the sum of quantity, by region, top 10
+retail	répartition des unités par catégorie	Percentage of the sum of quantity, by category, top 10
+retail	percentage of unit cost by region	builder
+forms	pourcentage des réponses à Lille	Percentage of rows where Votre ville is Lille
+forms	répartition des réponses par canal	Percentage of rows, by Canal, top 10
+orders	percentage of sales per city	Percentage of the sum of Sales, by City, top 10
+orders	what share of invoices is from Newton	Percentage of distinct values of InvoiceNo where City is Newton
