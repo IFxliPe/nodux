@@ -168,7 +168,7 @@ test.describe("calculated columns", () => {
       day,
       mean: Number(meanRevenue(rows(RETAIL).filter((row) => weekdayOf(row) === day))),
     })).sort((a, b) => b.mean - a.mean)[0];
-    await expect(page.getByRole("list", { name: "mean of revenue" }).getByRole("listitem").first()).toHaveAccessibleName(
+    await expect(page.getByRole("list", { name: "Average of revenue" }).getByRole("listitem").first()).toHaveAccessibleName(
       new RegExp(`${best.day}.*${literal(best.mean.toFixed(2))}`),
     );
     expect(errors).toEqual([]);

@@ -17,17 +17,23 @@ type Props = {
   /** One value per period; null means the period has no rows and breaks the line. */
   series: (number | null)[];
   label: string;
+  /** How a value reads; two decimals without it. */
+  format?(value: number | null): string;
+  /** More about each period, said after its value ("35 of the 73 rows"). */
+  notes?: string[];
+  /** The table under the chart; period and value without it. */
+  table?: { headers: string[]; rows: string[][] };
 };
-
 
 /**
  * A series over time. Hover, or focus the chart and use the arrow keys, to
  * read each period; the table view lists every value.
  */
-export function LineChart({ periods, series, label }: Props) {
+export function LineChart({ periods, series, label, format, notes, table }: Props) {
   const { t, locale } = useAppText();
   const e = t.explorer;
-  const valueText = (value: number | null) => (value === null ? e.noRows : formatNumber(value, 2, locale));
+  const valueText = (value: number | null) => (value === null ? e.noRows : format ? format(value) : formatNumber(value, 2, locale));
+  const reading = (i: number) => (notes && series[i] !== null ? `${valueText(series[i])} (${notes[i]})` : valueText(series[i]));
   const [active, setActive] = useState<number | null>(null);
   if (periods.length === 0) return <p className="text-small text-fg-mute">{e.noPeriods}</p>;
   const segments = lineSegments(series, W, H);
@@ -93,12 +99,12 @@ export function LineChart({ periods, series, label }: Props) {
       <p className="mt-1 min-h-5 text-small text-fg-mute tabular-nums" aria-live="polite">
         {active === null
           ? e.lineHint
-          : fill(e.periodValue, { period: periods[active], value: valueText(series[active]) })}
+          : fill(e.periodValue, { period: periods[active], value: reading(active) })}
       </p>
       <TableView
         caption={label}
-        headers={[e.period, e.value]}
-        rows={periods.map((p, i) => ({ key: p, cells: [p, valueText(series[i])] }))}
+        headers={table?.headers ?? [e.period, e.value]}
+        rows={periods.map((p, i) => ({ key: p, cells: table?.rows[i] ?? [p, valueText(series[i])] }))}
       />
     </div>
   );

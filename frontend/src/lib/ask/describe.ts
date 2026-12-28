@@ -99,7 +99,9 @@ export function rowsMissingText(
 ): string | null {
   if (!rows || !isShare(query)) return null;
   const columns = [...new Set([...query.share.part.map((f) => f.column), ...query.group_by])];
-  return fill(t.ask.rowsLeftOut, { columns: columns.join(t.ask.or), n: formatCount(rows, locale) });
+  const last = columns.pop() ?? "";
+  const listed = columns.length > 0 ? `${columns.join(", ")}${t.ask.or}${last}` : last;
+  return fill(t.ask.rowsLeftOut, { columns: listed, n: formatCount(rows, locale) });
 }
 
 export function describeQuery(query: AskQuery, t: AppMessages): string {

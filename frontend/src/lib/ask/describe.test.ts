@@ -156,6 +156,9 @@ describe("percentages", () => {
   it("names the columns of the rows it leaves out", () => {
     const asked = { ...women, group_by: ["country"] };
     expect(rowsMissingText(38, asked, appMessages.en, "en")).toBe("Rows left out (no value in gender or country): 38");
+    expect(rowsMissingText(1234, { ...asked, group_by: ["country", "channel"] }, appMessages.es, "es")).toBe(
+      "Filas que no cuentan (sin valor en gender, country o channel): 1.234",
+    );
     expect(rowsMissingText(0, asked, appMessages.en, "en")).toBeNull();
     expect(rowsMissingText(undefined, meanByCountry, appMessages.en, "en")).toBeNull();
   });

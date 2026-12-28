@@ -160,5 +160,6 @@ function draftOf(query: AskQuery): BuilderState {
     filters: query.filters,
     sort: query.sort,
     limit: query.limit,
+    share: query.share,
   };
 }

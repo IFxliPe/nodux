@@ -25,7 +25,7 @@ export function TableView({
           <thead className="text-fg-mute">
             <tr className="border-b border-line">
               {headers.map((h, i) => (
-                <th key={h} scope="col" className={`py-2 pr-4 font-normal ${i > 0 ? "text-right" : ""}`}>
+                <th key={i} scope="col" className={`py-2 pr-4 font-normal ${i > 0 ? "text-right" : ""}`}>
                   {h}
                 </th>
               ))}

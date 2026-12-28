@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { AskQuery, QueryResult } from "@/lib/api/askTypes";
 import { askDataset } from "@/lib/api/client";
+import { answerHeaders } from "@/lib/ask/describe";
 import { formatNumber } from "@/lib/format";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
@@ -68,7 +69,7 @@ export function RemoteDrill({
       ) : (
         <BlockTable
           caption={request.caption}
-          head={current.result.columns}
+          head={answerHeaders(request.query, t)}
           rows={current.result.rows.map((r) => r.map(cell))}
         />
       )}
