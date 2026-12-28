@@ -6,6 +6,7 @@ user is evaluated (no eval, no DataFrame.query, no SQL). Rules: docs/ASK.md.
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pandas as pd
 
@@ -20,6 +21,8 @@ from app.services.typing_rules import Grain, TypedTable
 DEFAULT_GROUP_LIMIT = 10
 NUMERIC_AGGS = frozenset({"sum", "mean", "median", "min", "max"})
 MEASURE_KINDS = frozenset({"number", "integer"})
+SHARE_AGGS = frozenset({"count", "sum", "distinct"})  # a percentage of these only
+SHARE_COLUMNS = ("part", "whole", "percentage")  # the value stays the last column
 GROUP_KINDS = frozenset({"category", "boolean", "text", "id"})
 DATE_KINDS = frozenset({"date", "datetime"})
 PERIOD_FREQ = {"day": "D", "month": "M", "year": "Y"}
@@ -91,6 +94,23 @@ def check_query(kinds: Mapping[str, str], query: AskQuery) -> None:
         raise _invalid(f"Grouping by the date column {_short(dates[0])} needs a time grain (day, month or year).")
     if query.time_grain is not None and (len(query.group_by) != 1 or not dates):
         raise _invalid("A time grain needs exactly one group: a date column.")
+    if query.share is not None:
+        _check_share(kinds, query)
+
+
+def _check_share(kinds: Mapping[str, str], query: AskQuery) -> None:
+    agg, part = query.measure.agg, query.share.part
+    if agg not in SHARE_AGGS:
+        raise _invalid(f"A percentage needs a count, a sum or different values, not '{agg}'.")
+    for clause in part:
+        if clause.column not in kinds:
+            raise _invalid(f"There is no column named {_short(clause.column)} in this file.")
+        if clause.column in query.group_by:
+            raise _invalid(f"{_short(clause.column)} cannot be both the part and the group.")
+    if not part and len(query.group_by) != 1:
+        raise _invalid("A percentage needs a part, or exactly one group.")
+    if not part and agg == "distinct":
+        raise _invalid("One value can be in several groups; a percentage of different values needs a part.")
 
 
 def _value_name(query: AskQuery) -> str:
@@ -140,9 +160,82 @@ def _no_group(frame: pd.DataFrame, query: AskQuery) -> list[list]:
     return [[clean_float(getattr(values, agg)())]]
 
 
+def _over_time(values, grain: str):
+    """The groups in date order, with a row for each period in between."""
+    return values.reindex(period_axis(values.index, grain))
+
+
+def _ranked(values, query: AskQuery, **by):
+    """The groups in order of their value, equal ones by label, cut at the limit."""
+    ordered = values.sort_index().sort_values(**by, ascending=query.sort == "asc", na_position="last", kind="stable")
+    return ordered.head(effective_limit(query))
+
+
+def _group_hint(query: AskQuery) -> ChartHint:
+    if query.time_grain is not None:
+        return "line"
+    return "bar" if len(query.group_by) == 1 else "table"
+
+
+def _percentage(part: float, whole: float) -> float | None:
+    return clean_float(100 * part / whole) if whole else None
+
+
+def _execute_share(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, ChartHint]:
+    """Part, whole and percentage. A row without a value in the column of the
+    part or of a group is in neither number."""
+    filtered = apply_filters(typed, query.filters)
+    part, agg, column = query.share.part, query.measure.agg, query.measure.column
+    needed = list(dict.fromkeys([*(clause.column for clause in part), *query.group_by]))
+    frame = filtered.frame.dropna(subset=needed)
+    if agg == "sum" and (frame[column] < 0).any():
+        raise AppError(
+            422, "invalid_share",
+            f"A percentage of {column} needs values of zero or more; this file has negative ones.",
+        )  # fmt: skip
+    matching = apply_filters(replace(filtered, frame=frame), part).frame
+    header = [*query.group_by, *SHARE_COLUMNS]
+
+    def result(rows: list[list]) -> QueryResult:
+        return QueryResult(
+            columns=header, rows=rows, rows_used=len(frame), rows_missing=len(filtered.frame) - len(frame)
+        )
+
+    def total(rows: pd.DataFrame) -> int | float:
+        return _no_group(rows, query)[0][0] or 0
+
+    if not query.group_by:
+        numbers = [total(matching), total(frame)]
+        return result([[*numbers, _percentage(*numbers)]]), "number"
+    if frame.empty:
+        return result([]), _group_hint(query)
+
+    def per_group(rows: pd.DataFrame) -> pd.Series:
+        target = rows[column] if agg != "count" else pd.Series(0, index=rows.index)
+        return _aggregate(target.groupby(_group_keys(typed, rows, query), sort=False), agg)
+
+    parts, wholes = per_group(matching), per_group(frame)
+    table = pd.DataFrame({"part": parts.reindex(wholes.index), "whole": wholes if part else total(frame)})
+    if query.time_grain is not None:
+        table = _over_time(table, query.time_grain)
+        if not part:
+            table["whole"] = total(frame)
+    table = table.fillna(0)
+    table["percentage"] = 100 * table["part"] / table["whole"].where(table["whole"] != 0)
+    if query.time_grain is None:
+        table = _ranked(table, query, by="percentage")
+    rows = []
+    for key, amount, whole, percentage in table.itertuples(name=None):
+        labels = [str(label) for label in key] if isinstance(key, tuple) else [str(key)]
+        rows.append([*labels, _cell(amount, agg), _cell(whole, agg), clean_float(percentage)])
+    return result(rows), _group_hint(query)
+
+
 def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, ChartHint]:
     query = settle_grain(finest_of(typed), query)
     validate_query(typed, query)
+    if query.share is not None:
+        return _execute_share(typed, query)
     frame = apply_filters(typed, query.filters).frame
     agg, column = query.measure.agg, query.measure.column
     header = [*query.group_by, _value_name(query)]
@@ -158,23 +251,18 @@ def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Char
     if query.time_grain is not None:
         rows: list[list] = []
         if len(values):
-            periods = period_axis(values.index, query.time_grain)
-            values = values.reindex(periods)
+            values = _over_time(values, query.time_grain)
             if agg in ("count", "distinct"):
                 values = values.fillna(0)
             rows = [[str(period), None if pd.isna(v) else _cell(v, agg)] for period, v in values.items()]
-        return QueryResult(columns=header, rows=rows, rows_used=len(frame)), "line"
+        return QueryResult(columns=header, rows=rows, rows_used=len(frame)), _group_hint(query)
 
-    values = values.sort_index().sort_values(
-        ascending=query.sort == "asc", na_position="last", kind="stable"
-    )
-    values = values.head(effective_limit(query))
+    values = _ranked(values, query)
     rows = []
     for key, value in values.items():
         labels = list(key) if isinstance(key, tuple) else [key]
         rows.append([*labels, None if pd.isna(value) else _cell(value, agg)])
-    hint: ChartHint = "bar" if len(query.group_by) == 1 else "table"
-    return QueryResult(columns=header, rows=rows, rows_used=len(frame)), hint
+    return QueryResult(columns=header, rows=rows, rows_used=len(frame)), _group_hint(query)
 
 
 def _text(value: str | float) -> str:
@@ -198,10 +286,23 @@ def _describe_filter(clause: FilterClause) -> str:
     return f"{clause.column} {OP_WORDS[clause.op]} {_text(value)}"
 
 
+def _describe_share(query: AskQuery) -> str:
+    """The percentage and what is the part; the groups and the whole follow."""
+    agg, column = query.measure.agg, query.measure.column
+    of = {"count": "rows", "sum": f"the sum of {column}", "distinct": f"distinct values of {column}"}
+    text = f"Percentage of {of.get(agg, agg)}"
+    if query.share.part:
+        text += " where " + " and ".join(_describe_filter(f) for f in query.share.part)
+    return text + ("," if query.group_by else "")
+
+
 def describe_query(query: AskQuery) -> str:
     """One English sentence saying what was computed."""
     agg = query.measure.agg
-    text = "Number of rows" if agg == "count" else f"{AGG_WORDS[agg]} {query.measure.column}"
+    if query.share is not None:
+        text = _describe_share(query)
+    else:
+        text = "Number of rows" if agg == "count" else f"{AGG_WORDS[agg]} {query.measure.column}"
     if query.time_grain is not None and query.group_by:
         text += f" per {query.time_grain}"
         if query.group_by[0].lower() != query.time_grain:  # not "per year of year"
@@ -209,7 +310,8 @@ def describe_query(query: AskQuery) -> str:
     elif query.group_by:
         text += " by " + " and ".join(query.group_by)
     if query.filters:
-        text += " where " + " and ".join(_describe_filter(f) for f in query.filters)
+        text += " where " if query.share is None else ", among rows where "
+        text += " and ".join(_describe_filter(f) for f in query.filters)
     limit = effective_limit(query)
     if limit is not None:
         text += f", {'bottom' if query.sort == 'asc' else 'top'} {limit}"

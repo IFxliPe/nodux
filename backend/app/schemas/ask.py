@@ -18,6 +18,7 @@ ChartHint = Literal["number", "bar", "line", "table"]
 MAX_GROUP_BY = 2
 MAX_QUERY_FILTERS = 20
 MAX_LIMIT = 50
+MAX_PART = 5
 
 
 class Measure(BaseModel):
@@ -25,6 +26,15 @@ class Measure(BaseModel):
 
     agg: Agg
     column: str | None = None
+
+
+class Share(BaseModel):
+    """The answer as a percentage: of each group's rows, those that match
+    `part`; with no part, each group out of all of them (docs/ASK.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    part: list[FilterClause] = Field(default_factory=list, max_length=MAX_PART)
 
 
 class AskQuery(BaseModel):
@@ -36,6 +46,7 @@ class AskQuery(BaseModel):
     filters: list[FilterClause] = Field(default_factory=list, max_length=MAX_QUERY_FILTERS)
     sort: SortOrder | None = None
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
+    share: Share | None = None
 
 
 class QueryDraft(BaseModel):
@@ -50,6 +61,7 @@ class QueryDraft(BaseModel):
     filters: list[FilterClause] = Field(default_factory=list)
     sort: SortOrder | None = None
     limit: int | None = None
+    share: Share | None = None
 
     def to_query(self) -> AskQuery:
         """Raise pydantic.ValidationError when the draft is incomplete."""
@@ -61,6 +73,7 @@ class QueryDraft(BaseModel):
                 "filters": [f.model_dump() for f in self.filters],
                 "sort": self.sort,
                 "limit": self.limit,
+                "share": self.share.model_dump() if self.share else None,
             }
         )
 
@@ -74,6 +87,7 @@ class QueryDraft(BaseModel):
             filters=list(query.filters),
             sort=query.sort,
             limit=query.limit,
+            share=query.share,
         )
 
 
@@ -91,6 +105,7 @@ class QueryResult(BaseModel):
     columns: list[str]
     rows: list[list[str | int | float | None]]
     rows_used: int
+    rows_missing: int = 0  # a percentage leaves out the rows without a value in its columns
 
 
 class QueryResponse(BaseModel):
