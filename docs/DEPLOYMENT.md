@@ -82,7 +82,7 @@ Run them on the deployed URLs before sharing the link.
 
 The web app is live before the API: until the API is deployed, the page lists the new file types but the API still refuses `.tsv`, `.txt` and `.xlsm` with a sentence, and no reading note shows.
 
-- [ ] Before the API deploy (API still v0.16.0): the samples open, the README link opens on 73 rows, a `.tsv` is refused with a sentence, 0 unexpected console errors.
+- [x] Before the API deploy (2026-12-27, API still v0.16.0): the three samples open (663, 600 and 4,000 rows; en at 1440 px), the README link opens on 73 rows and a `.tsv` is refused with a sentence (en at 1440 px, es at 390 px); the only console error is that 415.
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50 ms, CLS 0.
 - [ ] Health reports `0.17.0`.
 - [ ] `/dashboard` for the three samples equals the local answer, apart from tokens.
