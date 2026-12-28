@@ -141,7 +141,7 @@
   - Titanic → no measure `PassengerId`. Superstore → no measure `Postal Code`, first KPI after rows is `Sales` or `Profit`.
   - Flights → no association block with `year`. Shopify → time `Created at`, `["zone_dropped"]`. Netflix → time `date_added`.
   - A column with 10 % `n.c.` → `["no_answer_words"]`, `missing` counts them.
-- [ ] **Step 2: Run,** FAIL; implement; PASS. Version 0.17.0.
+- [ ] **Step 2: Run,** FAIL; implement; PASS. Version 0.17.0. A category is not enough for Gapminder's `country` (found in S1): `dashboard_candidates.DIM_MAX = 30` keeps it out of the key options. Offer dimension columns with 31 to 1,000 values too (`DIM_OFFER_MAX`), ranked after every other dimension that is not weak; the automatic pick takes one only when there is room. The cube already folds the rest into Other. No sample has such a column, so `packs.json` must not change; add a unit test in `test_dashboard_candidates.py` for the order and one for 1,001 values.
 - [ ] **Step 3: Golden** regenerated; a script in the ledger shows that, without `reading`, every record equals the old one, and that `reading` is empty for the samples.
 - [ ] **Step 4:** `check-m22-public.py` takes a folder of downloaded files and prints kinds, KPIs, layout and time column; run it on `main` and on the branch, write the before/after table in the ledger. Any absurd figure left is judged there: fix it if a rule of the spec covers it, else note it.
 - [ ] **Step 5:** `COV=1` full pytest, pip-audit, coverage ≥ 90. **Commit** `feat(api): say how a column was read; v0.17.0`. Push the branch.

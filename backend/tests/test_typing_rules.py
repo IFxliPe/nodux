@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from app.core.errors import AppError
-from app.services.typing_rules import NULL_MARKERS, ROLE_OF, infer_column, type_table
+from app.services.typing_rules import NULL_MARKERS, ROLE_OF, infer_column, name_words, type_table
 
 
 def _infer(values, name="col"):
@@ -304,3 +304,65 @@ def test_override_to_date_uses_new_reader():
     assert str(typed.frame["d"].iloc[0].date()) == "2024-01-05"
     plain = type_table(pd.DataFrame({"d": ["2024-01-05", "2024-01-06"]}, dtype=object), {"d": "date"})
     assert plain.typing["d"].date_format == "%Y-%m-%d"
+
+
+# ---------------------------------------------------------------- codes and repeated names (M22)
+
+
+@pytest.mark.parametrize(
+    ("name", "words"),
+    [
+        ("CustomerID", ["customer", "id"]), ("PassengerId", ["passenger", "id"]), ("IDClient", ["id", "client"]),
+        ("Code postal", ["code", "postal"]), ("N° élève", ["no", "eleve"]), ("NuméroÉlève", ["numero", "eleve"]),
+        ("order_id_2", ["order", "id", "2"]), ("iPhone", ["iphone"]), ("", []),
+    ],
+)
+def test_name_words(name, words):
+    assert name_words(name) == words
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["CustomerID", "customer_id", "Postal Code", "code_postal", "ZIP", "StockCode", "SIRET", "Code INSEE",
+     "InvoiceNo", "Téléphone", "Order ref", "key"],
+)
+def test_codes_are_never_measures(name):
+    repeated = _infer([str(17850 + i % 10) for i in range(60)], name)
+    assert (repeated.kind, repeated.decimal_separator) == ("category", None)
+    many = _infer([str(17850 + i % 70) for i in range(200)], name)  # too many for a category
+    assert many.kind == "id"
+    assert _infer([str(17850 + i) for i in range(60)], name).kind == "id"
+
+
+def test_codes_exported_as_floats():
+    assert _infer([f"{17850 + i % 10}.0" for i in range(60)], "CustomerID").kind == "category"
+
+
+def test_leading_zeros_are_codes_and_stay():
+    frame = pd.DataFrame({"region": ["07030", "42420", "90036"] * 20}, dtype=object)
+    typed = type_table(frame)
+    assert typed.typing["region"].kind == "category"
+    assert set(typed.frame["region"]) == {"07030", "42420", "90036"}
+    assert _infer([f"{i:05}" for i in range(60)], "x").kind == "id"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["num_enfants", "number of rooms", "phone_calls", "Nombre d'enfants", "Humid", "decode_time", "Quantity",
+     "iPhone", "no_children", "keyboards"],
+)
+def test_counts_stay_measures(name):
+    assert _infer([str(i % 12) for i in range(120)], name).kind == "integer"
+    assert _infer(["0", "10", "20"] * 20, name).kind == "integer"
+
+
+def test_amounts_with_a_code_name_stay_measures():
+    # not whole numbers: "unit price ref" is a price
+    assert _infer([f"{i % 9}.5" for i in range(60)], "price ref").kind == "number"
+
+
+def test_repeated_names():
+    countries = [f"Country {i}" for i in range(142)]
+    assert _infer(countries * 12, "country").kind == "category"
+    assert _infer([c.ljust(60, "x") for c in countries] * 12, "country").kind == "text"
+    assert _infer((countries + ["a", "b", "c", "d", "e"] + countries)[:204], "cabin").kind == "text"

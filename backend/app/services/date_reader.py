@@ -11,6 +11,7 @@ when the whole text matches and the date exists.
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -123,8 +124,9 @@ def _moment(match: re.Match[str], order: Order) -> datetime | None:
 
 def read_dates(present: pd.Series) -> DateReading | None:
     """How a column of present texts reads as dates; None without the shape of one."""
-    sample = present.head(SAMPLE_VALUES)
-    if sample.empty or sum(_match(raw) is not None for raw in sample) < MIN_SHAPE_SHARE * len(sample):
+    sample = Counter(present.head(SAMPLE_VALUES))
+    shaped = sum(count for raw, count in sample.items() if _match(raw) is not None)
+    if shaped < MIN_SHAPE_SHARE * sample.total() or not shaped:
         return None
     read: dict[Order, int] = {"dmy": 0, "mdy": 0, "ymd": 0}  # the first wins a tie
     numeric = 0

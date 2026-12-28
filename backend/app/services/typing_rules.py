@@ -54,6 +54,9 @@ ID_MIN_PRESENT = 20
 ID_MAX_MEAN_LENGTH = 40
 CATEGORY_MAX_DISTINCT = 50
 CATEGORY_MAX_RATIO = 0.05
+# Names repeat five times or more on average (countries, cities, products).
+REPEATED_MAX_RATIO = 0.20
+REPEATED_MAX_LENGTH = 40
 
 TRUE_WORDS = frozenset({"yes", "y", "true", "si", "oui", "vrai", "1"})
 FALSE_WORDS = frozenset({"no", "n", "false", "non", "faux", "0"})
@@ -72,12 +75,26 @@ DATE_FORMATS = (
     "%d/%m/%Y %H:%M",
 )
 _DATE_SHAPE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}")
-# Names are folded, "°" reads as "o" and every other non-alphanumeric run becomes "_"
-# ("N°" -> "no", "Código cliente" -> "codigo_cliente"). A bare "n" stays a count.
+# Matched on name_words joined by "_" ("N°" -> "no", "Código cliente" ->
+# "codigo_cliente"), for nearly unique columns only. A bare "n" stays a count.
 _ID_NAME = re.compile(
     r"(^|_)(id|ids|identifier|identifiant|identificador|code|codigo|key|cle|clave"
     r"|no|nro|num|numero|number|ref|reference)($|_)"
 )
+# Whole numbers under these names are codes even when they repeat: counted and
+# compared, never averaged. "num", "numero" and "number" are left out: "number
+# of children" is a count.
+CODE_WORDS = frozenset({
+    "id", "ids", "identifier", "identifiant", "identificador", "code", "codigo", "zip", "zipcode",
+    "postal", "postcode", "siret", "siren", "insee", "isbn", "ean", "sku",
+})
+# Codes only at the end of the name ("InvoiceNo"; "phone_calls" is a count).
+CODE_LAST_WORDS = frozenset({
+    "no", "nro", "ref", "reference", "key", "cle", "clave", "phone", "telephone", "telefono", "tel",
+})
+# Two characters before the capital, so "iPhone" stays one word.
+_CAPITALS = re.compile(r"(?<=[a-z0-9]{2})(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_LEADING_ZERO = re.compile(r"0\d+\Z")
 _CURRENCY = re.compile(r"[$€£¥\s  ]")
 _PLAIN = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 _GROUPED = {
@@ -112,10 +129,30 @@ class TypedTable:
 # ---------------------------------------------------------------- helpers
 
 
+def _plain_letters(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def _fold(text: str) -> str:
     """Lower-case and remove accents ("Sí" -> "si")."""
-    decomposed = unicodedata.normalize("NFKD", text.strip().lower())
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return _plain_letters(text.strip().lower())
+
+
+def name_words(name: str) -> list[str]:
+    """Folded words of a column name: "CustomerID" -> ["customer", "id"]."""
+    spaced = _CAPITALS.sub(" ", _plain_letters(name).replace("°", "o"))
+    return re.findall(r"[a-z0-9]+", spaced.lower())
+
+
+def is_code_name(name: str) -> bool:
+    words = name_words(name)
+    return not CODE_WORDS.isdisjoint(words) or (bool(words) and words[-1] in CODE_LAST_WORDS)
+
+
+def has_leading_zero(present: pd.Series) -> bool:
+    """A value such as "07030": as a number it would lose a digit."""
+    return any(raw[:1] == "0" and _LEADING_ZERO.match(raw) for raw in pd.unique(present))
 
 
 def _is_missing(value: object) -> bool:
@@ -311,21 +348,23 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
             numeric = len(parsed) >= max(PARSE_RATE * len(answers), NO_ANSWER_MIN_NUMBERS * count)
     integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
 
-    normalised_name = re.sub(r"[^a-z0-9]+", "_", _fold(name).replace("°", "o")).strip("_")
+    code = integral and (is_code_name(name) or has_leading_zero(present))
     unique_ratio = distinct / count
     if unique_ratio >= ID_UNIQUE_RATIO and count >= ID_MIN_PRESENT:
-        if integral and _ID_NAME.search(normalised_name):
+        if code or (integral and _ID_NAME.search("_".join(name_words(name)))):
             return ColumnTyping("id", 0)
         if not numeric and present.str.len().mean() <= ID_MAX_MEAN_LENGTH:
             return ColumnTyping("id", 0)
 
-    if numeric:
+    if numeric and not code:
         kind = "integer" if integral else "number"
         return ColumnTyping(kind, count - len(parsed), decimal_separator=separator)
 
     if distinct <= CATEGORY_MAX_DISTINCT or unique_ratio <= CATEGORY_MAX_RATIO:
         return ColumnTyping("category", 0)
-    return ColumnTyping("text", 0)
+    if unique_ratio <= REPEATED_MAX_RATIO and present.str.len().mean() <= REPEATED_MAX_LENGTH:
+        return ColumnTyping("category", 0)
+    return ColumnTyping("id" if code else "text", 0)
 
 
 def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:

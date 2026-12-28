@@ -160,12 +160,21 @@ def test_chain_keeps_one():
     assert typed.derived.code_columns == frozenset({"code", "short"})
 
 
-def test_numeric_code_column_is_bracket():
+def test_numeric_column_with_words_is_bracket():
+    words = {1: "Low", 2: "Mid", 3: "High"}
+    level = [1, 2, 3] * 20
+    typed = _typed({"points": [str(v) for v in level], "level": [words[v] for v in level]})
+    assert typed.typing["points"].kind == "integer"
+    assert ("points", "level") in typed.derived.brackets
+
+
+def test_numeric_code_with_a_code_name_restates_its_label():
+    # M22: "level_code" is a code by name, so it pairs with its label instead
     words = {1: "Low", 2: "Mid", 3: "High"}
     level = [1, 2, 3] * 20
     typed = _typed({"level_code": [str(v) for v in level], "level": [words[v] for v in level]})
-    assert typed.typing["level_code"].kind == "integer"
-    assert ("level_code", "level") in typed.derived.brackets
+    assert typed.typing["level_code"].kind == "category"
+    assert typed.derived.codes == (("level_code", "level"),)
 
 
 def test_boolean_dimension_can_be_a_bracket():
