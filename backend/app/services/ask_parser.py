@@ -57,6 +57,14 @@ NOT_USED_OK = frozenset({"row", "stop", "filler"})
 _OF_WORDS = frozenset({("of",), ("de",), ("del",), ("du",)})
 _LEADS_TO_DATE = frozenset({"intro", "when", "between"})
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
+_THOUSANDS = re.compile(r"^[1-9]\d{0,2}\.\d{3}$")  # "1.000": one, or one thousand in Spanish and French
+_SIGNS = (
+    (re.compile(r"!=|≠|<>"), " not "),
+    (re.compile(r"≥|=>"), " >= "),
+    (re.compile(r"≤|=<"), " <= "),
+    (re.compile(r"(?<!\w)[-−!~](?=\w)"), " minus "),
+)
+_PERCENT = re.compile(r"(?<![\d\s])\s*%|^\s*%")  # "over 50 %" is a number
 
 
 @dataclass
@@ -84,9 +92,17 @@ class _Item:
         return " ".join(self.words)
 
 
-def _tokens(text: str) -> list[str]:
-    """Folded words; "où" (where) is told apart from "ou" (or) before folding."""
+def _tokens(text: str, percent_names: bool) -> list[str]:
+    """Folded words; "où" (where) is told apart from "ou" (or) before folding.
+
+    A sign that changes the question becomes a word: "!=" is "not", and one
+    Ask can't use ("-3", "~Germany", "% of women") is an unknown word.
+    """
     text = unicodedata.normalize("NFC", text)
+    for sign, word in _SIGNS:
+        text = sign.sub(word, text)
+    if not percent_names:
+        text = _PERCENT.sub(" percent ", text)
     return list(TOKEN.findall(fold(re.sub(r"\b[oO][ùÙ]\b", "dans", text))))
 
 
@@ -224,7 +240,8 @@ def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
         item = matcher.read(words, i, _leads_to_date(items))
         if item is None:
             word = words[i]
-            item = _Item("literal" if _NUMBER.match(word) else "unknown", word, (word,))
+            is_number = _NUMBER.match(word) and not _THOUSANDS.match(word)
+            item = _Item("literal" if is_number else "unknown", word, (word,))
         if item.role == "row" and items and _is_set_phrase(items[-1], item):
             item = _Item("unknown", " ".join(item.words), item.words)
         items.append(item)
@@ -882,7 +899,7 @@ class _Assembler:
 
 def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     matcher = _Matcher(columns)
-    scanned = _scan(_tokens(text[:MAX_QUESTION_CHARS]), matcher)
+    scanned = _scan(_tokens(text[:MAX_QUESTION_CHARS], any("%" in c.name for c in columns)), matcher)
     language = _language(scanned)
     items = [item for item in scanned if item.role not in ("stop", "filler")]
 

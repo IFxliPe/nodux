@@ -17,7 +17,7 @@ Live: <https://nodux-studio.vercel.app/upload>
 
 The API runs on a free server: after a quiet hour the first request can take up to a minute.
 
-> **Status:** working demo (v0.17.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
+> **Status:** working demo (v0.18.0). How it was built and what it does not do: [docs/CASE_STUDY.md](docs/CASE_STUDY.md).
 
 ## Implemented and planned
 
@@ -40,7 +40,7 @@ The API runs on a free server: after a quiet hour the first request can take up 
 | Deployment (Vercel + Render) and uptime check every 10 minutes (`.github/workflows/uptime.yml`; see `docs/DEPLOYMENT.md`) | Implemented |
 | Generic engine for any CSV or XLSX (`POST /api/v1/datasets/profile`: column types, roles, quality warnings, sales detection; `POST /api/v1/datasets/explore`: overview, trend, Spearman / Cramér's V relationships, group comparisons, filters, rule-based insights; rules in `docs/METRICS.md`) | Implemented |
 | Generic explorer on `/upload` for any CSV or XLSX (sheet picker, column profile with type changes, Dashboard / Columns / Relationships / Trends pages, cross-filter by clicking a category bar, table view for every chart; sales files can still open the sales dashboard) | Implemented |
-| Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; unclear questions open a guided builder; no LLM; see `docs/ASK.md`) | Implemented |
+| Ask (`POST /api/v1/datasets/query`: questions in English, Spanish or French turned into a structured query by a rule parser, computed by Python; every word must be used, so an unclear question opens a guided builder instead of a guess; dates in words, ranks, exclusions and column names in the three languages; the answer lists what it assumed; no LLM; see `docs/ASK.md`) | Implemented (M11c, reworked in M23, v0.18.0) |
 | Explorer export (`POST /api/v1/datasets/explore/export`: the filtered explorer view as CSV with headers in en, es or fr, protected against formula injection; "Download this view (CSV)" in the explorer) | Implemented |
 | Dashboard pack (`POST /api/v1/datasets/dashboard`: exact cube of counts and scaled sums over up to 4 key dimensions, ranked findings, automatic layout, KPIs; the browser only adds and divides its parts; rules in `docs/METRICS.md`) | Implemented (M14) |
 | Short-lived processing cache (the generic endpoints answer a `table_token`; later calls send it instead of the file, an expired one is answered 410 and the web app resends the file once; `POST /api/v1/datasets/table/forget`; RAM only, 15 min idle / 2 h max, see `docs/SECURITY.md`) and faster XLSX reading (calamine) | Implemented (M15a, v0.9.0) |

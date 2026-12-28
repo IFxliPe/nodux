@@ -78,6 +78,18 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M23 release checks (Ask uses every word, v0.18.0)
+
+The web app is live before the API: until the API is deployed, Ask answers as in v0.17.0 and shows no line on how it read the question.
+
+- [ ] Before the API deploy (API still v0.17.0): "average satisfaction by country" answers with no empty list, the README link opens on 73 rows, no unexpected console errors.
+- [x] Lighthouse mobile, local production build of `/upload` (2026-12-28): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
+- [ ] Health reports `0.18.0`.
+- [ ] Live `/query` for the seven questions of the table in the M23 spec = plain Python.
+- [ ] Browser, en at 1440 px and es at 390 px: two of those questions, "Show the total", a date in words, footer v0.18.0, README link on 73 rows, 0 console errors.
+- [ ] Landing: the Spanish and French Ask examples use the visitor's language, with the same figures.
+- [ ] `/query` with a token, 8 runs, median recorded (M17: 0.58 s). Lighthouse mobile live `/upload`, 3 runs: median at least 95.
+
 ### M22 release checks (read real files right, v0.17.0)
 
 The web app is live before the API: until the API is deployed, the page lists the new file types but the API still refuses `.tsv`, `.txt` and `.xlsm` with a sentence, and no reading note shows.

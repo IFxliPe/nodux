@@ -52,7 +52,7 @@ frontend/src/
     ├── share/              a Dashboard view in a link: token, limits, file fingerprint (M19)
     ├── calculated/         calculated columns: definitions, memory per file, form text; no maths (M20)
     ├── explore/            explorer text, filters, chart geometry, samples
-    ├── ask/                guided query builder, example questions, answer titles
+    ├── ask/                guided query builder, example questions, answer titles, what the parser assumed
     ├── insights/           sales insight sentences
     ├── i18n/               landing dictionaries, locale rules; app/ = app dictionaries and useAppText
     ├── theme.ts, useTheme.ts, landingMode.ts, securityHeaders.ts, format.ts, motion.ts
@@ -86,6 +86,7 @@ backend/app/
     ├── profiling, explore, explore_insights, filters, explore_report generic explorer
     ├── dashboard_candidates, dashboard_cube, dashboard_pack, pack_numbers   dashboard pack
     ├── ask_parser, ask_query                                         Ask (rule parser, no LLM)
+    ├── ask_words, ask_names, ask_time                                its keywords, names in three languages, dates in words (M23)
     ├── calculated, formula                                           columns the visitor adds, formula parser (M20)
     ├── join                                                          lookup join of two held tables, key suggestions (M17)
     ├── table_cache                                                   RAM cache of loaded and typed tables, and joined tables
@@ -113,6 +114,7 @@ Every business number is computed in Python with exact arithmetic (`Decimal`, sc
 | Landing "Sky + Layers", no GSAP or Lenis, one rAF loop | `docs/superpowers/specs/2026-12-04-landing-sky-layers-design.md` |
 | No persistence, no accounts | [docs/SECURITY.md](docs/SECURITY.md) |
 | Generic datasets, explorer, Ask without LLM | `docs/superpowers/specs/2026-12-09-m11-generic-datasets-design.md` |
+| Ask uses every word or opens the builder | `docs/superpowers/specs/2026-12-27-m23-ask-design.md` |
 | Dashboard pack: Python computes, browser combines | `docs/superpowers/specs/2026-12-10-m14-creative-dashboard-design.md` |
 | In-memory table cache with a random token | `docs/superpowers/specs/2026-12-10-m15-cv-ready-design.md` |
 | A shared view travels in the link, not on a server | `docs/superpowers/specs/2026-12-24-m19-share-view-design.md` |

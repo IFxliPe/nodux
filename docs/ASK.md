@@ -211,7 +211,8 @@ The language is the one with the most keyword hits. A tie goes to English, then 
 - An excluding word holds for the whole list after it: `except Canada and Mexico`. With no label after it, or with labels of the same column that are kept, the builder opens. Before a yes/no column it means no; yes and no of the same column open the builder.
 - `Between Germany and France` keeps both and groups by the column.
 - A comparison or `between` filters the nearest number column before it. A whole number from 1000 to 2999 right after a year column is a year.
-- A number with letters stuck to it (`the 1990s`, `10k`) is not that number: the builder opens.
+- `!=`, `≠` and `<>` mean "not"; `≥` and `≤` are read as `>=` and `<=`. A sign Ask can't use opens the builder: a minus (`> -3`), `!Germany`, `~Germany`, or `%` outside a number when no column name has one.
+- A number with letters stuck to it (`the 1990s`, `10k`) is not that number: the builder opens. So does `1.000`, which is one or one thousand.
 - After a rows word or a gender, or with "years" after it, the number is an age: `women over 40`. The file needs exactly one age column, and ages end at 120.
 
 **Dates in words**

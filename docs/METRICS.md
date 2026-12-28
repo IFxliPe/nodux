@@ -110,7 +110,7 @@ The explorer UI (`/upload`) shows the first 12 measures or dimensions in each he
 
 Samples (M15c): the three public synthetic samples are sent by id (`sample=sales|survey|messy`) instead of the file. The server holds them parsed and typed for the life of the process (`backend/app/samples/`, copies of `frontend/public/samples/`, kept equal by a test), so every figure is exactly the one an upload of the same file gives (tested per endpoint). A sample opens on the Dashboard; the messy sample shows "Fixes made while reading this file: N." with a link to the notices in the columns view.
 
-Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed table with the same filters; its format, parser and rules are in `docs/ASK.md`.
+Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed table with the same filters; its format, parser and rules are in `docs/ASK.md`. When a question names no average or total, the parser picks one from the column name and the answer says which (`read_as`).
 
 `POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xlsm` file (code in `app/services/{tabular,typing_rules,date_reader,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
 

@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.17.0 (December 2026).
+State described here: v0.18.0 (December 2026).
 
 ## The problem
 
@@ -12,7 +12,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 1. **Read and clean.** Any CSV, TSV or Excel table (sheet picker for workbooks). Each column gets a type (number, date, category, boolean, text, id) and a role. Title rows, totals rows and empty unnamed columns are found and removed, and every fix is listed in the visitor's language. Columns derived from another one (an age bracket built from an age, a country code next to the country name) are detected and kept out of the findings, because "age by age bracket" says nothing new.
 2. **Dashboard.** The first page is a generated dashboard: a headline, key figures, and up to six finding blocks (rankings, trends, distributions, shares, associations), ranked by how much they say. Click a bar or a word to filter everything, brush a time range, drill down, ask "Why?" for the exact drivers, rearrange blocks, undo and redo. The visitor can choose which columns it compares. The layout is remembered per file in the browser.
-3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. An unclear question opens a guided builder instead of a guess.
+3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. A word it does not know opens a guided builder instead of a guess, and the answer lists what it assumed ("women" read as female, average or total).
 4. **Explore and export.** Column profiles, relationships (Spearman, Cramér's V), trends, and a CSV export of the filtered view with headers in the visitor's language. Retail sales files also get a dedicated sales dashboard (revenue, cost, margin).
 5. **Samples.** Three synthetic sample files (retail sales, customer survey, a deliberately messy Excel workbook) open on the Dashboard in about one second.
 6. **Join.** A second table (a list of countries, products, customers) adds its columns on a shared key. The app suggests the key pairs with their match share and lists the rows that found no match.
@@ -53,9 +53,9 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 | Check | Result |
 |---|---|
-| Backend tests (pytest) | 1128, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 699 |
-| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 240 pass, 2 skipped by design |
+| Backend tests (pytest) | 1593, coverage 98 % (CI floor 90 %) |
+| Frontend unit tests (Vitest) | 707 |
+| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 254 pass, 2 skipped by design |
 | Lighthouse mobile, live `/upload` | 97 for performance, 100 in the other three categories, 3 runs on v0.17.0 (`docs/DEPLOYMENT.md` "M22 release checks") |
 
 ## Measured speed (live, free Render instance)
@@ -86,6 +86,22 @@ Details and every run: `docs/DEPLOYMENT.md`.
   | Google Forms, Online Retail exports | timestamps were identifiers | trends and a time filter |
   | Superstore | first figure: the average postal code | sales; postal codes are counted, never averaged |
 - **A line that stopped early.** The trend line was drawn with an animated dash. On charts wider than their base size the browser measured that dash in screen pixels, so the last third of the line was missing. It went unnoticed for two weeks because the points were all there. Found by looking at a screenshot; the animation now uses a clip.
+- **Right figure, wrong question.** Ask answered when it understood 60 % of the words, and listed the rest as ignored. On 133 questions a visitor would type, 36 got a figure for another question, live. An answer now needs every word: one it does not know opens the builder. A larger vocabulary then won back the plain questions. On the samples:
+
+  | Question | Before (v0.17.0) | Now |
+  |---|---|---|
+  | average nps without Germany | 6.68, the average of Germany | 6.23 |
+  | how many women in Germany | 73, everybody in Germany | 35 |
+  | how many orders | 663 rows | 400 orders |
+  | which country has the highest satisfaction | 5 for all six (the maximum) | Germany, 3.77 on average |
+  | average satisfaction growth by country | the average satisfaction | the builder: Ask can't compute growth |
+
+  | List (right / asked back / wrong) | Before | Now |
+  |---|---|---|
+  | 133 questions the parser was built on | 34 / 63 / 36 | 133 / 0 / 0 |
+  | 60 kept aside, first run | 19 / 33 / 8 | 58 / 1 / 1 |
+
+  The 60 were written before the parser changed, but by the same author, so that score is on the kind side. The one wrong answer read "en ligne" (online) as "rows". It was fixed as a rule, and 146 more questions, written to trip the parser, found four more faults of that kind. The last review found signs were dropped: "country != Germany" gave Germany. They now count as words too.
 - **The video licence.** Found before launch by reading the provider's terms. The video was replaced, not kept.
 
 ## Limits
@@ -95,7 +111,7 @@ Details and every run: `docs/DEPLOYMENT.md`.
 - Formulas have no functions, conditions or text; a calculated column is changed by removing it and adding it again.
 - A shared link cannot be revoked, and anyone who has it can read the column names, formulas, filters and notes in it.
 - 5 MB per file, 50,000 rows, 200 columns, 1,000,000 cells (300,000 for XLSX).
-- Ask understands a fixed grammar and the file's real column names; column names are not translated.
+- Ask understands a fixed grammar and a fixed word list: about 45 column concepts, 35 countries and two genders in three languages. Anything else opens the builder. It has no percentages, growth or comparisons of two measures.
 - Three languages: English, Spanish, French.
 - Free hosting: the API can take up to a minute to wake up if the uptime ping was late.
 - The sample data is synthetic and labelled as such.

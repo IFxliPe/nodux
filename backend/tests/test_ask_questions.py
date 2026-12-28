@@ -187,3 +187,40 @@ def test_a_rank_of_a_labelled_count():
     assert outcome("survey", "which country has the highest number of women") == (
         "Number of rows by country where gender is female, top 10"
     )
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("average nps where country != Germany", "Average of nps where country is not Germany"),
+        ("average nps country ≠ Germany", "Average of nps where country is not Germany"),
+        ("average nps country <> Germany", "Average of nps where country is not Germany"),
+        ("average nps where satisfaction ≥ 4", "Average of nps where satisfaction >= 4"),
+        ("average nps where satisfaction => 4", "Average of nps where satisfaction >= 4"),
+        ("average nps where satisfaction ≤ 4", "Average of nps where satisfaction <= 4"),
+        ("average nps where satisfaction =< 4", "Average of nps where satisfaction <= 4"),
+        ("average nps where age between 20-30", "Average of nps where age between 20 and 30"),
+        ("¿nps promedio en Germany?", "Average of nps where country is Germany"),
+        ("average nps: Germany!", "Average of nps where country is Germany"),
+        ("average nps where satisfaction > 0.125", "Average of nps where satisfaction > 0.125"),
+        # signs that change the question and that Ask can't use
+        ("average nps where satisfaction > -3", BUILDER),
+        ("average nps where satisfaction >−3", BUILDER),
+        ("average nps !Germany", BUILDER),
+        ("average nps -Germany", BUILDER),
+        ("average nps ~Germany", BUILDER),
+        ("average nps for spend over 1.000", BUILDER),  # one thousand, or one?
+        ("average nps for spend over 50 %", "Average of nps where monthly_spend > 50"),
+        ("% of people in Germany", BUILDER),
+        ("women % by country", BUILDER),
+        ("how many women by country %", BUILDER),
+    ],
+)
+def test_signs_are_read_or_open_the_builder(question, expected):
+    assert outcome("survey", question) == expected
+
+
+def test_a_percent_sign_in_a_column_name_is_the_name():
+    columns = [AskColumn("Discount %", "number"), AskColumn("region", "category", ("West",))]
+    query = parse_question("average discount % by region", columns).query
+    assert query is not None and query.measure.column == "Discount %"
