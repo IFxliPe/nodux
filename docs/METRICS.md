@@ -112,13 +112,13 @@ Samples (M15c): the three public synthetic samples are sent by id (`sample=sales
 
 Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed table with the same filters; its format, parser and rules are in `docs/ASK.md`.
 
-`POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv` or `.xlsx` file (code in `app/services/{tabular,typing_rules,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
+`POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xlsm` file (code in `app/services/{tabular,typing_rules,date_reader,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
 
 ### Form fields
 
 | Field | Endpoints | Meaning |
 |---|---|---|
-| `file` | both | `.csv` (same decoding and delimiter detection as the sales path) or `.xlsx` |
+| `file` | both | `.csv`, `.tsv`, `.txt` (same decoding as the sales path) or `.xlsx`, `.xlsm` |
 | `sheet` | both | XLSX sheet name; default the first table-like sheet (see below). Unknown name → 422 `unknown_sheet` |
 | `overrides` | both | JSON object `{column: kind}`, at most 200 keys; invalid → 422 `invalid_overrides` |
 | `calculated` | both, and `/dashboard`, `/query`, `/explore/export` | JSON list of at most 10 calculated columns (see "Calculated columns"); invalid → 422 `invalid_calculated` |
@@ -127,6 +127,8 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 ### Loading
 
 - Limits: `NODUX_UPLOAD_MAX_BYTES`, `NODUX_UPLOAD_MAX_ROWS` (as the sales path), `NODUX_EXPLORE_MAX_COLUMNS` (200), `NODUX_EXPLORE_MAX_CELLS` (1 000 000 rows × columns, 413 `too_many_cells`). XLSX files have their own budget, `NODUX_EXPLORE_MAX_XLSX_CELLS` (300 000), because openpyxl reads about 100 000 cells per second; the 413 message suggests saving the sheet as CSV. Measured on the dev PC: `/explore` on a 50 000 × 20 CSV takes 2.6 s, on a 50 000 × 6 XLSX 3.9 s.
+- Text files (M22): UTF-8, Windows-1252 or UTF-16 with a byte order mark. The first line picks the separator among comma, semicolon, tab and `|`. When that reading fails (`ragged_row`, `single_column`) or leaves over half of the rows short, the others are tried, most frequent first; one is used only when it fills every column in at least 90 % of the rows. If none does, the first answer stands.
+- `.xls`, `.xlsb` and `.ods` are refused (`unsupported_file_type`); the web app asks to save them as `.xlsx`. The sales endpoints read `.csv` only, and the sales button does not show when title rows were skipped.
 - Header names are stripped; an empty name becomes `column_<position>` and a repeated name gets `_2`, `_3`, ... Each rename is reported in `notices`.
 - Cells are stripped text; empty cells are missing. A cell longer than 1000 characters is cut (one notice). CSV rows shorter than the header are padded with missing cells; longer rows → 422 `ragged_row`.
 - XLSX: the zip is checked before opening (at most 2000 entries, declared uncompressed size at most 10 × the upload limit, else 413 `xlsx_too_large`). Opened read-only with saved values (`data_only`); `defusedxml` guards the XML. Without `sheet`, the first sheet with cells is read (chart sheets are listed but skipped; asking for one → 422 `not_a_data_sheet`), unless its stored dimension has a single column (a read-me or title page): then the biggest sheet with 2+ columns that fits the .xlsx cell cap is read, by stored dimension. A read sheet with one column → 422 `single_column_sheet`. The header is the first non-empty row; blank rows and trailing empty columns are dropped. Numbers keep their digits (`4.0` → `4`), dates become ISO (`2026-01-05`, or `2026-01-05T08:30:00` with a time), booleans `true`/`false`. Formula cells with no saved result are read as missing and counted in a notice.
@@ -138,7 +140,7 @@ Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed ta
 
 ### Column kinds and roles
 
-Rules run on present values. Null markers count as missing: empty, `NA`, `N/A`, `null`, `None`, `-`, `—`, `nan`, `#N/A` (any case). Checks in order:
+Rules run on present values. Null markers count as missing: empty, `NA`, `N/A`, `null`, `None`, `-`, `—`, `nan`, `#N/A` (any case). Checks in order (what decides beyond this table is in "Real files" below):
 
 | Kind | Rule | Role |
 |---|---|---|
@@ -152,6 +154,23 @@ Rules run on present values. Null markers count as missing: empty, `NA`, `N/A`, 
 | `text` | anything else | free_text |
 
 Numbers accept currency signs `$ € £ ¥`, spaces, a trailing `%`, and thousands separators. The decimal separator is chosen per column by a vote of unambiguous values: with both `.` and `,` the last one is decimal; a lone `,` not shaped like thousands (`1,234`) means decimal comma; default `.`. So a Spanish Excel export (`1.234,56`) reads as 1234.56. Values that do not parse are counted as `unparsed` (warning `mixed_types`) and treated as missing. A user override forces the kind; values that do not convert become missing and are counted the same way.
+
+### Real files (M22)
+
+These rules run **after** the table above and only on columns it leaves as id, category or text, plus whole-number columns with a telling name. The three samples keep every figure: golden records and the parity fixtures prove it. Each rule leaves a code in `ColumnProfile.reading`, which the profile and the Columns page show as one sentence. A type set by the visitor always wins and leaves `reading` empty.
+
+| `reading` | Rule |
+|---|---|
+| (none) | **More dates** (`services/date_reader.py`): year, day or month first with `-`, `/` or `.`; month names in English, Spanish and French (`Jan 5, 2024`, `12 janv. 2024`, `5 de enero de 2024`); a time after a space, `T` or comma, with AM/PM. Two-digit years only with `/` or a month name. One order for the whole column: the one that reads more values, day first on a tie (with the `ambiguous_dates` warning). ≥ 95 % must parse. |
+| `zone_dropped` | The dates carried `Z`, `UTC`, `GMT+1` or `+01:00`. Day and hour stay as written in the file. |
+| `year` | Whole numbers from 1800 to 2100 in a column whose name has the word `year`, `annee`, `ano` or `anio`, without a birth word (`birth`, `born`, `naissance`, `nacimiento`: people average those). Kind `date`. |
+| `month` | `2024-03`, `03/2024`, `mars 2024`. Kind `date`. |
+| `code` | Whole numbers that are a code: a value with two digits or more starts with zero (`07030`), or the name has a code word (`id`, `code`, `zip`, `postal`, `postcode`, `siret`, `siren`, `insee`, `isbn`, `ean`, `sku`, ...) or ends with one (`no`, `ref`, `key`, `phone`, `tel`, ...). Names are split at capital letters (`CustomerID`). Kind `id` when nearly unique or with too many values, else `category`. Never averaged; the text stays as written. `num`, `numero` and `number` stay out: "number of children" is a count. |
+| `no_answer_words` | In a number column, words such as `n.c.`, `nd`, `NSP`, `sin dato`, `unknown`, `?` or an Excel error count as missing. The rest must be ≥ 95 % numbers, and numbers at least half of all present values. In any other column the words are answers and stay. |
+
+Text is also a `category` when at most 20 % of its values are distinct and they are 40 characters long at most on average (countries in a panel).
+
+**A year or month column is never finer than it is.** Its values are written `1952` or `2024-03`, its time grain is at least year or month everywhere, and when its years are evenly spaced by more than one (every five years), the time axis lists only those years. The time key prefers the first column with full dates.
 
 ### Profiles and warnings
 
@@ -167,7 +186,7 @@ Types are inferred on the whole file; filters then select rows; every section is
 - Time: the first time column. Grain by span: ≤ 90 days → day (`2026-03-05`), ≤ 3 × 365 days → month (`2026-03`), else year (`2026`). Every period between the first and last is listed; an empty period has `count 0` and null sums. Sums per measure are null when no value is present.
 - Relationships (association, not causation): Spearman between measures; Cramér's V `sqrt(chi² / (n · (min(r, c) − 1)))` between dimensions with 2–50 categories. At most 15 measures and 15 dimensions, chosen by fewest missing. A pair with fewer than 10 complete rows is null. `top_pairs`: the 5 largest `|value|` off the diagonal.
 - Groups: the 2 dimensions with 2–20 categories and the 2 measures with fewest missing (at most 4 comparisons). Per group: n (rows with the measure present), mean, median; sorted by n desc, at most 20 groups, `small` when n < 5. Text columns never take part.
-- Filters: dimensions and text-like columns take `eq`, `ne`, `in` (compared with the shown labels, booleans as `true`/`false`); measures take every operator, compared as numbers; time columns take every operator with ISO dates `YYYY-MM-DD`, compared by day (so `lte 2026-02-01` includes that whole day). `between` takes 2 values, `in` 1–200. Missing cells never match. Filters that leave no row give a 200 answer with `rows: 0` and the limitation `no_rows_after_filters`.
+- Filters: dimensions and text-like columns take `eq`, `ne`, `in` (compared with the shown labels, booleans as `true`/`false`); measures take every operator, compared as numbers; time columns take every operator with an ISO date `YYYY-MM-DD`, a month `YYYY-MM` or a year `YYYY`, compared by day; a month or a year stands for all its days (`gt 1990` starts on 1 January 1991, `lte 2026-02-01` includes that whole day). `between` takes 2 values, `in` 1–200. Missing cells never match. Filters that leave no row give a 200 answer with `rows: 0` and the limitation `no_rows_after_filters`.
 
 ### Derived columns
 
@@ -252,6 +271,7 @@ Python computes every base number. The browser may only combine Python's parts: 
 
 - Dimension options: dimension-role columns (category, boolean) with 2–30 distinct values, then integer measures with 2–11 distinct values (rating scales, kind `scale`). A code column (see "Derived columns") is not an option: its label column is.
 - Priority: dimension-role columns first, then scales; inside each group, non-weak before weak, then the best `rank_bars` score (eta²) against the key measures, a measure's own brackets left out. Scales come second because a scale against another scale only repeats their Spearman association. A dimension is **weak** when more than 20 % of its rows are blank or it has more than one distinct value per two present rows.
+- **Many values (M22):** a dimension with 31 to 1,000 distinct values (a country, a customer code) is an option too, last in the list and never picked by default. Its blocks show the most frequent values and fold the rest into Other.
 - The time key is the first time column at the explore grain (day ≤ 90 days, month ≤ 3 × 365 days, year beyond). It takes one of the 4 slots.
 
 ### Chosen keys

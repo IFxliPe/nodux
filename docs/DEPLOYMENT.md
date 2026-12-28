@@ -78,6 +78,19 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M22 release checks (read real files right, v0.17.0)
+
+The web app is live before the API: until the API is deployed, the page lists the new file types but the API still refuses `.tsv`, `.txt` and `.xlsm` with a sentence, and no reading note shows.
+
+- [ ] Before the API deploy (API still v0.16.0): the samples open, the README link opens on 73 rows, a `.tsv` is refused with a sentence, 0 unexpected console errors.
+- [x] Lighthouse mobile, local production build of `/upload` (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50 ms, CLS 0.
+- [ ] Health reports `0.17.0`.
+- [ ] `/dashboard` for the three samples equals the local answer, apart from tokens.
+- [ ] `frontend/e2e/fixtures/orders.csv`: no code among the measures. `panel-years.tsv` with `/query` "average lifeExp by year" = plain Python.
+- [ ] Browser, en at 1440 px and es at 390 px: `forms-fr.csv` and `panel-years.tsv` from the file button to the Dashboard, reading notes, README link 73 rows, footer API v0.17.0, 0 console errors.
+- [ ] Timings: choosing a file until its profile, and until its Dashboard, 4 runs. `/profile` of the Messy workbook sent as an own file: median 5.8 s or less.
+- [ ] Lighthouse mobile live `/upload`, 3 runs: median 95 or more.
+
 ### M21 release checks (choose the measures, v0.16.0)
 
 The web app is live before the API: until the API is deployed there is no "Measures" button and no "6 of 23" line.

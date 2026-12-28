@@ -82,7 +82,7 @@ backend/app/
 ├── schemas/                Pydantic request and response models (the API contract)
 └── services/
     ├── csv_validation, dataset_schema, metrics, insights, report    sales path (M3-M7)
-    ├── tabular, xlsx_parts, messy, typing_rules, derived            loading and typing any CSV/XLSX
+    ├── tabular, xlsx_parts, messy, typing_rules, date_reader, derivedloading and typing any CSV/XLSX
     ├── profiling, explore, explore_insights, filters, explore_report generic explorer
     ├── dashboard_candidates, dashboard_cube, dashboard_pack, pack_numbers   dashboard pack
     ├── ask_parser, ask_query                                         Ask (rule parser, no LLM)

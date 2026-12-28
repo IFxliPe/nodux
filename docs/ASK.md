@@ -52,6 +52,7 @@ Rules (checked before anything runs; a broken rule gives 422 `invalid_query`):
 - `distinct` needs a column of any kind. `count` counts rows and ignores `column`.
 - `group_by` has at most 2 columns, each used once. They can be category, boolean, text or ID columns.
 - A date column can be grouped only with `time_grain` (`day`, `month` or `year`). The date column is then the only group.
+- A year or month column (`docs/METRICS.md`, "Real files") needs no `time_grain`: it takes its own. A finer grain than the column has is raised to it. The sentence says "per year", not "per year of year".
 - Filters follow the explorer rules (`docs/METRICS.md`, "Generic explorer"). A filter that does not fit its column gives `invalid_filter`.
 
 How it runs:
@@ -108,7 +109,7 @@ The language is the one with the most keyword hits. A tie goes to English, then 
 - A group word followed by a column groups by it. A group word followed by a time word groups by the first date column at that grain.
 - Other named category or date columns are grouped too, as in `top 5 countries by average nps`.
 - A label is an `eq` filter on its column. After a "not" word it is `ne`. Two labels of the same column become `in`.
-- A comparison or `between` filters the nearest column before it that fits the value: a numeric column for numbers, a date column for dates. A date with no date column named uses the first date column.
+- A comparison or `between` filters the nearest column before it that fits the value: a numeric column for numbers, a date column for dates. A date with no date column named uses the first date column. A whole number from 1000 to 2999 right after a year column is a year (`where year > 1990`).
 - `top N` or `N meilleurs` sets `sort` and `limit`.
 - A rows word with a group and no aggregation means `count`.
 

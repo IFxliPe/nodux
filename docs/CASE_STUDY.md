@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.16.0 (December 2026).
+State described here: v0.17.0 (December 2026).
 
 ## The problem
 
@@ -10,7 +10,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 ## What it does
 
-1. **Read and clean.** Any CSV or XLSX table (sheet picker for workbooks). Each column gets a type (number, date, category, boolean, text, id) and a role. Title rows, totals rows and empty unnamed columns are found and removed, and every fix is listed in the visitor's language. Columns derived from another one (an age bracket built from an age, a country code next to the country name) are detected and kept out of the findings, because "age by age bracket" says nothing new.
+1. **Read and clean.** Any CSV, TSV or Excel table (sheet picker for workbooks). Each column gets a type (number, date, category, boolean, text, id) and a role. Title rows, totals rows and empty unnamed columns are found and removed, and every fix is listed in the visitor's language. Columns derived from another one (an age bracket built from an age, a country code next to the country name) are detected and kept out of the findings, because "age by age bracket" says nothing new.
 2. **Dashboard.** The first page is a generated dashboard: a headline, key figures, and up to six finding blocks (rankings, trends, distributions, shares, associations), ranked by how much they say. Click a bar or a word to filter everything, brush a time range, drill down, ask "Why?" for the exact drivers, rearrange blocks, undo and redo. The visitor can choose which columns it compares. The layout is remembered per file in the browser.
 3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. An unclear question opens a guided builder instead of a guess.
 4. **Explore and export.** Column profiles, relationships (Spearman, Cramér's V), trends, and a CSV export of the filtered view with headers in the visitor's language. Retail sales files also get a dedicated sales dashboard (revenue, cost, margin).
@@ -53,10 +53,10 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 | Check | Result |
 |---|---|
-| Backend tests (pytest) | 880, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 669 |
-| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 198 pass, 2 skipped by design |
-| Lighthouse mobile, live `/upload` | Performance 96 to 98, the rest 100 (`docs/DEPLOYMENT.md` "M20 release checks") |
+| Backend tests (pytest) | 1128, coverage 98 % (CI floor 90 %) |
+| Frontend unit tests (Vitest) | 699 |
+| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 240 pass, 2 skipped by design |
+| Lighthouse mobile, live `/upload` | 100 in all four categories, 3 runs on v0.16.0 (`docs/DEPLOYMENT.md` "M21 release checks") |
 
 ## Measured speed (live, free Render instance)
 
@@ -65,7 +65,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Click a sample card until the Dashboard shows | 0.6 to 1.7 s |
 | Own 4,000 x 40 messy workbook, first read (`/profile`) | 5.8 s median (was 9.2 s before the loading rewrite) |
 | Later calls on the same file (token, no upload) | about 1 to 2 s |
-| Add a calculated column until its block shows | 1.9 s median |
+| Add a calculated column until its block shows | 1.4 s median |
 
 Details and every run: `docs/DEPLOYMENT.md`.
 
@@ -77,6 +77,15 @@ Details and every run: `docs/DEPLOYMENT.md`.
 - **A sample memo that never matched.** After the first call the web app sends the sheet name it was given, and the server only recognised "no sheet" as the default view, so the messy sample took about 7 s instead of 1. Found by timing the live site, fixed the same day.
 - **New columns nobody saw.** With calculated columns finished, writing the browser tests showed two gaps: the weekday column was in the data but in no Dashboard block, and "yearly = monthly spend * 12" made "monthly spend goes together with yearly" the headline. Now every added column gets a block, and a formula is never compared with its own ingredients.
 - **A silent limit.** The Dashboard measures six number columns, and until v0.16.0 it said nothing about the others: 17 of 23 were left out on the messy Excel sample. Measuring all 23 would have made that sample three times slower to build (3.1 s against 0.9 s on a laptop). The Dashboard now says "6 of 23 number columns are measured here" and lets the visitor choose the six.
+- **Exact, and meaningless.** Tested with 12 well-known public datasets instead of its own samples, the app averaged postal codes, customer numbers and years, and read the timestamps of Google Forms as identifiers. Every figure was exact and useless. New rules now read those columns, and each leaves a note on the column so nothing is guessed in silence. Before and after:
+
+  | File | Before | Now |
+  |---|---|---|
+  | Gapminder | average `year`, no trend, `country` could not be compared | life expectancy and GDP over time, `country` can be chosen as a dimension |
+  | Flights | headline: "year goes together with passengers" | headline: the trend of passengers |
+  | Google Forms, Online Retail exports | timestamps were identifiers | trends and a time filter |
+  | Superstore | first figure: the average postal code | sales; postal codes are counted, never averaged |
+- **A line that stopped early.** The trend line was drawn with an animated dash. On charts wider than their base size the browser measured that dash in screen pixels, so the last third of the line was missing. It went unnoticed for two weeks because the points were all there. Found by looking at a screenshot; the animation now uses a clip.
 - **The video licence.** Found before launch by reading the provider's terms. The video was replaced, not kept.
 
 ## Limits

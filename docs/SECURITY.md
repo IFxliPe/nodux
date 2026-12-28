@@ -59,6 +59,7 @@ Added in M19 so a visitor can say "look at this" without accounts or storage.
 |---|---|---|
 | The API process (availability) | Huge or endless uploads | Size limit checked on `Content-Length` and on bytes received (also chunked bodies, `BodySizeLimitMiddleware`), row/column/field limits, 1 file and a fixed list of small text fields per form |
 | The API process | A crafted formula in `calculated` (code, very long or deep, costly products) | Hand-written parser with a closed grammar: no `eval`, `pandas.eval` or `numexpr`, no functions or attribute access. At most 10 columns, 300 characters, 50 operations and 20 levels of parentheses each; decimals of at most 100 digits; results of 1e15 or more are blank |
+| The API process | A workbook with macros (`.xlsm`), or a small file that unpacks to millions of cells | Macros are never run: only cell values are read. The declared size and the cell count are checked before reading. `.ods` is refused because one of its cells can declare a million repeats, which that check does not see |
 | The API process | Request floods | Per-IP limit on `/datasets/*` (`NODUX_RATE_LIMIT_PER_MINUTE`, default 30, answers 429 with `Retry-After`) |
 | User's spreadsheet | Formula injection from the exported CSV | Text cells from the upload are escaped (`docs/METRICS.md`, "Export") |
 | User's browser | Script injection, framing, sniffing | React escapes output; web app CSP, `X-Frame-Options: DENY`, `nosniff`; API answers carry `default-src 'none'` CSP |
