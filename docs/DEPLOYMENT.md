@@ -84,11 +84,22 @@ The web app is live before the API: until the API is deployed, Ask answers as in
 
 - [x] Before the API deploy (2026-12-28, API still v0.17.0; en at 1440 px, es at 390 px): "average satisfaction by country" answers with no empty list, the README link opens on 73 rows, 0 console errors.
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-28): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 60-70 ms, CLS 0.
-- [ ] Health reports `0.18.0`.
-- [ ] Live `/query` for the seven questions of the table in the M23 spec = plain Python.
-- [ ] Browser, en at 1440 px and es at 390 px: two of those questions, "Show the total", a date in words, footer v0.18.0, README link on 73 rows, 0 console errors.
-- [ ] Landing: the Spanish and French Ask examples use the visitor's language, with the same figures.
-- [ ] `/query` with a token, 8 runs, median recorded (M17: 0.58 s). Lighthouse mobile live `/upload`, 3 runs: median at least 95.
+- [x] Health reports `0.18.0` (2026-12-28).
+- [x] Live `/query` for the seven questions of the table in the M23 spec = plain Python on the CSVs (2026-12-28): nps without Germany 6.2258, without Canada 6.3131, without Canada and Mexico 6.3168; 35 women in Germany; 400 different orders; Germany first for satisfaction (3.7671); "average satisfaction growth by country" opens the builder and names "growth". Also "desde julio de 2026" (413 rows) and "country != Germany" (6.2258).
+- [x] Browser, en at 1440 px and es at 390 px (2026-12-28): two of those questions, a date in words (413 rows), monthly spend by country with the average line and "Show the total" (France first, 5,864.83 = Python), footer v0.18.0, README link on 73 rows, no sideways scroll, 0 console errors.
+- [x] Landing (2026-12-28): the Spanish and French Ask examples use the visitor's language ("satisfacción promedio por país", "satisfaction moyenne par pays"), with the same figures; typed into the live Ask page, both give Germany 3.77 first.
+- [x] `/query` with a token, 8 runs: median 0.18 s, see "M23 timings".
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-28): 97, 95, 95, so the target of 95 is met with nothing to spare; accessibility, best practices and SEO 100; LCP 2.0 s, TBT 120-170 ms, CLS 0.
+
+### M23 timings
+
+Live (Render free, v0.18.0, 2026-12-28), Python client, survey CSV (600 rows) with a table token, "average satisfaction by country":
+
+| Step | Runs | Median |
+|---|---|---|
+| `/query` with a token | 0.65, 0.18, 0.18, 0.18, 0.15, 0.17, 0.15, 0.18 s | 0.18 s |
+
+The 0.58 s of M17 was measured on a joined table, so the two are not a like-for-like comparison. Reading the question takes 1.3 ms at the median on the Messy sample (local, 39 columns).
 
 ### M22 release checks (read real files right, v0.17.0)
 
