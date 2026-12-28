@@ -82,7 +82,6 @@ export function TrendLine({
           {d && (
             <path
               d={d}
-              pathLength={1}
               className="dv-trend__line"
               vectorEffect="non-scaling-stroke"
             />

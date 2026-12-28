@@ -468,13 +468,17 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
+  /* a clip, not a dash: with non-scaling-stroke the dash is measured in screen
+     pixels, and it cut the line on a chart wider than its viewBox */
   animation: dv-draw 0.8s var(--dv-ease);
 }
 
 @keyframes dv-draw {
   from {
-    stroke-dashoffset: 1;
+    clip-path: inset(-10px 100% -10px -10px);
+  }
+  to {
+    clip-path: inset(-10px);
   }
 }
 
