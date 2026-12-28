@@ -84,12 +84,33 @@ The web app is live before the API: until the API is deployed, the page lists th
 
 - [x] Before the API deploy (2026-12-27, API still v0.16.0): the three samples open (663, 600 and 4,000 rows; en at 1440 px), the README link opens on 73 rows and a `.tsv` is refused with a sentence (en at 1440 px, es at 390 px); the only console error is that 415.
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-27): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50 ms, CLS 0.
-- [ ] Health reports `0.17.0`.
-- [ ] `/dashboard` for the three samples equals the local answer, apart from tokens.
-- [ ] `frontend/e2e/fixtures/orders.csv`: no code among the measures. `panel-years.tsv` with `/query` "average lifeExp by year" = plain Python.
-- [ ] Browser, en at 1440 px and es at 390 px: `forms-fr.csv` and `panel-years.tsv` from the file button to the Dashboard, reading notes, README link 73 rows, footer API v0.17.0, 0 console errors.
-- [ ] Timings: choosing a file until its profile, and until its Dashboard, 4 runs. `/profile` of the Messy workbook sent as an own file: median 5.8 s or less.
-- [ ] Lighthouse mobile live `/upload`, 3 runs: median 95 or more.
+- [x] Health reports `0.17.0` (2026-12-27).
+- [x] `/dashboard` for the three samples equals the local answer field by field (663, 600 and 4,000 rows), apart from tokens. The fingerprint of the two CSV samples also differs on a Windows checkout, because Git writes CRLF there; with LF it is the live one.
+- [x] `frontend/e2e/fixtures/orders.csv` (2026-12-27): `Sales` is the only measure and the only one offered; `InvoiceNo`, `CustomerID` and `Postal Code` carry the code note. `panel-years.tsv` with `/query` "average lifeExp by year" = plain Python for the 12 years.
+- [x] Browser, en at 1440 px and es at 390 px (2026-12-27): `forms-fr.csv` (120 rows, averages 6.59, 43.83 and 98.48 = plain Python, trend by month) and `panel-years.tsv` (432 rows, average 57.92 = plain Python, "from 1952 to 2007"; dropped on the page in en, file button in es) reach the Dashboard with their reading notes; README link 73 rows, footer API v0.17.0, no sideways scroll, 0 console errors.
+- [x] Timings (2026-12-27): recorded in "M22 timings". **Target missed:** `/profile` of the Messy workbook sent as an own file took 7.4 s at the median (target 5.8 s). The code is not slower than when 5.8 s was measured; see below.
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-27): 97, 97, 97; accessibility, best practices and SEO 100; LCP 2.0-2.1 s (1.0-1.2 s in M21), TBT 10-50 ms, CLS 0.
+
+### M22 timings
+
+Live (Vercel + Render free, v0.17.0, 2026-12-27), own files in the browser at 1440 px, 4 runs each. "To the Dashboard" adds the click on **Explore**, without the time to read the profile:
+
+| File | Until the profile | Median | To the Dashboard, in all | Median |
+|---|---|---|---|---|
+| `forms-fr.csv` (120 rows) | 0.89, 0.85, 0.33, 0.86 s | 0.86 s | 1.75, 1.70, 1.19, 1.72 s | 1.71 s |
+| `panel-years.tsv` (432 rows) | 0.84, 0.35, 0.34, 0.83 s | 0.59 s | 1.20, 0.69, 0.71, 1.68 s | 0.96 s |
+| Messy workbook (4000 x 40, 0.8 MB) | 9.09, 6.54, 6.53, 9.07 s | 7.81 s | 13.03, 10.47, 10.48, 13.01 s | 11.75 s |
+
+The Messy workbook, `/profile` alone:
+
+| Where | Runs | Median |
+|---|---|---|
+| Browser, request sent until answer | 8.66, 6.02, 6.11, 8.77 s | 7.39 s |
+| Python client | 6.49, 8.20, 6.33, 6.92, 7.08 s | 6.92 s |
+| Upload only (same bytes, refused by type) | 1.30, 2.51, 2.80, 1.77, 1.53 s | 1.77 s |
+| Local, v0.11.0 / v0.16.0 / v0.17.0 (6 runs, twice) | - | 0.47-0.51 / 0.47 / 0.48 s |
+
+The 5.8 s of M15c was measured on v0.11.0, and locally v0.17.0 is as fast as v0.11.0, so the difference is outside the code: upload speed and the speed of the free Render machine on the day. The upload time was not recorded in M15c, so the two cannot be told apart. About 5 s of the total is work on Render, some ten times the local time.
 
 ### M21 release checks (choose the measures, v0.16.0)
 

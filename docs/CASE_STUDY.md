@@ -56,14 +56,14 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Backend tests (pytest) | 1128, coverage 98 % (CI floor 90 %) |
 | Frontend unit tests (Vitest) | 699 |
 | End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 240 pass, 2 skipped by design |
-| Lighthouse mobile, live `/upload` | 100 in all four categories, 3 runs on v0.16.0 (`docs/DEPLOYMENT.md` "M21 release checks") |
+| Lighthouse mobile, live `/upload` | 97 for performance, 100 in the other three categories, 3 runs on v0.17.0 (`docs/DEPLOYMENT.md` "M22 release checks") |
 
 ## Measured speed (live, free Render instance)
 
 | Action | Time |
 |---|---|
 | Click a sample card until the Dashboard shows | 0.6 to 1.7 s |
-| Own 4,000 x 40 messy workbook, first read (`/profile`) | 5.8 s median (was 9.2 s before the loading rewrite) |
+| Own 4,000 x 40 messy workbook, first read (`/profile`) | 5.8 s median after the loading rewrite (9.2 s before); 7.4 s when measured again on v0.17.0, upload included, with code that is as fast locally |
 | Later calls on the same file (token, no upload) | about 1 to 2 s |
 | Add a calculated column until its block shows | 1.4 s median |
 
@@ -73,7 +73,7 @@ Details and every run: `docs/DEPLOYMENT.md`.
 
 - **First live Lighthouse: performance 64, CLS 1.** Phones first painted the desktop layout, then switched after React loaded. A small script now picks the layout before the first paint.
 - **Rate limit never fired in production.** Render sits behind Cloudflare, so the forwarded header holds three addresses, not one. The proxy chain was measured on the live service and the setting changed from 1 to 3.
-- **Messy workbook too slow (9.2 s against an 8 s target).** Per-cell Python loops in loading and typing were rewritten as column operations; golden fixtures proved the output identical. Now 5.8 s.
+- **Messy workbook too slow (9.2 s against an 8 s target).** Per-cell Python loops in loading and typing were rewritten as column operations; golden fixtures proved the output identical. It then took 5.8 s.
 - **A sample memo that never matched.** After the first call the web app sends the sheet name it was given, and the server only recognised "no sheet" as the default view, so the messy sample took about 7 s instead of 1. Found by timing the live site, fixed the same day.
 - **New columns nobody saw.** With calculated columns finished, writing the browser tests showed two gaps: the weekday column was in the data but in no Dashboard block, and "yearly = monthly spend * 12" made "monthly spend goes together with yearly" the headline. Now every added column gets a block, and a formula is never compared with its own ingredients.
 - **A silent limit.** The Dashboard measures six number columns, and until v0.16.0 it said nothing about the others: 17 of 23 were left out on the messy Excel sample. Measuring all 23 would have made that sample three times slower to build (3.1 s against 0.9 s on a laptop). The Dashboard now says "6 of 23 number columns are measured here" and lets the visitor choose the six.

@@ -139,3 +139,40 @@ Each column of the profile gets `reading`, a list of codes: `code`, `year`, `mon
 
 - Wording of the notes in the three languages.
 - Whether the new date reader is one module or part of `typing_rules.py` (one module is suggested).
+## Calls made while building
+
+Added 2026-12-27. The reading rules are in `docs/METRICS.md`.
+
+Files:
+
+- Another separator is accepted only when it fills every column in at least 90 % of the rows, so a ";" inside comments does not split a broken comma file.
+- The retry also runs when the first separator leaves over half of the rows short (a title such as "Report, March 2025" above a ";" table). Still not handled: that title above a table with decimal commas.
+- No sales button when title rows were skipped: the sales endpoints read the header from the first row.
+- UTF-16 also opens on the sales endpoints, which share the decoder.
+
+Dates and codes:
+
+- A column read as `%d/%m/%Y %H:%M` now also gets the "Ambiguous dates" warning on a tie. An American file with days up to 12 used to be read day first in silence.
+- Years count only from 1000 to 2999. Phone numbers and part numbers stay out.
+- Two letters are needed before a capital to split a name ("iPhone" stays one word).
+- A numeric `level_code` next to `level` is a code and its label, not a bracket.
+- A plain unique identifier, found by the rule from before M22, has no note.
+- "Mixed value types" stays next to the no-answer note, since other unread values may be there too.
+
+Time:
+
+- Month columns have one format, `flex:my`.
+- The time axis prefers the first column with full dates over an earlier year column. If wrong, the visitor sees days instead of years.
+- "By month" picks a date column that has months; a file with only years answers by year, and the answer says "per year".
+- A date filter takes a year or a month for all its days, and Ask reads a whole number from 1000 to 2999 after a year column as a year. Without this, "where year > 1990" had stopped answering.
+- The web reads what a date column holds from its values, so it is also right for a type the visitor chose. Parts and grains a column does not have are left out, not disabled.
+
+Dashboard:
+
+- Dimensions with 31 to 1000 values are offered, never picked. The visitor picks "country" by hand.
+
+Found on the way: the trend line had been cut at about 65 % on wide charts since M14b; fixed in 55482b7.
+
+Left for later: "average lifeExp in 1952" and "since 1990" still open the builder, as before M22.
+
+Live v0.17.0: every figure checked equals plain Python. `/profile` of the Messy workbook missed its 5.8 s target (7.4 s at the median) although the code is as fast as in M15c; see `docs/DEPLOYMENT.md`, "M22 timings".

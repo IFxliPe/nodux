@@ -54,7 +54,7 @@ The API runs on a free server: after a quiet hour the first request can take up 
 | Share a Dashboard view by link (layout, filters, dimensions, notes and pinned questions travel in the part of the address after `#`, which is never sent to a server; opens on a sample, or on the same file chosen by the recipient and checked in the browser; the recipient's own dashboard stays untouched until "Keep"; see `docs/SECURITY.md` "Shared links") | Implemented (M19) |
 | Calculated columns ("Add column": a formula such as `quantity * unit_price`, a part of a date, or ranges of a number; computed by Python on every page, in Ask and in the export; remembered per file, carried by shared links; rules in `docs/METRICS.md`) | Implemented (M20, v0.15.0) |
 | Choose the Dashboard measures (a line says when number columns are left out, for example "6 of 23"; a dialog or Ctrl+K picks up to 6; Python rebuilds every figure, the dimensions and filters stay; remembered per file, carried by shared links) | Implemented (M21, v0.16.0) |
-| Real files (CSV, TSV, TXT, XLSX, XLSM; dates as Google Forms, Excel and shops write them; year and month columns are time; postal codes and customer numbers are never averaged; the profile says which rule read each column) | Implemented (M22) |
+| Real files (CSV, TSV, TXT, XLSX, XLSM; dates as Google Forms, Excel and shops write them; year and month columns are time; postal codes and customer numbers are never averaged; the profile says which rule read each column) | Implemented (M22, v0.17.0) |
 
 Roadmap: [ROADMAP.md](ROADMAP.md). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
