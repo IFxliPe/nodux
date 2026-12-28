@@ -41,8 +41,8 @@ survey	average weekly nps by country	builder
 survey	total satisfaction trend	builder
 survey	responses per week	builder
 survey	responses last month	builder
-survey	percentage of subscribed by country	builder
-survey	what share of respondents use the app	builder
+survey	percentage of subscribed by country	Percentage of rows where subscribed is true, by country, top 10
+survey	what share of respondents use the app	Percentage of rows where channel is app
 survey	satisfaction vs nps	builder
 survey	average satisfaction and nps by country	builder
 survey	standard deviation of nps	builder
@@ -66,7 +66,7 @@ survey	canal con menos respuestas	Number of rows by channel, bottom 10
 survey	promedio de nps excluyendo Canadá	Average of nps where country is not Canada
 survey	promedio de nps sin Canadá ni México	Average of nps where country is not Canada and country is not Mexico
 survey	cuántas personas no viven en Francia	builder
-survey	porcentaje de suscritos por país	builder
+survey	porcentaje de suscritos por país	Percentage of rows where subscribed is true, by country, top 10
 survey	quel pays a la plus haute satisfaction	Average of satisfaction by country, top 10
 survey	âge moyen par genre	Average of age by gender, top 10
 survey	nps moyen depuis juillet 2026	Average of nps where submitted_at >= 2026-07
@@ -74,7 +74,7 @@ survey	nps moyen hors Canada	Average of nps where country is not Canada
 survey	nps moyen sans l'Allemagne	Average of nps where country is not Germany
 survey	combien de réponses en juin 2026	Number of rows where submitted_at is 2026-06
 survey	combien de femmes en Espagne	Number of rows where gender is female and country is Spain
-survey	part des abonnés par pays	builder
+survey	part des abonnés par pays	Percentage of rows where subscribed is true, by country, top 10
 retail	total quantity by category	Sum of quantity by category, top 10
 retail	quantity by region in 2025	Sum of quantity by region where order_date is 2025, top 10
 retail	total quantity in March 2025	Sum of quantity where order_date is 2025-03

@@ -127,22 +127,36 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
     ("or", None, "es", "o, u"),
     ("or", None, "fr", "ou"),
     ("row", None, "en", "rows, row, records, record, responses, response, respondents, respondent, entries, people"),
-    ("row", None, "es", "filas, fila, registros, registro, respuestas, respuesta, personas"),
-    ("row", None, "fr", "lignes, ligne, enregistrements, reponses, reponse, personnes"),
+    ("row", None, "es", "filas, fila, registros, registro, respuestas, respuesta, personas, encuestados, encuestadas"),
+    ("row", None, "fr", "lignes, ligne, enregistrements, reponses, reponse, personnes, repondants"),
+    ("share", "part", "en", "percentage, percentages, percent, pct, proportion, share, fraction"),
+    ("share", "part", "es", "porcentaje, porcentajes, por ciento, proporcion"),
+    ("share", "part", "fr", "pourcentage, pourcentages, pour cent, proportion, part"),
+    ("share", "rate", "en", "rate"),
+    ("share", "rate", "es", "tasa"),
+    ("share", "rate", "fr", "taux"),
+    ("share", "split", "en", "breakdown, distribution, split"),
+    ("share", "split", "es", "desglose, distribucion, reparto"),
+    ("share", "split", "fr", "repartition, ventilation, distribution"),
+    # More verbs of a percentage are in services/ask_share.py; these ones
+    # count only with a condition after them ("live in Germany").
+    ("verb", None, "en", "who, come, comes, came, live, lives, lived, use, uses, used"),
+    ("verb", None, "es", "vive, viven, viene, vienen, usa, usan, esta, estan"),
+    ("verb", None, "fr", "vit, vivent, habite, habitent, vient, viennent, utilise, utilisent"),
     ("stop", None, "en", "the, a, an, of, is, are, what, show, me, and, s"),
     ("stop", None, "es", "el, la, los, las, de, del, que, cual, muestra, y"),
     ("stop", None, "fr", "le, les, des, du, de, quel, quelle, montre, moi, et"),
     ("filler", None, "en", "which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were"),
-    ("filler", None, "en", "all, give, tell, compare, answered, responded, please"),
+    ("filler", None, "en", "all, give, tell, compare, answered, responded, please, there are, there is"),
     ("filler", None, "es", "es, son, fue, hay, tiene, tienen, cuales, dame, muestrame, compara, un, una, lo, su, sus"),
-    ("filler", None, "es", "ni, respondieron, por favor"),
+    ("filler", None, "es", "ni, respondieron, por favor, que hay"),
     ("filler", None, "fr", "est, sont, ont, il, y a, l, d, un, une, quels, quelles, qui, donne, ni"),
     ("filler", None, "fr", "ont repondu, s il vous plait"),
 ]
 
 # A word of these roles that is also a label of the file has two readings.
 # The other roles are plain words of a sentence and win, as they always did.
-YIELDS_TO_LABELS = frozenset({"ne", "or", "when", "filler", "super", "common", "most", "every", "age", "aged", "to"})
+YIELDS_TO_LABELS = frozenset({"ne", "or", "when", "filler", "super", "share", "verb", "common", "most", "every", "age", "aged", "to"})
 
 # A number with letters stuck to it ("1990s", "10k") is one word, not that number.
 TOKEN = re.compile(r"\d{4}-\d{2}(?:-\d{2})?(?!\d)|\d+(?:\.\d+)?(?!['’]?[^\W_])|\d+['’][^\W_]+|[^\W_]+|[<>]=?")

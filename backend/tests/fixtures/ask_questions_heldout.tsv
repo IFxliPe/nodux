@@ -9,7 +9,7 @@ survey	nps by channel since August 2026	Average of nps by channel where submitte
 survey	average nps until June 2026	Average of nps where submitted_at <= 2026-06
 survey	average age across countries	Average of age by country, top 10
 survey	total monthly spend in France by channel	Sum of monthly_spend by channel where country is France, top 10
-survey	how many men use the app	builder
+survey	how many men use the app	Number of rows where gender is male and channel is app
 survey	average nps per region	builder
 survey	satisfaction gap between men and women	builder
 survey	average happy customers by country	builder

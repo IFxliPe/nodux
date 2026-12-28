@@ -116,7 +116,8 @@ def test_word_lists_are_clean():
     assert clash == set(SHARED_WITH_KEYWORDS)
     labels = [name for group in LABEL_GROUPS for name in group]
     assert len(labels) == len(set(labels))
-    assert not {name for name in labels if fold_words(name) in KEYWORDS}
+    # "usa" is also a Spanish verb: in a file with that country it is the country
+    assert {name for name in labels if fold_words(name) in KEYWORDS} == {"usa"}
 
 
 @pytest.mark.parametrize(

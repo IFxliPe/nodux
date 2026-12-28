@@ -23,8 +23,9 @@ from pydantic import ValidationError
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft, ReadAs
 from app.schemas.explore import FilterClause
-from app.services.ask_names import AskColumn, Names, is_additive, is_gender_name, is_quantity
+from app.services.ask_names import AskColumn, Names, is_additive, is_gender_name, is_label_word, is_quantity
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
+from app.services.ask_share import ShareReader, mark_predicate, settle_words
 from app.services.ask_time import BareMonth, Moment, Period, TimeRange, is_year, read_time
 from app.services.ask_words import (
     KEYWORDS,
@@ -52,7 +53,7 @@ _IN_WORDS = frozenset({("in",), ("en",)})
 # "Plus de réponses", with rows after it, ranks: it is no comparison.
 _MORE_OF = frozenset({("plus", "de"), ("moins", "de")})
 # Words that may change nothing: every other word must be used.
-NOT_USED_OK = frozenset({"row", "stop", "filler"})
+NOT_USED_OK = frozenset({"row", "stop", "filler", "verb"})
 # Stopwords that lead to a date: "sales of 2025", "ventas de marzo".
 _OF_WORDS = frozenset({("of",), ("de",), ("del",), ("du",)})
 _LEADS_TO_DATE = frozenset({"intro", "when", "between"})
@@ -85,6 +86,7 @@ class _Item:
     words: tuple[str, ...]
     used: bool = False  # it changed the query
     read_as: ReadAs | None = None  # not written as in the file
+    predicate: bool = False  # after the verb of a percentage: "... are in Germany"
     short_id: bool = False  # an identifier named without its code word ("order" for order_id)
 
     @property
@@ -96,7 +98,7 @@ def _tokens(text: str, percent_names: bool) -> list[str]:
     """Folded words; "où" (where) is told apart from "ou" (or) before folding.
 
     A sign that changes the question becomes a word: "!=" is "not", and one
-    Ask can't use ("-3", "~Germany", "% of women") is an unknown word.
+    Ask can't use ("-3", "~Germany") is an unknown word.
     """
     text = unicodedata.normalize("NFC", text)
     for sign, word in _SIGNS:
@@ -148,6 +150,8 @@ class _Matcher:
             if form in self.by_words:
                 return _Item("column", self.by_words[form], span)
         keyword, matches = KEYWORDS.get(span), self.values.get(span)
+        if keyword is not None and keyword.role == "verb" and matches is not None and is_label_word(span):
+            keyword = None  # "USA": the country, not the Spanish verb
         if keyword is not None and (matches is None or keyword.role not in YIELDS_TO_LABELS):
             return _Item(keyword.role, keyword, span)
         if matches is not None:
@@ -204,6 +208,8 @@ class _Matcher:
             named = next(filter(None, map(self.named, longer)), None)
             if named is not None:
                 return named  # "gasto mensual"
+        if exact is not None and exact.role == "verb":  # "usa" is a verb in Spanish and also a country
+            return self.translated_label(exact.words) or exact
         if exact is not None:
             return exact
         ways = (self.close, self.translated_label, self.named)
@@ -219,7 +225,7 @@ def _leads_to_date(items: list[_Item]) -> bool:
     """Whether a bare year or month may follow: "in", "since", "of", a date column."""
     if items and items[-1].role == "stop" and items[-1].words in _OF_WORDS:
         return True
-    said = [item for item in items if item.role not in ("stop", "filler")][-2:]
+    said = [item for item in items if item.role not in ("stop", "filler", "verb")][-2:]
     if not said:
         return False
     if said[-1].role == "period":  # "between March and May"
@@ -285,7 +291,7 @@ def _arg(item: _Item) -> str | None:
     return item.arg.arg if isinstance(item.arg, Keyword) else None
 
 
-class _Assembler:
+class _Assembler(ShareReader):
     """Turn the scanned items (stopwords and fillers removed) into a draft.
 
     Each handler marks what it used; `blocked` means a word can be read in two
@@ -301,6 +307,7 @@ class _Assembler:
         self.group_by: list[str] = []
         self.time_grain: str | None = None
         self.filters: list[FilterClause] = []
+        self.places: list[list[int]] = []  # the items each filter comes from
         self.sort: str | None = None
         self.limit: int | None = None
         self.read_as: list[ReadAs] = []
@@ -315,12 +322,18 @@ class _Assembler:
             handler = getattr(self, f"_on_{item.role}", None)
             if handler is not None:
                 handler(k, item)
-        self._highest()
-        self._measure()
-        self._leftovers()
-        self._check()
-        self._default_agg()
-        self._check_agg()
+                self.places += [[k] for _ in self.filters[len(self.places) :]]
+        share = next((k for k, item in enumerate(self.items) if item.role == "share"), None)
+        if share is not None:
+            self._read_share(share)
+            self._check()
+        else:
+            self._highest()
+            self._measure()
+            self._leftovers()
+            self._check()
+            self._default_agg()
+            self._check_agg()
         return QueryDraft(
             agg=self.agg,
             column=self.column,
@@ -329,6 +342,7 @@ class _Assembler:
             filters=self.filters,
             sort=self.sort,
             limit=self.limit,
+            share=self.share,
         )
 
     # -- one handler per role -------------------------------------------
@@ -387,7 +401,7 @@ class _Assembler:
         elif target.role == "grain":
             target.used = True
             self._group_by_time(_arg(target))
-        elif target.role not in ("agg", "super"):
+        elif target.role not in ("agg", "super", "share"):
             self.blocked = True  # "by" followed by nothing to group by
 
     def _group_by_time(self, grain: Grain) -> None:
@@ -605,7 +619,7 @@ class _Assembler:
         if before is None:
             return False
         is_gender = before.role == "value" and before.arg is not None and is_gender_name(before.arg[0])
-        return is_gender or before.role in ("row", "aged")
+        return is_gender or before.role in ("row", "aged", "share")
 
     def _years_follow(self, k: int) -> bool:
         after = self.at(k + 1)
@@ -670,6 +684,7 @@ class _Assembler:
                 labels = clause.value if isinstance(clause.value, list) else [clause.value]
                 if label not in labels:
                     self.filters[index] = FilterClause(column=column, op="in", value=[*labels, label])
+                    self.places[index].append(k)
                 return
         self.filters.append(FilterClause(column=column, op="eq", value=label))
 
@@ -800,6 +815,10 @@ class _Assembler:
 
     # -- helpers ----------------------------------------------------------
 
+    def _add(self, k: int, clause: FilterClause) -> None:
+        self.filters.append(clause)
+        self.places.append([k])
+
     def _group(self, name: str) -> None:
         if name not in self.group_by:
             self.group_by.append(name)
@@ -901,7 +920,9 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     matcher = _Matcher(columns)
     scanned = _scan(_tokens(text[:MAX_QUESTION_CHARS], any("%" in c.name for c in columns)), matcher)
     language = _language(scanned)
-    items = [item for item in scanned if item.role not in ("stop", "filler")]
+    settle_words(scanned, matcher)
+    mark_predicate(scanned)
+    items = [item for item in scanned if item.role not in ("stop", "filler", "verb")]
 
     assembler = _Assembler(items, matcher)
     draft = assembler.run()

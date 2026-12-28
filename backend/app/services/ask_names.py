@@ -78,10 +78,13 @@ CONCEPTS: dict[str, tuple[str, ...]] = {
 SHARED_WITH_KEYWORDS = frozenset(CONCEPTS["monthly"] + CONCEPTS["annual"])
 
 # They describe another word: "monthly nps" does not name monthly_spend.
-DESCRIBING_WORDS = frozenset({"unit", "unitario", "unitaria", "unitaire", *CONCEPTS["monthly"], *CONCEPTS["annual"]})
+_UNIT_WORDS = frozenset({"unit", "unitario", "unitaria", "unitaire"})
+DESCRIBING_WORDS = frozenset({*_UNIT_WORDS, *CONCEPTS["monthly"], *CONCEPTS["annual"]})
 
 # Measures that people add up, unless the name also says it is a rate or an average.
 _ADDITIVE = ("=quantity", "=sales", "=revenue", "=amount", "=profit")
+# Averaged when a question says nothing, but a percentage of their total makes sense.
+_SHARED_TOTALS = ("=spend", "=budget", "=income", "=cost", "=population")
 _NOT_ADDITIVE_WORDS = frozenset({
     "rate", "ratio", "percent", "percentage", "pct", "margin", "per", "tasa", "porcentaje", "margen", "por",
     "taux", "pourcentage", "marge", "par",
@@ -178,6 +181,18 @@ def is_additive(name: str) -> bool:
     return not means.isdisjoint(_ADDITIVE)
 
 
+def can_be_shared(name: str) -> bool:
+    """Whether a part of the total makes sense: units or a budget, not a price or a rating."""
+    if is_additive(name):
+        return True
+    words = name_words(name)
+    means = frozenset().union(*map(_meanings, words))
+    averaged = any((keyword := KEYWORDS.get((word,))) is not None and keyword.arg == "mean" for word in words)
+    if averaged or "%" in name or "=price" in means or not (_NOT_ADDITIVE_WORDS | _UNIT_WORDS).isdisjoint(words):
+        return False
+    return not means.isdisjoint(_SHARED_TOTALS)
+
+
 def is_quantity(name: str) -> bool:
     return is_additive(name) and any("=quantity" in _meanings(word) for word in name_words(name))
 
@@ -202,7 +217,10 @@ def _name(column: str) -> _Name:
         if _is_stop(word) or word.isdigit():
             continue
         is_code = word in CODE_WORDS or (at == len(words) - 1 and word in CODE_LAST_WORDS)
-        is_keyword = (word,) in KEYWORDS and word not in SHARED_WITH_KEYWORDS
+        keyword = KEYWORDS.get((word,))
+        is_keyword = (
+            keyword is not None and word not in SHARED_WITH_KEYWORDS and keyword.role not in ("share", "verb")
+        )
         if is_code or not word.isalpha() or is_keyword:
             complete = False
             continue
@@ -228,6 +246,11 @@ def _fits(span: Sequence[frozenset[str]], name: _Name) -> bool:
 
 def is_gender_name(column: str) -> bool:
     return any("=gender" in key for key in _name(column).keys)
+
+
+def is_label_word(words: tuple[str, ...]) -> bool:
+    """A country or a gender, in any of the three languages."""
+    return words in _GROUP_OF
 
 
 class Names:

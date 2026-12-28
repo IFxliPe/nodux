@@ -33,6 +33,7 @@ def read_list(name: str) -> list[tuple[str, str, str]]:
 
 
 QUESTIONS = read_list("ask_questions.tsv")
+SHARES = read_list("ask_shares.tsv")  # percentages (M24)
 
 
 @lru_cache
@@ -55,13 +56,13 @@ def wrong_answers(lines) -> list[str]:
 
 
 def test_no_wrong_answer():
-    wrong = wrong_answers(QUESTIONS)
+    wrong = wrong_answers([*QUESTIONS, *SHARES])
     assert not wrong, f"{len(wrong)} wrong:\n" + "\n".join(wrong)
 
 
 @pytest.mark.parametrize("file", sorted({file for file, _, _ in QUESTIONS}))
 def test_an_unknown_word_opens_the_builder(file):
-    for name, question, _ in QUESTIONS:
+    for name, question, _ in [*QUESTIONS, *SHARES]:
         if name != file or outcome(file, question) == BUILDER:
             continue
         words = question.split()
@@ -101,6 +102,11 @@ def test_names_with_keywords(question, expected):
 
 @pytest.mark.parametrize(("file", "question", "expected"), QUESTIONS, ids=[q for _, q, _ in QUESTIONS])
 def test_every_question(file, question, expected):
+    assert outcome(file, question) == expected
+
+
+@pytest.mark.parametrize(("file", "question", "expected"), SHARES, ids=[q for _, q, _ in SHARES])
+def test_every_share(file, question, expected):
     assert outcome(file, question) == expected
 
 
@@ -211,8 +217,8 @@ def test_a_rank_of_a_labelled_count():
         ("average nps ~Germany", BUILDER),
         ("average nps for spend over 1.000", BUILDER),  # one thousand, or one?
         ("average nps for spend over 50 %", "Average of nps where monthly_spend > 50"),
-        ("% of people in Germany", BUILDER),
-        ("women % by country", BUILDER),
+        ("% of people in Germany", "Percentage of rows where country is Germany"),
+        ("women % by country", "Percentage of rows where gender is female, by country, top 10"),
         ("how many women by country %", BUILDER),
     ],
 )
