@@ -82,7 +82,7 @@ Run them on the deployed URLs before sharing the link.
 
 The web app is live before the API: until the API is deployed, a typed percentage (also the example button) opens the builder as before, and a percentage made in the builder is refused with a sentence.
 
-- [ ] Before the API deploy (API still v0.18.0; en at 1440 px, es at 390 px): the samples open, Ask answers, a typed percentage opens the builder, README link on 73 rows, 0 console errors.
+- [x] Before the API deploy (2026-12-28, API still v0.18.0; en at 1440 px, es at 390 px): the three samples open, Ask answers, a typed percentage opens the builder with no figure, README link on 73 rows, 0 console errors.
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-28): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50-60 ms, CLS 0.
 - [ ] Health reports `0.19.0`.
 - [ ] Live `/query` for the six questions of the table in the M24 spec = plain Python on the CSVs.
