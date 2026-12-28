@@ -35,7 +35,7 @@ The response:
 | `language` | `en`, `es` or `fr` for a question; `null` for a `query`. |
 | `recognised`, `unknown` | Words that were understood or not. |
 | `read_as` | What the question left open and Ask assumed (see "What the answer says"). `[]` for a `query`. Missing from a backend older than v0.18.0. |
-| `result` | `{columns, rows, rows_used}`. `null` for `needs_builder`. |
+| `result` | `{columns, rows, rows_used, rows_missing}`. `null` for `needs_builder`. |
 | `chart_hint` | `number`, `bar`, `line` or `table`. |
 
 ## Query format
@@ -43,7 +43,7 @@ The response:
 ```
 {measure: {agg: count|sum|mean|median|min|max|distinct, column?},
  group_by: [col]?, time_grain?, filters: [{column, op: eq|ne|gt|gte|lt|lte|between|in, value}],
- sort?: asc|desc, limit?: 1..50}
+ sort?: asc|desc, limit?: 1..50, share?: {part: [filter]}}
 ```
 
 Rules (checked before anything runs; a broken rule gives 422 `invalid_query`):
@@ -64,6 +64,19 @@ How it runs:
 - A time series is in date order. It keeps the empty periods between the first and the last: `0` for counts, `null` for other aggregations. `sort` and `limit` do not apply.
 - Chart hint: no group gives `number`; a time grain gives `line`; one group gives `bar`; two groups give `table`.
 - Numbers are rounded to 4 decimals. Counts are whole numbers.
+
+### Percentages
+
+`share` turns a count, a sum or a count of different values into a percentage (v0.19.0).
+
+- **With a part** (`{part: [filter, ...]}`, at most 5): the rows that match the part, out of the rows of each group, or out of all rows without a group. "Percentage of women by country" is women out of the people of each country.
+- **Without a part** (`{part: []}`): each group out of all the groups together, also those the limit leaves out. It needs exactly one group.
+- The query filters and the explorer filters make the whole smaller; the part is counted inside it.
+- `result.columns` ends in `part`, `whole` and `percentage`. The percentage is the last column, as the value of every answer. Sort and limit work on it.
+- **Missing cells.** A row with no value in a column of the part or of a group is in neither number. `rows_used` counts the rows of the 100 %, `rows_missing` the rows left out. The share block of the Dashboard shows missing rows as a group of their own instead, so the two differ when cells are missing.
+- An empty whole gives `null`, never 0 %. A period with no rows has part 0, whole 0 and no percentage.
+- A sum needs values of zero or more: with a negative one among the rows used, the answer is 422 `invalid_share`.
+- Refused with `invalid_query`: a percentage of an average, median, minimum or maximum; no part and no group, or two groups; no part with `distinct` (an order with two categories would count twice); a part on a column that is also a group.
 
 ## Parser
 
@@ -114,12 +127,16 @@ Every gender and number of a word counts (`totale`, `medias`, `cuántas`). The e
 | to its last day | until, till, up to | hasta | jusqu'à |
 | filter words | in, where, for, with, from, among | en, donde, con, para | dans, où, avec, pour, chez |
 | or | or | o, u | ou |
-| rows | rows, records, responses, respondents, entries, people | filas, registros, respuestas, personas | lignes, enregistrements, réponses, personnes |
+| percentage | percentage, percent, pct, proportion, share, fraction, `%` | porcentaje, por ciento, proporción | pourcentage, pour cent, proportion, part |
+| rate of a yes/no column | rate | tasa | taux |
+| split into groups | breakdown, distribution, split | desglose, distribución, reparto | répartition, ventilation, distribution |
+| verbs, before a condition | who, come, came, live, lived, use, used | vive, viene, usa, está | vit, habite, vient, utilise |
+| rows | rows, records, responses, respondents, entries, people | filas, registros, respuestas, personas, encuestados | lignes, enregistrements, réponses, personnes, répondants |
 
 Fillers change nothing and are the only words that may stay unused, with the rows words:
 
-- `the, a, an, of, is, are, what, show, me, and, which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were, all, give, tell, compare, answered, responded, please`
-- `el, la, los, las, de, del, que, cual, cuales, muestra, muestrame, dame, y, es, son, fue, hay, tiene, tienen, compara, un, una, lo, su, sus, ni, respondieron, por favor`
+- `the, a, an, of, is, are, what, show, me, and, which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were, all, give, tell, compare, answered, responded, please, there are, there is, are there, is there`
+- `el, la, los, las, de, del, que, cual, cuales, muestra, muestrame, dame, y, es, son, fue, hay, tiene, tienen, compara, un, una, lo, su, sus, ni, respondieron, por favor, que hay`
 - `le, les, des, du, de, quel, quelle, quels, quelles, montre, moi, et, est, sont, ont, il, y a, l, d, un, une, qui, donne, ni, ont repondu, s il vous plait`
 
 The language is the one with the most keyword hits. A tie goes to English, then Spanish.
@@ -222,11 +239,26 @@ The language is the one with the most keyword hits. A tie goes to English, then 
 - A month without a year is accepted when the file has that month in one year only. The answer says which.
 - The column is a date column named right before, else the first date column with such periods. Without one, the builder opens.
 
+**Percentages**
+
+- What is counted follows the percentage word: rows (`respondents`, or nothing), the sum of a column that can be added up (`units`, `sales`, a spend, a budget), or different values of an identifier (`orders`). Prices, unit costs, rates, ratings and ages open the builder.
+- **A verb splits the question**: before it is the whole, after it is the part. `What percentage of women are in Germany` is the Germans among the women. Verbs are also `is, was, have, that` and the like in the three languages.
+- **Without a verb**, `women in Germany` is the women among the people of Germany. The whole needs `in`, `where`, `among`, `for`, a period or an excluding word. `Women from Germany`, `women over 40`, `women between 20 and 30` and `women with nps over 8` have two readings, so the builder opens.
+- `Percentage of respondents from Germany`: the condition is the part.
+- A period is the whole when another condition is the part: `percentage of women in June 2026`.
+- `In Germany, what percentage are women`, `women percentage by country`: what is before the percentage word.
+- **With a group**, a part gives the percentage inside each group; no part gives the split of the whole. A condition after the group is the whole (`by channel in Germany`); before it (`respondents from Germany by channel`) the builder opens.
+- `Breakdown of women by country` is where the women are: its conditions are the whole.
+- `Which country has the highest share of women` and `top 3 countries by percentage of women` order the groups by the percentage. With `highest share of units in Electronics` the builder opens: the units of each product in Electronics, or the Electronics units of each product?
+- `Percentage of spend over 50` opens the builder: a share of the rows, or of the money?
+- The part is always one column. `Average rate` and `average share` look for a column with that word (`interest_rate`).
+- Outside a percentage the verbs change nothing: `how many people live in Germany`. With no condition after it, a verb is an unknown word.
+
 ### When a question is answered
 
 A question is answered only when:
 
-- **every word was used**, names rows or is a filler. A word Ask does not know may change the question ("growth", "percentage"), so it is never skipped;
+- **every word was used**, names rows or is a filler. A word Ask does not know may change the question ("growth", "versus"), so it is never skipped;
 - no word has two readings;
 - the draft is a complete, valid query.
 
@@ -248,7 +280,7 @@ Otherwise the answer is `needs_builder`: no number, and the builder is filled in
 
 ### Checks
 
-`backend/tests/fixtures/ask_questions.tsv` holds 133 questions in the three languages with the sentence each one must give, or `builder`. `ask_questions_heldout.tsv` holds 60 more, written before the parser of v0.18.0 and first run when it was finished. No line of either may give another sentence. A second test adds an unknown word to every answered question and expects the builder.
+`backend/tests/fixtures/ask_questions.tsv` holds 133 questions in the three languages with the sentence each one must give, or `builder`. `ask_questions_heldout.tsv` holds 60 more, written before the parser of v0.18.0 and first run when it was finished. No line of either may give another sentence. `ask_shares.tsv` (106) and `ask_shares_heldout.tsv` (46) do the same for percentages (v0.19.0). A second test adds an unknown word to every answered question and expects the builder.
 
 ## Safety
 
@@ -277,6 +309,11 @@ Otherwise the answer is `needs_builder`: no number, and the builder is filled in
 | satisfacción promedio por país | Average of satisfaction by country, top 10 |
 | gasto mensual de las mujeres mayores de 40 | Average of monthly_spend where gender is female and age > 40 |
 | nps moyen hors Canada et Mexique | Average of nps where country is not Canada and country is not Mexico |
+| what share of respondents use the app | Percentage of rows where channel is app |
+| percentage of women in Germany | Percentage of rows where gender is female, among rows where country is Germany |
+| what percentage of women are in Germany | Percentage of rows where country is Germany, among rows where gender is female |
+| tasa de suscripción por país | Percentage of rows where subscribed is true, by country, top 10 |
+| répartition des réponses par pays | Percentage of rows, by country, top 10 |
 | average satisfaction growth by country | The builder opens |
 
 ## Later

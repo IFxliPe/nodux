@@ -51,6 +51,9 @@ def read(question: str, columns=SURVEY):
         ("quel pourcentage des femmes habite en Allemagne", [GERMANY], [WOMEN]),
         ("part des femmes en Allemagne", [WOMEN], [GERMANY]),
         ("taux d'abonnement en Allemagne", [SUBSCRIBED], [GERMANY]),
+        ("what percentage of women is there in Germany", [WOMEN], [GERMANY]),
+        ("percentage of women who responded in Germany", [WOMEN], [GERMANY]),
+        ("what percentage of women responded in June 2026", [("submitted_at", "eq", "2026-06")], [WOMEN]),
     ],
 )
 def test_part_and_whole(question, part, whole):
@@ -159,3 +162,100 @@ def test_file_names_win_over_share_words():
 )
 def test_what_can_be_shared(name, expected):
     assert can_be_shared(name) is expected
+
+
+def grouped(question: str):
+    """(part, whole, groups, sort, limit) of a percentage, or None for the builder."""
+    query = parse_question(question, SURVEY).query
+    if query is None:
+        return None
+    return clauses(query.share.part), clauses(query.filters), query.group_by, query.sort, query.limit
+
+
+BY_COUNTRY = ([WOMEN], [], ["country"], None, None)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("percentage of women by country", BY_COUNTRY),
+        ("what percentage of respondents are women in each country", BY_COUNTRY),
+        ("women percentage by country", BY_COUNTRY),
+        ("percentage by country of women", None),  # women out of a country, or women split by country?
+        ("percentage of women per month", ([WOMEN], [], ["submitted_at"], None, None)),
+        ("monthly percentage of women", ([WOMEN], [], ["submitted_at"], None, None)),
+        ("percentage of women by country and channel", ([WOMEN], [], ["country", "channel"], None, None)),
+        ("percentage of women in Germany by channel", ([WOMEN], [GERMANY], ["channel"], None, None)),
+        ("percentage of women by channel in Germany", ([WOMEN], [GERMANY], ["channel"], None, None)),
+        ("percentage of women by gender", None),
+    ],
+)
+def test_share_by_group(question, expected):
+    assert grouped(question) == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("percentage of respondents by country", ([], [], ["country"], None, None)),
+        ("breakdown of respondents by country", ([], [], ["country"], None, None)),
+        ("breakdown of women by country", ([], [WOMEN], ["country"], None, None)),  # where the women are
+        ("respondents by country in percent", ([], [], ["country"], None, None)),
+        ("percentage of monthly spend by country", ([], [], ["country"], None, None)),
+        ("share of responses per month", ([], [], ["submitted_at"], None, None)),
+        ("percentage of respondents by channel in Germany", ([], [GERMANY], ["channel"], None, None)),
+        ("percentage of respondents from Germany by channel", None),
+        ("percentage of respondents by country and channel", None),
+        ("percentage of orders by channel", None),
+        ("breakdown of respondents", None),
+        ("distribution of age", None),
+        ("women by country in percent", None),
+    ],
+)
+def test_split(question, expected):
+    assert grouped(question) == expected
+
+
+@pytest.mark.parametrize(
+    ("question", "sort", "limit"),
+    [
+        ("which country has the highest percentage of women", "desc", None),
+        ("country with the lowest share of women", "asc", None),
+        ("top 3 countries by percentage of women", "desc", 3),
+        ("highest percentage of women by country", "desc", None),
+        ("qué país tiene el mayor porcentaje de mujeres", "desc", None),
+        ("quel pays a la plus faible part de femmes", "asc", None),
+    ],
+)
+def test_ranks_of_shares(question, sort, limit):
+    assert grouped(question) == ([WOMEN], [], ["country"], sort, limit)
+
+
+@pytest.mark.parametrize(
+    "question", ["highest percentage of women", "top 3 percentage of women", "highest percentage of women by month"]
+)
+def test_a_rank_needs_groups(question):
+    assert grouped(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "percentage of women between 20 and 30",  # as "women over 40"
+        "what percentage of monthly spend over 50 is from women",  # rows, or money?
+        "percentage of monthly spend over 50",
+        "which country has the highest share of respondents in the app",  # its people in the app, or the app's people?
+        "top 3 countries by percentage of monthly spend in the app",
+    ],
+)
+def test_odd_wordings_open_the_builder(question):
+    assert read(question) is None
+
+
+def test_odd_wordings_that_are_clear():
+    assert read("percentage of women between June and July 2026")[0] == [WOMEN]
+    assert read("percentage of nps over 8") == ([("nps", "gt", 8.0)], [])
+    assert read("which country has the highest percentage of people over 40") == ([OVER_40], [])
+    assert read("which country has the highest percentage of people who use the app") == ([APP], [])
+    query = parse_question("réponses de la part des femmes", SURVEY).query  # "from the women"
+    assert (query.share, clauses(query.filters)) == (None, [WOMEN])

@@ -133,6 +133,12 @@ def test_the_rows_after_in_are_still_the_rows(question):
     assert outcome("survey", question).startswith("Average of nps")
 
 
+def test_shares_heldout_no_wrong_answer():
+    # Written before the parser of M24; first run: 44 of 46 as expected, none wrong.
+    wrong = wrong_answers(read_list("ask_shares_heldout.tsv"))
+    assert not wrong, "\n".join(wrong)
+
+
 def test_heldout_no_wrong_answer():
     # Written before the parser of M23 and first run when it was finished:
     # 58 of 60 as expected, one asked, one wrong ("en ligne", fixed above).

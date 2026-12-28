@@ -27,6 +27,9 @@ _VERBS = frozenset(
         "es son fue que tiene tienen respondieron est sont ont qui"
     ).split()
 ) | {("ont", "repondu")}
+# "Women who responded" are just the women of the file.
+_RELATIVE = frozenset({("who",), ("that",), ("que",), ("qui",)})
+_RESPONDED = frozenset({("answered",), ("responded",), ("respondieron",), ("ont", "repondu")})
 _SKIPPED = ("stop", "filler", "verb")
 _CONDITIONS = ("value", "ne", "cmp", "age", "period", "when", "between")
 
@@ -58,9 +61,13 @@ def mark_predicate(items: list) -> None:
     """What comes after "percentage of <somebody> are ..." is said of them."""
     share = split = False
     said: list = []
-    for item in items:
+    for item, before, after in zip(items, [None, *items], [*items[1:], None], strict=False):
         if item.role == "share":
             share = True
+        elif item.words in _RELATIVE and after is not None and after.words in _RESPONDED:
+            continue
+        elif item.words in _RESPONDED and before is not None and before.words in _RELATIVE:
+            continue
         elif item.role == "verb" or item.words in _VERBS:
             names_a_filter = len(said) > 1 and said[-1].role == "column" and said[-2].role == "intro"
             split = split or (bool(said) and not names_a_filter)  # "where country is Germany"
@@ -121,6 +128,9 @@ class ShareReader:
             codes[0].used = True
             self.agg, self.column = "distinct", codes[0].arg.name
         self.agg = self.agg or "count"
+        subject = self.at(at + 1)
+        if self.agg == "count" and subject is not None and subject.role == "column" and can_be_shared(subject.arg.name):
+            self.blocked = True  # "percentage of spend over 50": of the rows, or of the money?
 
     def _share_groups(self, at: int) -> None:
         """"By country", or the country of "which country has the highest share"."""
@@ -183,6 +193,8 @@ class ShareReader:
                 between = self.items[first : places[-1]]
                 return "" if any(item.role == "intro" for item in between) else "part"  # "Canada in Germany"
             return "whole" if self._leads_to_whole(first) else ""
+        if self.sort is not None and self._lead(first) in _PLACE_WORDS:
+            return ""  # "which product has the highest share of units in Electronics"
         return "part" if group is None else ""  # "respondents from Germany by channel"
 
     def _subject_is_condition(self, at: int) -> bool:
@@ -205,4 +217,7 @@ class ShareReader:
         if item.role == "ne":
             after = self.at(k + 1)
             return item.words not in _PLAIN_NOT and not (after is not None and _is_yes_no(after))
-        return item.role in ("period", "when", "between") or self._lead(k) in _PLACE_WORDS
+        if item.role == "between":  # two dates, or the ages of the women?
+            following = self.at(k + 1)
+            return following is not None and following.role == "period"
+        return item.role in ("period", "when") or self._lead(k) in _PLACE_WORDS

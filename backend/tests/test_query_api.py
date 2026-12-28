@@ -257,3 +257,48 @@ def test_every_documented_example(client: TestClient) -> None:
         body = ask_sample(client, "survey", question)
         got = body["interpretation"] or "The builder opens"
         assert got == answer, question
+
+
+WOMEN = {"column": "gender", "op": "eq", "value": "female"}
+
+
+def test_percentage_from_a_question_and_from_a_query(client: TestClient) -> None:
+    asked = post(client, text="percentage of women in Germany").json()
+    assert asked["status"] == "answered", asked
+    assert asked["interpretation"] == "Percentage of rows where gender is female, among rows where country is Germany"
+    assert asked["query"]["share"] == {"part": [WOMEN]} == asked["draft"]["share"]
+    assert asked["result"] == {
+        "columns": ["part", "whole", "percentage"], "rows": [[35, 73, 47.9452]], "rows_used": 73, "rows_missing": 0,
+    }  # fmt: skip
+    built = post(client, query=json.dumps(asked["query"])).json()
+    assert built["result"] == asked["result"] and built["draft"] == asked["draft"]
+
+
+def test_explorer_filters_are_part_of_the_whole(client: TestClient) -> None:
+    germany = json.dumps([{"column": "country", "op": "eq", "value": "Germany"}])
+    body = post(client, text="percentage of women", filters=germany).json()
+    assert body["result"]["rows"] == [[35, 73, 47.9452]]
+
+
+def test_percentage_with_a_token(client: TestClient) -> None:
+    token = post(client, text="how many respondents").json()["table_token"]
+    form = {"table_token": (None, token), "text": (None, "subscription rate by country")}
+    body = client.post(URL, files=form).json()
+    assert body["result"]["rows"][0] == ["Mexico", 34, 54, 62.963]
+
+
+def test_builder_starts_as_a_percentage(client: TestClient) -> None:
+    body = post(client, text="percentage of subscribed women by country").json()
+    assert body["status"] == "needs_builder" and body["result"] is None
+    assert body["draft"]["share"] is not None and body["draft"]["group_by"] == ["country"]
+    plain = post(client, text="how many respondents").json()
+    assert plain["query"]["share"] is None and plain["result"]["rows_missing"] == 0
+
+
+def test_percentage_of_negative_values(client: TestClient) -> None:
+    content = b"team,profit\nred,5\nblue,-2\nred,7\nblue,4\n"
+    form = {"file": ("teams.csv", content, "text/csv")}
+    response = client.post(URL, files=form, data={"text": "percentage of profit by team"})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_share"
+    assert "profit" in response.json()["error"]["message"]
