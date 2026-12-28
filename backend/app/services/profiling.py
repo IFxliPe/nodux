@@ -165,6 +165,7 @@ def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
                 overridden=name in typed.overridden,
                 warnings=warnings,
                 derived_from=_derived_from(typed, name),
+                reading=list(typing.reading),
             )
         )
     return profiles

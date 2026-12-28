@@ -26,7 +26,7 @@ if str(BACKEND) not in sys.path:  # run as a script
 
 from app.services.profiling import build_profile  # noqa: E402
 from app.services.tabular import TableLimits, load_table  # noqa: E402
-from app.services.typing_rules import ROLE_OF, type_table  # noqa: E402
+from app.services.typing_rules import ROLE_OF, ColumnTyping, type_table  # noqa: E402
 from scripts.generate_messy_sample import build_messy_workbook  # noqa: E402
 
 SAMPLES = BACKEND.parent / "frontend" / "public" / "samples"
@@ -71,6 +71,13 @@ def forced_overrides(raw: bytes, filename: str, sheet: str | None) -> dict[str, 
     return overrides
 
 
+def _typing_record(typing: ColumnTyping) -> dict:
+    record = asdict(typing)
+    if not typing.reading:
+        record.pop("reading")
+    return record
+
+
 def golden_record(raw: bytes, filename: str, sheet: str | None, overrides: dict[str, str] | None = None) -> dict:
     try:
         loaded = load_table(raw, filename, LIMITS, sheet)
@@ -82,6 +89,9 @@ def golden_record(raw: bytes, filename: str, sheet: str | None, overrides: dict[
     profile.pop("table_token", None)
     profile.pop("table_expires_in", None)
     profile.pop("fingerprint", None)  # set by the API, like the token fields
+    for column in profile["columns"]:
+        if not column["reading"]:  # M22: only a column read by a new rule has notes
+            column.pop("reading")
     return {
         "loaded": {
             "sheet": loaded.sheet,
@@ -91,7 +101,7 @@ def golden_record(raw: bytes, filename: str, sheet: str | None, overrides: dict[
             "notices": [notice.model_dump(mode="json") for notice in loaded.notices],
         },
         "typed": {
-            column: {**asdict(typed.typing[column]), "values": [repr(v) for v in typed.frame[column].tolist()]}
+            column: {**_typing_record(typed.typing[column]), "values": [repr(v) for v in typed.frame[column].tolist()]}
             for column in frame.columns
         },
         "profile": profile,

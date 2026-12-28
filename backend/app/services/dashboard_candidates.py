@@ -19,6 +19,9 @@ MAX_KEY_DIMENSIONS = 4
 MAX_MEASURES = 6
 DIM_MIN = 2
 DIM_MAX = 30
+# Columns with more values (countries, cities) can be chosen, never picked by
+# default: a block shows the most frequent ones and folds the rest into Other.
+DIM_OFFER_MAX = 1000
 SCALE_MAX_DISTINCT = 11
 MIN_GROUP_ROWS = 5
 ASSOCIATION_MIN = 0.3
@@ -249,10 +252,14 @@ def chosen_measures(typed: TypedTable, chosen: list[str]) -> list[str]:
     return list(chosen)
 
 
+def _has_many_values(typed: TypedTable, column: str) -> bool:
+    return typed.frame[column].nunique(dropna=True) > DIM_MAX
+
+
 def _ranked_options(
     typed: TypedTable, measures: list[str], scorer: EtaScorer
 ) -> list[tuple[str, str, bool]]:
-    options = [(name, typed.typing[name].kind) for name in dimensions_of(typed, DIM_MAX)]
+    options = [(name, typed.typing[name].kind) for name in dimensions_of(typed, DIM_OFFER_MAX)]
     options += [(name, "scale") for name in measures_of(typed) if is_scale(typed, name)]
 
     brackets = typed.derived.brackets
@@ -263,10 +270,11 @@ def _ranked_options(
 
     order = {option: i for i, option in enumerate(options)}
     weak = {option: is_weak(typed, option[0]) for option in options}
+    many = {option: _has_many_values(typed, option[0]) for option in options}
     added = {option: option[1] != "scale" and option[0] in typed.calculated for option in options}
     ranked = sorted(
         options,
-        key=lambda option: (not added[option], option[1] == "scale", weak[option], -best(option), order[option]),
+        key=lambda option: (not added[option], many[option], option[1] == "scale", weak[option], -best(option), order[option]),
     )
     return [(name, kind, weak[(name, kind)]) for name, kind in ranked]
 
@@ -278,6 +286,7 @@ def key_options(typed: TypedTable, scorer: EtaScorer | None = None) -> list[tupl
     rating scales come after them (a scale against another scale repeats
     their Spearman association). Weak dimensions (M15b) come after every
     other dimension; a measure's own brackets do not count as a score.
+    Columns with more than DIM_MAX values (M22) close the list.
     Calculated dimensions (M20) come before all others.
     """
     scorer = scorer or EtaScorer(typed)
@@ -335,5 +344,5 @@ def select_keys(
     if chosen:
         dimensions = _chosen_dimensions(options, chosen, time, room)
     else:
-        dimensions = [(name, kind) for name, kind, _ in options[:room]]
+        dimensions = [(name, kind) for name, kind, _ in options if not _has_many_values(typed, name)][:room]
     return KeyColumns(dimensions=dimensions, measures=measures or key_measures(typed), time=time)

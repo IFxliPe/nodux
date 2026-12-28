@@ -56,6 +56,9 @@ class DerivedLink(BaseModel):
     relation: Literal["bracket", "code"]
 
 
+ReadingCode = Literal["code", "year", "month", "zone_dropped", "no_answer_words"]
+
+
 class ColumnProfile(BaseModel):
     name: str
     kind: ColumnKind
@@ -72,6 +75,8 @@ class ColumnProfile(BaseModel):
     overridden: bool
     warnings: list[str]
     derived_from: list[DerivedLink] = []
+    # Rules beyond plain reading that decided this column (M22); empty for a type the visitor chose.
+    reading: list[ReadingCode] = []
 
 
 class DatasetWarning(BaseModel):

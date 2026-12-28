@@ -364,3 +364,29 @@ def test_choice_keeps_dimensions():
     assert auto.dimensions[0] == ("g", "category")
     assert user.measures == ["m8"]
     assert (user.dimensions, user.time) == (auto.dimensions, auto.time)
+
+
+def test_many_values_are_offered_last_and_never_picked():
+    # M22: 40 towns explain the measure better than two regions, yet the block
+    # would show ten of them and a big "Other": offered, not picked
+    rows = 400
+    data = {
+        "town": [f"T{i % 40}" for i in range(rows)],
+        "region": ["north", "south"] * (rows // 2),
+        "x": [f"{i % 40}.5" for i in range(rows)],
+    }
+    options = key_options(typed(data))
+    assert [name for name, _, _ in options] == ["region", "town"]
+    assert [name for name, _ in select_keys(typed(data)).dimensions] == ["region"]
+    assert [name for name, _ in select_keys(typed(data), chosen=["town"]).dimensions] == ["town"]
+    only = {"town": data["town"], "x": data["x"]}
+    assert select_keys(typed(only)).dimensions == []
+
+
+def test_over_a_thousand_values_are_not_offered():
+    def table(distinct):
+        rows = distinct * 6
+        return typed({"name": [f"N{i % distinct}" for i in range(rows)], "x": [f"{i % 7}.5" for i in range(rows)]})
+
+    assert [name for name, _, _ in key_options(table(1000))] == ["name"]
+    assert key_options(table(1001)) == []

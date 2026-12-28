@@ -107,6 +107,8 @@ A code is an `id` when it is nearly unique (the rule of today) and otherwise a c
 
 Text is also a category when at most 20 % of its values are distinct and they are 40 characters long at most on average. Today's rules (50 distinct values, or 5 %) stay.
 
+The Dashboard offers dimensions with up to 1,000 values in its dialog (30 before). Those with more than 30 are last in the list and never picked by default: the block shows the most frequent values and folds the rest into Other, which says little when all countries have the same number of rows (found while building).
+
 ### No-answer words
 
 For numbers only: `n.c.`, `nc`, `n.d.`, `nd`, `n/d`, `s/d`, `n.r.`, `nr`, `nsp`, `ns/nc`, `sin dato`, `sin datos`, `no data`, `missing`, `unknown`, `inconnu`, `desconocido`, `?`, `.`, `..`, `...`, `--`, `---`, `*`, and Excel's error texts. A column is a number when 95 % of the values that are not such words are numbers, and at least half of all present values are. The words are read as missing and counted with the values that could not be read. In a column that is not a number they stay as they are: "NSP" is an answer in a survey.

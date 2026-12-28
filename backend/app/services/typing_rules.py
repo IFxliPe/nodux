@@ -119,6 +119,7 @@ class ColumnTyping:
     # "flex:<order>[:zone]" (date_reader.py)
     date_format: str | None = None
     ambiguous_dates: bool = False
+    reading: tuple[str, ...] = ()  # notes for the profile: schemas.explore.ReadingCode
 
     @property
     def finest(self) -> Grain:
@@ -362,15 +363,17 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
             count - round(reading.rate * count),
             date_format=_flex_format(reading),
             ambiguous_dates=reading.ambiguous,
+            reading=("zone_dropped",) if reading.zone_dropped else (),
         )
     months = month_rate(present)
     if months >= PARSE_RATE:
-        return ColumnTyping("date", count - round(months * count), date_format=MONTH_FORMAT)
+        return ColumnTyping("date", count - round(months * count), date_format=MONTH_FORMAT, reading=("month",))
 
     separator = _vote_separator(present)
     numbers, marker = _numbers(present, separator)
     parsed = numbers.dropna()
     numeric = len(parsed) / count >= PARSE_RATE
+    words: tuple[str, ...] = ()
     if not numeric:
         answers = _without_no_answer(present)
         if NO_ANSWER_MIN_NUMBERS * count <= len(answers) < count:
@@ -378,28 +381,32 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
             numbers, marker = _numbers(answers, separator)
             parsed = numbers.dropna()
             numeric = len(parsed) >= max(PARSE_RATE * len(answers), NO_ANSWER_MIN_NUMBERS * count)
+            words = ("no_answer_words",) if numeric else ()
     integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
 
     if integral and is_year_name(name) and bool(parsed.between(MIN_YEAR, MAX_YEAR).all()):
-        return ColumnTyping("date", count - len(parsed), date_format=YEAR_FORMAT)
+        return ColumnTyping("date", count - len(parsed), date_format=YEAR_FORMAT, reading=("year", *words))
 
     code = integral and (is_code_name(name) or has_leading_zero(present))
+    note = ("code",) if code else ()
     unique_ratio = distinct / count
     if unique_ratio >= ID_UNIQUE_RATIO and count >= ID_MIN_PRESENT:
-        if code or (integral and _ID_NAME.search("_".join(name_words(name)))):
-            return ColumnTyping("id", 0)
+        if integral and _ID_NAME.search("_".join(name_words(name))):
+            return ColumnTyping("id", 0)  # a plain identifier needs no note
+        if code:
+            return ColumnTyping("id", 0, reading=note)
         if not numeric and present.str.len().mean() <= ID_MAX_MEAN_LENGTH:
             return ColumnTyping("id", 0)
 
     if numeric and not code:
         kind = "integer" if integral else "number"
-        return ColumnTyping(kind, count - len(parsed), decimal_separator=separator)
+        return ColumnTyping(kind, count - len(parsed), decimal_separator=separator, reading=words)
 
     if distinct <= CATEGORY_MAX_DISTINCT or unique_ratio <= CATEGORY_MAX_RATIO:
-        return ColumnTyping("category", 0)
+        return ColumnTyping("category", 0, reading=note)
     if unique_ratio <= REPEATED_MAX_RATIO and present.str.len().mean() <= REPEATED_MAX_LENGTH:
-        return ColumnTyping("category", 0)
-    return ColumnTyping("id" if code else "text", 0)
+        return ColumnTyping("category", 0, reading=note)
+    return ColumnTyping("id" if code else "text", 0, reading=note)
 
 
 def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:
