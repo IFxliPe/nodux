@@ -159,6 +159,24 @@ test.describe("dashboard power tools", () => {
     await expect(page.locator('[data-block^="pin:"]')).toHaveCount(0);
   });
 
+  test("Ask dock offers the total and pins it", async ({ page }) => {
+    await openSample(page, "Customer survey");
+    const dock = page.getByRole("region", { name: "Ask this dashboard" });
+    await dock.getByRole("textbox", { name: "Ask this dashboard" }).fill("age by country where nps over 5");
+    await dock.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(dock.getByRole("heading", { level: 4 })).toHaveText("Average of age by country where nps > 5, top 10");
+    await expect(dock.getByTestId("read-as")).toContainText("average used.");
+    await dock.getByRole("button", { name: "Show the total" }).click();
+    await expect(dock.getByRole("heading", { level: 4 })).toHaveText("Sum of age by country where nps > 5, top 10");
+    await expect(dock.getByTestId("read-as")).toHaveCount(0);
+    await dock.getByRole("button", { name: "Pin to dashboard" }).click();
+    const pin = blocks(page).first();
+    await expect(pin).toHaveAttribute("data-block", /^pin:/);
+    await expect(pin.getByRole("heading", { name: "age by country where nps over 5" })).toBeVisible();
+    await expect(pin.getByRole("heading", { name: "Sum of age by country where nps > 5, top 10" })).toBeVisible();
+    await expect(pin.getByRole("button", { name: /^Show the/ })).toHaveCount(0);
+  });
+
   test("presentation", async ({ page }) => {
     await openSample(page, "Customer survey");
     const present = page.getByRole("button", { name: "Present", exact: true });

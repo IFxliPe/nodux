@@ -4,8 +4,9 @@
  * missing items. Column names and values are shown exactly as written.
  */
 
-import type { AskQuery, QueryResponse } from "@/lib/api/askTypes";
+import type { AskQuery, QueryResponse, ReadAs } from "@/lib/api/askTypes";
 import type { FilterClause } from "@/lib/api/exploreTypes";
+import { formatMonth } from "@/lib/format";
 import { fill, type AppMessages } from "@/lib/i18n/app";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -63,6 +64,32 @@ export function describeQuery(query: AskQuery, t: AppMessages): string {
 export function interpretationText(response: QueryResponse, t: AppMessages, locale: Locale): string {
   if (locale === "en" || response.query === null) return response.interpretation ?? "";
   return describeQuery(response.query, t);
+}
+
+function readAsLine({ code, words, value }: ReadAs, t: AppMessages, locale: Locale): string | null {
+  const a = t.ask;
+  if (code === "agg") return value === "sum" ? a.readAggSum : value === "mean" ? a.readAggMean : null;
+  if (code === "month") return fill(a.readAs, { words, value: formatMonth(value, locale) });
+  return ["column", "label", "age"].includes(code) ? fill(a.readAs, { words, value }) : null;
+}
+
+/** What Ask assumed about the question; the line on average or total goes last. */
+export function readAsLines(response: QueryResponse, t: AppMessages, locale: Locale): string[] {
+  const notes = response.read_as ?? [];
+  const isAgg = (note: ReadAs) => note.code === "agg";
+  const lines = [...notes.filter((n) => !isAgg(n)), ...notes.filter(isAgg)]
+    .map((note) => readAsLine(note, t, locale))
+    .filter((line) => line !== null);
+  return [...new Set(lines)];
+}
+
+/** The same query with the total for the average, or the reverse, when the question named neither. */
+export function otherAgg(response: QueryResponse): AskQuery | null {
+  const { query } = response;
+  if (query === null || !response.read_as?.some((note) => note.code === "agg")) return null;
+  const { agg, column } = query.measure;
+  if (agg !== "mean" && agg !== "sum") return null;
+  return { ...query, measure: { agg: agg === "mean" ? "sum" : "mean", column } };
 }
 
 /** A missing builder item in the app language; an unknown item is shown as is. */

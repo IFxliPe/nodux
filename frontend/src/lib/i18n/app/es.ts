@@ -397,7 +397,7 @@ export const appEs: AppMessages = {
   ask: {
     formAria: "Hacer una pregunta",
     label: "Haz una pregunta sobre este archivo",
-    hint: "En inglés, español o francés. Python calcula cada número.",
+    hint: "En inglés, español o francés. Python calcula cada número y no se salta ninguna palabra.",
     placeholder: "p. ej. promedio de satisfaction por country",
     submit: "Preguntar",
     tryLabel: "Prueba",
@@ -411,6 +411,12 @@ export const appEs: AppMessages = {
     explorerFilter: "Filtro del explorador: {filter}",
     questionFilter: "Filtro de la pregunta: {filter}",
     ignored: "Palabras ignoradas: {words}",
+    /** What Ask assumed about the question (docs/ASK.md, `read_as`). */
+    readAs: "«{words}» leído como {value}.",
+    readAggMean: "La pregunta no dice «promedio» ni «total»: se usó el promedio.",
+    readAggSum: "La pregunta no dice «promedio» ni «total»: se usó el total.",
+    showTotal: "Ver el total",
+    showAverage: "Ver el promedio",
     noRows: "Ninguna fila coincide con esta pregunta.",
     computedOn: "Calculado por Python sobre {n} filas",
     edit: "Editar",

@@ -25,6 +25,8 @@ type Reply =
   | { state: "builder" }
   | { state: "answered"; response: Answered; question: string; clauses: FilterClause[]; allRows: boolean };
 
+type DockRequest = { ask: AskInput; question: string; clauses: FilterClause[]; allRows: boolean };
+
 /** "Ask this dashboard": a question under the dashboard filters (when they
  * can be sent), its answer, and "Pin to dashboard". */
 export const AskDock = forwardRef<
@@ -45,17 +47,17 @@ export const AskDock = forwardRef<
   const id = useId();
   const [text, setText] = useState("");
   const [reply, setReply] = useState<Reply | null>(null);
-  const [request, setRequest] = useState<{ text: string; clauses: FilterClause[]; allRows: boolean } | null>(null);
+  const [request, setRequest] = useState<DockRequest | null>(null);
   const [pinned, setPinned] = useState(false);
 
   useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
-    const ask: AskInput = { text: request.text };
-    askDataset(source.file, { sheet: source.sheet, overrides: source.overrides, filters: request.clauses }, ask, controller.signal)
+    const { ask, question, clauses, allRows } = request;
+    askDataset(source.file, { sheet: source.sheet, overrides: source.overrides, filters: clauses }, ask, controller.signal)
       .then((response) => {
         if (!isAnswered(response)) setReply({ state: "builder" });
-        else setReply({ state: "answered", response, question: request.text, clauses: request.clauses, allRows: request.allRows });
+        else setReply({ state: "answered", response, question, clauses, allRows });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -75,7 +77,7 @@ export const AskDock = forwardRef<
     setText(trimmed);
     setPinned(false);
     setReply({ state: "loading" });
-    setRequest({ text: trimmed, clauses: clauses ?? [], allRows: clauses === null });
+    setRequest({ ask: { text: trimmed }, question: trimmed, clauses: clauses ?? [], allRows: clauses === null });
   };
   const [seen, setSeen] = useState<number | null>(null);
   if (incoming && incoming.n !== seen) {
@@ -146,6 +148,11 @@ export const AskDock = forwardRef<
               response={reply.response}
               explorerFilters={reply.clauses}
               onEdit={onOpenAsk}
+              onRun={(query) => {
+                // The card stays until the other figure arrives, under the same filters.
+                setPinned(false);
+                setRequest({ ask: { query }, question: reply.question, clauses: reply.clauses, allRows: reply.allRows });
+              }}
               titleId={`${id}-answer`}
               heading="h4"
               actions={

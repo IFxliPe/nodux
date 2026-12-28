@@ -402,7 +402,7 @@ export const appEn = {
   ask: {
     formAria: "Ask a question",
     label: "Ask a question about this file",
-    hint: "English, Spanish or French. Python computes every number.",
+    hint: "English, Spanish or French. Python computes every number, and no word is skipped.",
     placeholder: "e.g. average satisfaction by country",
     submit: "Ask",
     tryLabel: "Try",
@@ -416,6 +416,12 @@ export const appEn = {
     explorerFilter: "Explorer filter: {filter}",
     questionFilter: "Question filter: {filter}",
     ignored: "Ignored words: {words}",
+    /** What Ask assumed about the question (docs/ASK.md, `read_as`). */
+    readAs: "“{words}” read as {value}.",
+    readAggMean: "No “average” or “total” in the question: average used.",
+    readAggSum: "No “average” or “total” in the question: total used.",
+    showTotal: "Show the total",
+    showAverage: "Show the average",
     noRows: "No rows match this question.",
     computedOn: "Computed by Python on {n} rows",
     edit: "Edit",

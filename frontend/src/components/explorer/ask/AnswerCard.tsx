@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-import type { QueryResponse, QueryResult } from "@/lib/api/askTypes";
+import type { AskQuery, QueryResponse, QueryResult } from "@/lib/api/askTypes";
 import type { FilterClause } from "@/lib/api/exploreTypes";
 import { describeFilter } from "@/lib/explore/filters";
 import { formatCount, formatNumber } from "@/lib/format";
@@ -14,11 +14,14 @@ import { useAppText } from "@/lib/i18n/app/useAppText";
 import { LineChart } from "../charts/LineChart";
 import { TableView } from "../charts/TableView";
 import { AnswerBars } from "./AnswerBars";
+import { ReadAsList } from "./ReadAsList";
 
 type Props = {
   response: QueryResponse & { status: "answered"; result: QueryResult; interpretation: string };
   explorerFilters: FilterClause[];
   onEdit(): void;
+  /** Runs the query again with the average or the total Ask did not choose; no button without it. */
+  onRun?(query: AskQuery): void;
   /** Unique heading id when several answers share a page (dashboard pins). */
   titleId?: string;
   /** Heading level: the dashboard nests answers under block titles. */
@@ -82,11 +85,13 @@ export function AnswerCard({
   response,
   explorerFilters,
   onEdit,
+  onRun,
   titleId = "ask-answer-title",
   heading: Heading = "h3",
   actions,
 }: Props) {
   const { t, locale } = useAppText();
+  const title = useRef<HTMLHeadingElement>(null);
   const { result, chart_hint: hint } = response;
   const interpretation = interpretationText(response, t, locale);
   const valueName = result.columns[result.columns.length - 1];
@@ -97,7 +102,7 @@ export function AnswerCard({
 
   return (
     <section aria-labelledby={titleId} className="border border-line bg-surface px-4 py-4 sm:px-5">
-      <Heading id={titleId} className="font-semibold">
+      <Heading id={titleId} ref={title} tabIndex={-1} className="font-semibold">
         {interpretation}
       </Heading>
       {(explorerFilters.length > 0 || queryFilters.length > 0) && (
@@ -114,6 +119,16 @@ export function AnswerCard({
           ))}
         </ul>
       )}
+      <ReadAsList
+        response={response}
+        onRun={
+          onRun &&
+          ((query) => {
+            onRun(query);
+            title.current?.focus(); // the button goes away with the new answer
+          })
+        }
+      />
       {response.unknown.length > 0 && (
         <p className="mt-2 text-small text-fg-mute">
           {fill(t.ask.ignored, { words: response.unknown.join(", ") })}

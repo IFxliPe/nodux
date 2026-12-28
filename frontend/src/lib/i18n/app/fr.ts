@@ -401,7 +401,7 @@ export const appFr: AppMessages = {
   ask: {
     formAria: "Poser une question",
     label: "Posez une question sur ce fichier",
-    hint: "En anglais, espagnol ou français. Python calcule chaque nombre.",
+    hint: "En anglais, espagnol ou français. Python calcule chaque nombre et aucun mot n’est ignoré.",
     placeholder: "ex. moyenne de satisfaction par country",
     submit: "Demander",
     tryLabel: "Essayez",
@@ -415,6 +415,12 @@ export const appFr: AppMessages = {
     explorerFilter: "Filtre de l’explorateur\u202f: {filter}",
     questionFilter: "Filtre de la question\u202f: {filter}",
     ignored: "Mots ignorés\u202f: {words}",
+    /** What Ask assumed about the question (docs/ASK.md, `read_as`). */
+    readAs: "«\u202f{words}\u202f» lu comme {value}.",
+    readAggMean: "La question ne dit ni «\u202fmoyenne\u202f» ni «\u202ftotal\u202f»\u202f: moyenne utilisée.",
+    readAggSum: "La question ne dit ni «\u202fmoyenne\u202f» ni «\u202ftotal\u202f»\u202f: total utilisé.",
+    showTotal: "Voir le total",
+    showAverage: "Voir la moyenne",
     noRows: "Aucune ligne ne correspond à cette question.",
     computedOn: "Calculé par Python sur {n} lignes",
     edit: "Modifier",

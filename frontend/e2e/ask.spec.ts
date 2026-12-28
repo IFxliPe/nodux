@@ -13,6 +13,22 @@ function countryCount(country: string): number {
   return rows.filter((row) => row.split(",")[index] === country).length;
 }
 
+/** Rows of the survey CSV by column name; comment, the last column, is left out. */
+function surveyRows(): Record<string, string>[] {
+  const [header, ...rows] = readFileSync(SURVEY, "utf8").trim().split(/\r?\n/);
+  const names = header.split(",").slice(0, -1);
+  return rows.map((row) => {
+    const cells = row.split(",");
+    return Object.fromEntries(names.map((name, i) => [name, cells[i]]));
+  });
+}
+
+/** The mean as the card shows it: 2 decimals, no trailing zeros. */
+function mean(rows: Record<string, string>[], column: string): string {
+  const values = rows.map((row) => row[column]).filter((value) => value !== "").map(Number);
+  return String(Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(2)));
+}
+
 async function openAsk(page: Page, theme: "light" | "dark" = "light") {
   await page.addInitScript((t) => localStorage.setItem("nodux-theme", t), theme);
   await page.goto("/upload");
@@ -51,7 +67,7 @@ test.describe("Ask", () => {
 
   test("partial question opens the pre-filled builder", async ({ page }) => {
     await openAsk(page);
-    await ask(page, "satisfaction by country");
+    await ask(page, "satisfaction vs nps by country");
     await expect(page.getByText("I understood part of this question. Complete it below.")).toBeVisible();
     await expect(answerHeading(page)).toHaveCount(0);
     await expect(page.getByTestId("ask-number")).toHaveCount(0);
@@ -62,6 +78,49 @@ test.describe("Ask", () => {
     await builder.getByLabel("Aggregation").selectOption("mean");
     await builder.getByRole("button", { name: "Run" }).click();
     await expect(answerHeading(page)).toHaveText("Average of satisfaction by country, top 10");
+  });
+
+  test("an excluding word excludes", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "average nps without Germany");
+    await expect(answerHeading(page)).toHaveText("Average of nps where country is not Germany");
+    const others = surveyRows().filter((row) => row.country !== "" && row.country !== "Germany");
+    await expect(page.getByTestId("ask-number")).toHaveText(mean(others, "nps"));
+    await expect(page.getByTestId("read-as")).toHaveCount(0);
+  });
+
+  test("says how it read a word that is not in the file", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "how many women in Germany");
+    const women = surveyRows().filter((row) => row.gender === "female" && row.country === "Germany");
+    await expect(page.getByTestId("ask-number")).toHaveText(String(women.length));
+    await expect(page.getByTestId("read-as")).toHaveText("“women” read as female.");
+  });
+
+  test("a question without average or total gets one, and offers the other", async ({ page }) => {
+    const errors = collectErrors(page);
+    await openAsk(page);
+    await ask(page, "satisfaction by country");
+    await expect(answerHeading(page)).toHaveText("Average of satisfaction by country, top 10");
+    await expect(page.getByTestId("read-as")).toContainText(
+      "No “average” or “total” in the question: average used.",
+    );
+    await page.getByRole("button", { name: "Show the total" }).click();
+    await expect(answerHeading(page)).toHaveText("Sum of satisfaction by country, top 10");
+    await expect(answerHeading(page)).toBeFocused();
+    await expect(page.getByTestId("read-as")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Show the/ })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("a word it does not know opens the builder, without a figure", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "average satisfaction growth by country");
+    await expect(page.getByText("Not understood: growth")).toBeVisible();
+    await expect(page.getByRole("form", { name: "Query builder" })).toBeVisible();
+    await expect(answerHeading(page)).toHaveCount(0);
+    await expect(page.getByTestId("ask-number")).toHaveCount(0);
   });
 
   test("Edit re-runs an answer with an 'is one of' filter", async ({ page }) => {
@@ -98,7 +157,8 @@ test.describe("Ask", () => {
       await openAsk(page, theme);
       await ask(page, "average satisfaction by country");
       await expect(answerHeading(page)).toBeVisible();
-      await ask(page, "satisfaction by country");
+      await ask(page, "gasto vs nps");
+      await expect(page.getByTestId("read-as")).toHaveText("“gasto” read as monthly_spend.");
       await expect(page.getByRole("form", { name: "Query builder" })).toBeVisible();
       await expectNoSeriousA11yViolations(page);
       await expectNoHorizontalScroll(page);
@@ -130,6 +190,31 @@ test.describe("Ask answer across pages and languages", () => {
     await expect(page.getByLabel("Ask a question about this file")).toBeVisible();
     await expect(answerHeading(page)).toHaveCount(0);
   });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`Spanish question with Spanish names and a date in words, ${theme} theme`, async ({ page }) => {
+      await page.addInitScript((value) => {
+        localStorage.setItem("nodux-locale", "es");
+        localStorage.setItem("nodux-theme", value);
+      }, theme);
+      await page.goto("/upload");
+      await page.getByRole("button", { name: "Probar Encuesta de clientes" }).click();
+      const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
+      await nav.getByRole("button", { name: "Preguntar" }).click();
+      await page.getByLabel("Haz una pregunta sobre este archivo").fill("satisfacción por país desde junio de 2026");
+      await page.getByRole("search").getByRole("button", { name: "Preguntar" }).click();
+      await expect(answerHeading(page)).toHaveText(
+        "Promedio de satisfaction por country donde submitted_at >= 2026-06, 10 primeros",
+      );
+      const lines = page.getByTestId("read-as").getByRole("listitem");
+      await expect(lines).toHaveCount(2);
+      await expect(lines.first()).toHaveText("«pais» leído como country.");
+      await expect(lines.last()).toContainText("La pregunta no dice «promedio» ni «total»: se usó el promedio.");
+      await expect(lines.last().getByRole("button", { name: "Ver el total" })).toBeVisible();
+      await expectNoSeriousA11yViolations(page);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 
   test("Spanish: Ask page, examples and answer title speak Spanish", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));

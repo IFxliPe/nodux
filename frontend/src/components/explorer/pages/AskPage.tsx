@@ -12,6 +12,7 @@ import { useAppText } from "@/lib/i18n/app/useAppText";
 
 import { AnswerCard } from "../ask/AnswerCard";
 import { AskBox } from "../ask/AskBox";
+import { ReadAsList } from "../ask/ReadAsList";
 import { QueryBuilder } from "../ask/QueryBuilder";
 
 export type AskPageProps = {
@@ -116,6 +117,7 @@ export function AskPage({ file, sheet, overrides, filters, columns, answer, onAn
               response={response}
               explorerFilters={answer.filters}
               onEdit={() => openBuilder(response.query ? fromDraft(draftOf(response.query)) : emptyBuilder())}
+              onRun={onRunQuery}
             />
           ) : (
             <section aria-labelledby="ask-partial-title" className="border border-line px-4 py-4 sm:px-5">
@@ -132,6 +134,7 @@ export function AskPage({ file, sheet, overrides, filters, columns, answer, onAn
                   {fill(t.ask.notUnderstood, { words: response.unknown.join(", ") })}
                 </p>
               )}
+              <ReadAsList response={response} />
             </section>
           )}
         </div>

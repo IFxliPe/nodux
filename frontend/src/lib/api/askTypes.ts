@@ -45,6 +45,14 @@ export interface QueryResult {
   rows_used: number;
 }
 
+/** One thing Ask assumed about a question: `words` as typed (no accents), read as `value`. */
+export interface ReadAs {
+  /** column, label, agg, month or age today; an unknown code is not shown. */
+  code: string;
+  words: string;
+  value: string;
+}
+
 export interface QueryResponse {
   /** Set when the server keeps the parsed table in memory (M15a). */
   table_token?: string | null;
@@ -57,6 +65,8 @@ export interface QueryResponse {
   language: "en" | "es" | "fr" | null;
   recognised: string[];
   unknown: string[];
+  /** Empty for a query; missing from a backend older than v0.18.0. */
+  read_as?: ReadAs[];
   result: QueryResult | null;
   chart_hint: ChartHint | null;
 }
@@ -71,6 +81,7 @@ export function isQueryResponse(value: unknown): value is QueryResponse {
   if (value.status !== "answered" && value.status !== "needs_builder") return false;
   if (!isObject(value.draft) || typeof value.confidence !== "number") return false;
   if (!Array.isArray(value.recognised) || !Array.isArray(value.unknown)) return false;
+  if (value.read_as !== undefined && !Array.isArray(value.read_as)) return false;
   if (value.status === "answered") {
     const result = value.result;
     return (
