@@ -2,8 +2,9 @@
 
 No LLM and nothing is executed. The text is split into words; each word
 is matched against the keywords (services/ask_words.py), the file's own
-column names (exact, then difflib at 0.85 for words of 3+ letters) and the
-labels of category columns (exact only). The result is a QueryDraft; a query
+column names (exact, then difflib at 0.85 for words of 3+ letters, then part
+of a name or another language, services/ask_names.py) and the labels of
+category columns (exact, then countries and genders in another language). The result is a QueryDraft; a query
 is returned only when every word was used, names rows or is a filler. A word
 Ask does not know may change the question ("without Germany"), so it is never
 skipped: the guided builder opens instead. Rules: docs/ASK.md.
@@ -18,8 +19,9 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from app.core.errors import AppError
-from app.schemas.ask import AskQuery, QueryDraft
+from app.schemas.ask import AskQuery, QueryDraft, ReadAs
 from app.schemas.explore import FilterClause
+from app.services.ask_names import AskColumn, Names
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
 from app.services.ask_words import (
     KEYWORDS,
@@ -34,7 +36,7 @@ from app.services.ask_words import (
 )
 from app.services.explore import coarser
 from app.services.profiling import value_label
-from app.services.typing_rules import ColumnKind, Grain, TypedTable, is_code_name
+from app.services.typing_rules import CODE_LAST_WORDS, CODE_WORDS, TypedTable, is_code_name
 
 MAX_QUESTION_CHARS = 300
 MAX_VALUES = 200
@@ -49,14 +51,6 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 
 
-@dataclass(frozen=True)
-class AskColumn:
-    name: str
-    kind: ColumnKind
-    values: tuple[str, ...] = ()  # distinct labels, category/boolean only
-    finest: Grain = "day"  # year and month columns have no finer period
-
-
 @dataclass
 class ParsedQuestion:
     draft: QueryDraft
@@ -65,6 +59,7 @@ class ParsedQuestion:
     language: Language
     recognised: list[str]
     unknown: list[str]
+    read_as: list[ReadAs]  # what Ask assumed, shown on the answer
 
 
 @dataclass
@@ -73,6 +68,8 @@ class _Item:
     arg: object
     words: tuple[str, ...]
     used: bool = False  # it changed the query
+    read_as: ReadAs | None = None  # not written as in the file
+    short_id: bool = False  # an identifier named without its code word ("order" for order_id)
 
     @property
     def text(self) -> str:
@@ -100,6 +97,7 @@ def ask_columns(typed: TypedTable) -> list[AskColumn]:
 class _Matcher:
     def __init__(self, columns: Sequence[AskColumn]) -> None:
         self.columns = {c.name: c for c in columns}
+        self.names = Names(columns)
         self.by_words: dict[tuple[str, ...], AskColumn] = {}
         for column in columns:
             self.by_words.setdefault(fold_words(column.name), column)
@@ -133,7 +131,43 @@ class _Matcher:
             return None
         candidates = self.fuzzy.get(len(span), {})
         found = difflib.get_close_matches(" ".join(span), list(candidates), n=1, cutoff=FUZZY_CUTOFF)
-        return _Item("column", candidates[found[0]], span) if found else None
+        if not found:
+            return None
+        column = candidates[found[0]]
+        # "customer" is close to CustomerID, but names it without "id"
+        short_id = is_code_name(column.name) and CODE_WORDS.union(CODE_LAST_WORDS).isdisjoint(span)
+        return self._column(span, column.name, short_id) if short_id else _Item("column", column, span)
+
+    def _column(self, span: tuple[str, ...], name: str, short_id: bool) -> _Item:
+        note = ReadAs(code="column", words=" ".join(span), value=name)
+        return _Item("column", self.columns[name], span, read_as=note, short_id=short_id)
+
+    def named(self, span: tuple[str, ...]) -> _Item | None:
+        """Part of a name or another language; "unknown" when two columns fit."""
+        match = self.names.column(span)
+        if match is None:
+            return None
+        return self._column(span, match.column, match.short_id) if match.column else _Item("unknown", None, span)
+
+    def translated_label(self, span: tuple[str, ...]) -> _Item | None:
+        found = self.names.label(span)
+        if found is None:
+            return None
+        return _Item("value", found, span, read_as=ReadAs(code="label", words=" ".join(span), value=found[1]))
+
+    def read(self, words: tuple[str, ...], at: int) -> _Item | None:
+        """The longest reading at this position, the file's own words first."""
+        spans = [words[at : at + length] for length in range(min(MAX_SPAN, len(words) - at), 0, -1)]
+        exact = next(filter(None, map(self.exact, spans)), None)
+        if exact is None or exact.role not in ("column", "value"):
+            longer = [span for span in spans if len(span) > (len(exact.words) if exact else 1)]
+            named = next(filter(None, map(self.named, longer)), None)
+            if named is not None:
+                return named  # "gasto mensual"
+        if exact is not None:
+            return exact
+        ways = (self.close, self.translated_label, self.named)
+        return next((item for way in ways for item in map(way, spans) if item is not None), None)
 
 
 def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
@@ -141,22 +175,11 @@ def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
     items: list[_Item] = []
     i = 0
     while i < len(words):
-        item = None
-        for length in range(min(MAX_SPAN, len(words) - i), 0, -1):
-            item = matcher.exact(words[i : i + length])
-            if item is not None:
-                break
-        if item is None:
-            for length in range(min(MAX_SPAN, len(words) - i), 0, -1):
-                item = matcher.close(words[i : i + length])
-                if item is not None:
-                    break
+        item = matcher.read(words, i)
         if item is None:
             word = words[i]
-            if _DATE.match(word) or _NUMBER.match(word):
-                item = _Item("literal", word, (word,))
-            else:
-                item = _Item("unknown", None, (word,))
+            is_literal = _DATE.match(word) or _NUMBER.match(word)
+            item = _Item("literal", word, (word,)) if is_literal else _Item("unknown", None, (word,))
         items.append(item)
         i += len(item.words)
     return items
@@ -464,6 +487,10 @@ class _Assembler:
             self.blocked = True  # "top" of nothing
         if self.agg == "distinct" and self.column in self.group_by:
             self.blocked = True
+        if self.agg in ("mean", "median") and any(
+            item.short_id and item.arg.name in self.group_by for item in self.items
+        ):
+            self.blocked = True  # "average per order": of its rows, or of the orders?
         if any(not item.used and item.role not in NOT_USED_OK for item in self.items):
             self.blocked = True
 
@@ -497,6 +524,7 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
         language=language,
         recognised=[i.text for i in recognised],
         unknown=[i.text for i in unknown],
+        read_as=[i.read_as for i in items if i.read_as is not None],
     )
 
 

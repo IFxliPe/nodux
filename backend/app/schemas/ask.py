@@ -77,6 +77,16 @@ class QueryDraft(BaseModel):
         )
 
 
+class ReadAs(BaseModel):
+    """One thing Ask assumed about a question; the answer shows it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: Literal["column", "label", "agg", "month", "age"]
+    words: str  # as folded in the question
+    value: str
+
+
 class QueryResult(BaseModel):
     columns: list[str]
     rows: list[list[str | int | float | None]]

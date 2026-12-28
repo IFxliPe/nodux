@@ -73,11 +73,17 @@ def test_phrases(text, expected, language):
     assert parsed.confidence >= 0.6
 
 
-def test_unknown_group_column_needs_builder():
+def test_group_column_in_another_language():
     parsed = parse_question("cuántas respuestas por canal", COLUMNS)
+    assert parsed.query == AskQuery.model_validate(_count(group_by=["channel"]))
+    assert parsed.language == "es"
+
+
+def test_unknown_group_column_needs_builder():
+    parsed = parse_question("cuántas respuestas por sucursal", COLUMNS)
     assert parsed.query is None
     assert parsed.draft.agg == "count"
-    assert "canal" in parsed.unknown
+    assert "sucursal" in parsed.unknown
     assert parsed.language == "es"
 
 
@@ -316,3 +322,49 @@ def test_a_word_that_is_also_a_label_needs_builder():
 def test_highest_group_is_not_the_maximum(text):
     # Every country has a 10: a maximum per country does not answer "which one".
     assert _ask(text) is None
+
+
+# ------------------------------------------- names in part, three languages
+
+
+def test_orders_are_counted_not_rows():
+    assert _ask("how many orders by channel") == _query(_distinct("order_id", group_by=["channel"]))
+    assert _ask("cuántos pedidos") == _query(_distinct("order_id"))
+
+
+def test_average_per_order_needs_builder():
+    # The average of the rows of an order is not the average of the orders.
+    assert _ask("average nps per order") is None
+    assert _ask("median nps por pedido") is None
+    assert _ask("total nps per order") == _query(_sum("nps", group_by=["order_id"]))
+    assert _ask("average nps by order_id") == _query(_mean("nps", group_by=["order_id"]))
+
+
+def test_read_as_names_what_was_translated():
+    parsed = parse_question("satisfacción media por país en Alemania", MORE_COLUMNS)
+    assert parsed.query is not None
+    assert [(r.code, r.words, r.value) for r in parsed.read_as] == [
+        ("column", "pais", "country"),
+        ("label", "alemania", "Germany"),
+    ]
+    assert parse_question("average satisfaction by country", MORE_COLUMNS).read_as == []
+
+
+def test_excluding_a_translated_label():
+    assert _ask("promedio de nps sin Alemania ni Canadá") == _query(
+        _mean("nps", filters=[NOT_GERMANY, NOT_CANADA])
+    )
+
+
+def test_file_names_win():
+    # A column called "May" and one called "Note" are columns, whatever the word lists say.
+    columns = [AskColumn("May", "number"), AskColumn("Without", "number"), AskColumn("country", "category", ("Peru",))]
+    assert parse_question("average may by country", columns).query == _query(_mean("May", group_by=["country"]))
+    assert parse_question("total without by country", columns).query == _query(_sum("Without", group_by=["country"]))
+
+
+def test_two_columns_share_the_word():
+    columns = [AskColumn("unit_price", "number"), AskColumn("sale_price", "number")]
+    parsed = parse_question("average price", columns)
+    assert parsed.query is None
+    assert parsed.unknown == ["price"]

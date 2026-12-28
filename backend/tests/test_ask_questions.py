@@ -21,6 +21,7 @@ FILES = {
     "panel": E2E_FILES / "panel-years.tsv",
     "orders": E2E_FILES / "orders.csv",
     "forms": E2E_FILES / "forms-fr.csv",
+    "messy": SAMPLES / "nodux-messy-sample-synthetic.xlsx",
 }
 BUILDER = "builder"
 
@@ -58,7 +59,7 @@ def test_no_wrong_answer():
     assert not wrong, f"{len(wrong)} wrong:\n" + "\n".join(wrong)
 
 
-@pytest.mark.parametrize("file", FILES)
+@pytest.mark.parametrize("file", sorted({file for file, _, _ in QUESTIONS}))
 def test_an_unknown_word_opens_the_builder(file):
     for name, question, _ in QUESTIONS:
         if name != file or outcome(file, question) == BUILDER:
@@ -67,3 +68,19 @@ def test_an_unknown_word_opens_the_builder(file):
         for at in range(len(words) + 1):
             text = " ".join([*words[:at], "zorgly", *words[at:]])
             assert outcome(file, text) == BUILDER, text
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("average satisfaction by country", "Average of Satisfaction (0-10) by Pays, top 10"),
+        ("how many women in Germany", "Number of rows where Genre is Femme and Pays is Allemagne"),
+        ("ingreso mensual promedio por región", "Average of Revenu mensuel (€) by Région, top 10"),
+        ("promedio de edad por género", "Average of Âge by Genre, top 10"),
+        ("average service", "Average of Q3 Service"),
+        ("average visits by channel without Spain", "Average of Visites / mois by Canal where Pays is not Espagne, top 10"),
+        ("average date", BUILDER),
+    ],
+)
+def test_french_file_in_english_and_spanish(question, expected):
+    assert outcome("messy", question) == expected
