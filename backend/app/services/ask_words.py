@@ -144,7 +144,8 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
 # The other roles are plain words of a sentence and win, as they always did.
 YIELDS_TO_LABELS = frozenset({"ne", "or", "when", "filler", "super", "common", "most", "every", "age", "aged", "to"})
 
-TOKEN = re.compile(r"\d{4}-\d{2}(?:-\d{2})?(?!\d)|\d+(?:\.\d+)?|[^\W_]+|[<>]=?")
+# A number with letters stuck to it ("1990s", "10k") is one word, not that number.
+TOKEN = re.compile(r"\d{4}-\d{2}(?:-\d{2})?(?!\d)|\d+(?:\.\d+)?(?!['’]?[^\W_])|\d+['’][^\W_]+|[^\W_]+|[<>]=?")
 
 
 @dataclass

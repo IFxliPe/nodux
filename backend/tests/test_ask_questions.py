@@ -102,3 +102,88 @@ def test_names_with_keywords(question, expected):
 @pytest.mark.parametrize(("file", "question", "expected"), QUESTIONS, ids=[q for _, q, _ in QUESTIONS])
 def test_every_question(file, question, expected):
     assert outcome(file, question) == expected
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "average nps in response",
+        "nps promedio en respuesta",
+        "nps moyen en réponse par country",
+        "monthly spend en ligne",
+        "number of women en ligne",
+    ],
+)
+def test_a_set_phrase_with_a_rows_word_is_not_the_rows(question):
+    # "En ligne" is "online": it asks for a part of the rows.
+    assert outcome("survey", question) == BUILDER
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["average nps in the responses", "average nps in people over 40", "nps moyen dans les réponses"],
+)
+def test_the_rows_after_in_are_still_the_rows(question):
+    assert outcome("survey", question).startswith("Average of nps")
+
+
+def test_heldout_no_wrong_answer():
+    # Written before the parser of M23 and first run when it was finished:
+    # 58 of 60 as expected, one asked, one wrong ("en ligne", fixed above).
+    wrong = wrong_answers(read_list("ask_questions_heldout.tsv"))
+    assert not wrong, "\n".join(wrong)
+
+
+@pytest.mark.parametrize(
+    ("file", "question"),
+    [
+        ("panel", "average lifeExp in the 1990s"),  # ten years, not 1990
+        ("panel", "average lifeExp since the 1970's"),
+        ("survey", "average nps for people in their 40s"),
+        ("survey", "average monthly spend over 40s"),
+        ("survey", "average nps of subscribed and not subscribed"),  # nobody is both
+        ("survey", "nps of people not subscribed and subscribed"),
+        ("survey", "people with nps"),  # those who gave one, or their average?
+        ("survey", "personas con satisfaction por country"),
+        ("survey", "les personnes avec nps"),
+    ],
+)
+def test_two_readings_open_the_builder(file, question):
+    assert outcome(file, question) == BUILDER
+
+
+def test_near_two_readings_are_answered():
+    assert outcome("survey", "average nps of people with satisfaction over 3") == (
+        "Average of nps where satisfaction > 3"
+    )
+    assert outcome("survey", "nps for people over 40") == "Average of nps where age > 40"
+    assert outcome("survey", "women's average nps") == "Average of nps where gender is female"
+    assert outcome("survey", "people with average nps by country") == "Average of nps by country, top 10"
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("how many electronics orders", "Distinct values of order_id where category is Electronics"),
+        ("how many Sports products in 2025", "Distinct values of product where category is Sports and order_date is 2025"),
+        ("number of Home and Beauty orders by region",
+         "Distinct values of order_id by region where category is one of Home, Beauty, top 10"),
+        ("how many electronics units", "Sum of quantity where category is Electronics"),
+        ("how many without Electronics orders", BUILDER),
+        ("how many Electronics unit price", BUILDER),
+    ],
+)  # fmt: skip
+def test_a_label_before_what_is_counted(question, expected):
+    assert outcome("retail", question) == expected
+
+
+def test_a_yes_no_word_before_what_is_counted():
+    assert outcome("survey", "how many subscribed countries") == (
+        "Distinct values of country where subscribed is true"
+    )
+
+
+def test_a_rank_of_a_labelled_count():
+    assert outcome("survey", "which country has the highest number of women") == (
+        "Number of rows by country where gender is female, top 10"
+    )

@@ -2,7 +2,7 @@
 
 Ask turns a question typed in English, Spanish or French into a structured
 query. Python runs the query on the uploaded file. There is no LLM, no paid
-service and nothing is stored: every request re-sends the file.
+service and nothing is saved.
 
 When the question is not fully understood, no number is shown. The answer is
 `needs_builder`, and the guided builder opens with what was understood.
@@ -13,7 +13,7 @@ When the question is not fully understood, no number is shown. The answer is
 
 | Field | Required | Meaning |
 |---|---|---|
-| `file` | yes | The CSV or XLSX file (same limits as `/explore`). |
+| `file` | one of | The file (same limits as `/explore`), or `table_token` from an earlier answer, or `sample` with the id of a public sample. |
 | `sheet` | no | XLSX sheet name. |
 | `overrides` | no | Column type changes, JSON object (as `/profile`). |
 | `calculated` | no | Calculated columns, JSON list (`docs/METRICS.md`, "Calculated columns"). A question names them like any other column: "average revenue by weekday". |
@@ -31,9 +31,10 @@ The response:
 | `query` | The query that ran (`null` for `needs_builder`). |
 | `draft` | What was understood. Every field is optional. The builder starts from it. |
 | `interpretation` | One English sentence, for example "Average of satisfaction by country, top 10". The web app shows it as is in English; in Spanish and French it builds the same sentence from `query` (`frontend/src/lib/ask/describe.ts`). |
-| `confidence` | 0 to 1 (see below). 1.0 when a `query` was sent. |
+| `confidence` | 0 to 1: the share of words that were understood. 1.0 when a `query` was sent. It decides nothing (see "When a question is answered"). |
 | `language` | `en`, `es` or `fr` for a question; `null` for a `query`. |
 | `recognised`, `unknown` | Words that were understood or not. |
+| `read_as` | What the question left open and Ask assumed (see "What the answer says"). `[]` for a `query`. Missing from a backend older than v0.18.0. |
 | `result` | `{columns, rows, rows_used}`. `null` for `needs_builder`. |
 | `chart_hint` | `number`, `bar`, `line` or `table`. |
 
@@ -66,69 +67,187 @@ How it runs:
 
 ## Parser
 
-The text is folded (lower case, no accents) and split into words. Dates (`YYYY-MM-DD`) and numbers stay one word. At each position, the longest span (up to 6 words) is tried in this order:
+The text is folded (lower case, no accents) and split into words. Dates (`YYYY-MM-DD`, `YYYY-MM`) and numbers stay one word. Every word must be read as something. At each position the longest span (up to 6 words) is tried in this order:
 
 1. A column name, exact. `_` and `-` count as spaces. A plural also matches (`countries` matches `country`).
-2. A keyword (table below).
-3. A label of a category or boolean column. It must be exact: labels are never fuzzy-matched.
-4. A column name by similarity (`difflib`, cutoff 0.85). It needs at least 3 letters and the same number of words as the column name.
+2. A keyword (tables below).
+3. A label of a category or boolean column, exact. Labels are never fuzzy-matched.
+4. A period in words (`May 2026`, `Q1 2025`, `1952`), when it is longer than the keyword found or nothing was found.
+5. A column name by similarity (`difflib`, cutoff 0.85). It needs at least 3 letters and the same number of words as the column name.
+6. A country or a gender in another language, when one label of the file fits.
+7. A column by part of its name or in another language ("Names" below). Two words or more of a name go before a shorter keyword: "gasto mensual" is `monthly_spend`, not "per month".
 
-Stopwords are skipped. All other words are unknown.
+A label that is also one of the newer keywords (a category `Without`) has two readings, so the builder opens.
 
 ### Keywords
 
+Every gender and number of a word counts (`totale`, `medias`, `cuántas`). The exact lists are in `backend/app/services/ask_words.py`.
+
 | Meaning | English | Spanish | French |
 |---|---|---|---|
-| count | how many, count, number of | cuántos, cuántas, número de | combien, nombre de |
-| sum | sum, total | suma, total | somme |
-| mean | average, mean, avg | promedio, media | moyenne, moyen |
+| count | how many, count, number of, total number of | cuántos, número de, número total de | combien, nombre de, nombre total de |
+| sum | sum, total | suma, total | somme, total |
+| mean | average, mean, avg | promedio, media, medio | moyenne, moyen |
 | median | median | mediana | médiane |
-| min | minimum, min, lowest | mínimo | minimum, minimal |
-| max | maximum, max, highest | máximo | maximum, maximal |
-| distinct | distinct, unique, different | distintos, únicos | distincts, uniques |
-| group | by, per | por | par |
-| time grain (after a group word) | day, month, year | día, mes, año | jour, mois, année |
-| top (largest first) | top, best | mejores | meilleurs |
-| bottom (smallest first) | bottom, worst | peores | pires |
+| min | minimum, min | mínimo | minimum, minimal |
+| max | maximum, max | máximo | maximum, maximal |
+| distinct | distinct, unique, different | distintos, únicos, diferentes | distincts, uniques, différents |
+| group | by, per, each, every, for each | por, cada, por cada, para cada, según | par, chaque, par chaque, pour chaque, selon |
+| time grain | day, month, year | día, mes, año | jour, mois, année |
+| every period | daily, monthly, yearly, annual | diario, mensual, anual | quotidien, mensuel, annuel |
+| largest first, with a number | top, best | mejor, mejores | meilleur, meilleurs |
+| smallest first, with a number | bottom, worst | peor, peores | pire, pires |
+| highest | highest, largest, biggest, greatest | mayor, más alto, más grande | plus haut, plus élevé, plus grand |
+| lowest | lowest, smallest | menor, más bajo, más pequeño | plus bas, plus faible, plus petit |
+| most, fewest | most / fewest, least | más / menos | plus de / moins de |
+| most common | most common, most frequent | más común, más frecuente | plus fréquent, plus courant |
 | > | greater than, more than, over, above, `>` | mayor que, más de | supérieur à, plus de |
 | < | less than, under, below, `<` | menor que, menos de | inférieur à, moins de |
 | >= / <= | at least, `>=` / at most, `<=` | al menos / como máximo | au moins / au plus |
 | between | between X and Y | entre X y Y | entre X et Y |
-| not | not, except | sin, excepto | sauf |
-| filter words | in, where, for, with | en, donde, con, para | dans, où, avec, pour |
+| age | older than, younger than, aged | mayores de, menores de | (`de plus de 40 ans`) |
+| exclude | not, except, without, excluding, other than, outside, not in, not from | sin, excepto, excluyendo, fuera de, salvo, menos | sauf, sans, hors, excluant, en dehors de |
+| in a period | in, during, on | en, durante | en, pendant |
+| from its first day | since, starting, from | desde, a partir de | depuis, à partir de |
+| after its last day | after | después de, tras | après |
+| before its first day | before, prior to | antes de | avant |
+| to its last day | until, till, up to | hasta | jusqu'à |
+| filter words | in, where, for, with, from, among | en, donde, con, para | dans, où, avec, pour, chez |
+| or | or | o, u | ou |
 | rows | rows, records, responses, respondents, entries, people | filas, registros, respuestas, personas | lignes, enregistrements, réponses, personnes |
 
-Stopwords: `the, a, an, of, is, are, what, show, me, and, or` / `el, la, los, las, de, del, que, cual, muestra, y, o` / `le, les, des, du, de, quel, quelle, montre, moi, et`.
+Fillers change nothing and are the only words that may stay unused, with the rows words:
+
+- `the, a, an, of, is, are, what, show, me, and, which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were, all, give, tell, compare, answered, responded, please`
+- `el, la, los, las, de, del, que, cual, cuales, muestra, muestrame, dame, y, es, son, fue, hay, tiene, tienen, compara, un, una, lo, su, sus, ni, respondieron, por favor`
+- `le, les, des, du, de, quel, quelle, quels, quelles, montre, moi, et, est, sont, ont, il, y a, l, d, un, une, qui, donne, ni, ont repondu, s il vous plait`
 
 The language is the one with the most keyword hits. A tie goes to English, then Spanish.
 
+### Names
+
+- **Part of a name.** `price` is `unit_price` and `satisfaction` is `Satisfaction (1-10)` when exactly one column has the word. Digits, code words, fillers and keywords of the name do not count. All the words of a name go before a part of it. When two columns fit equally, the builder opens.
+- **An identifier** answers to its name without the code word: "orders" is `order_id`, "customers" is `CustomerID`.
+- **Another language.** The words below mean the same concept, so "gasto" is `monthly_spend` and "country" is `Pays`. The list is fixed: it is not a dictionary.
+- **Labels.** 35 countries and the words for women and men are known in the three languages ("mujeres" is `female`). The label as written in the file goes first.
+
+| Concept | Words (accents do not matter) |
+|---|---|
+| country | country, pais, pays |
+| city | city, town, ciudad, ville |
+| state | state, province, estado, provincia, etat |
+| region | region |
+| continent | continent, continente |
+| age | age, edad |
+| gender | gender, sex, genero, sexo, genre, sexe |
+| price | price, precio, prix, tarifa, tarif |
+| cost | cost, costo, coste, cout |
+| quantity | quantity, qty, units, cantidad, unidades, quantite, unites |
+| sales | sale, sales, venta, ventas, vente, ventes |
+| revenue | revenue, turnover, ingresos, facturacion |
+| income | income, salary, wage, ingreso, salario, sueldo, revenu, salaire |
+| amount | amount, importe, monto, montant |
+| budget | budget, presupuesto |
+| spend | spend, spending, expense, expenditure, gasto, depense |
+| profit | profit, ganancia, beneficio, benefice |
+| discount | discount, descuento, remise, rebaja |
+| product | product, item, article, producto, articulo, produit |
+| category | category, categoria, categorie |
+| channel | channel, canal, canaux |
+| customer | customer, client, cliente |
+| order | order, pedido, commande |
+| invoice | invoice, factura, facture |
+| store | store, shop, tienda, magasin, boutique |
+| satisfaction | satisfaction, satisfaccion |
+| rating | rating, score, grade, nota, puntuacion, calificacion, note |
+| department | department, departamento, departement |
+| weight | weight, peso, poids |
+| height | height, altura, hauteur |
+| duration | duration, duracion, duree |
+| distance | distance, distancia |
+| language | language, idioma, langue |
+| type | type, tipo |
+| status | status, estado, statut, etat |
+| population | population, poblacion |
+| date | date, fecha |
+| subscription | subscribed, subscriber, subscription, suscrito, suscrita, suscriptor, suscripcion, abonne, abonnee, abonnement |
+| service | service, servicio |
+| quality | quality, calidad, qualite |
+| delivery | delivery, entrega, livraison |
+| payment | payment, pago, paiement |
+| comment | comment, comentario, commentaire |
+| visit | visit, visita, visite |
+| monthly | monthly, mensual, mensuel, mensuelle |
+| annual | annual, yearly, anual, annuel, annuelle |
+
 ### From words to a query
 
-- The aggregation is the first aggregation keyword. Two different aggregations are never guessed.
-- The measure is the first free numeric column after the aggregation word. If there is none, the parser uses the nearest one before it (`nps moyen`).
-- A group word followed by a column groups by it. A group word followed by a time word groups by the first date column at that grain.
-- Other named category or date columns are grouped too, as in `top 5 countries by average nps`.
-- A label is an `eq` filter on its column. After a "not" word it is `ne`. Two labels of the same column become `in`.
-- A comparison or `between` filters the nearest column before it that fits the value: a numeric column for numbers, a date column for dates. A date with no date column named uses the first date column. A whole number from 1000 to 2999 right after a year column is a year (`where year > 1990`).
-- `top N` or `N meilleurs` sets `sort` and `limit`.
-- A rows word with a group and no aggregation means `count`.
+**The measure and its aggregation**
 
-### Confidence
+- The aggregation is the aggregation word. Two different ones open the builder.
+- The measure is the first free number column after the aggregation word, else the nearest one before it (`nps moyen`). A second free number column opens the builder.
+- With no aggregation word, a measure is **added up** when its name has a word for quantity, sales, revenue, amount or profit and none for a price, a rate or an average. Otherwise it is **averaged**. The answer says so.
+- `Top 5 products by quantity`: a number column after "by" is the measure.
 
-`confidence = recognised words / (recognised + unknown words)`. Stopwords do not count. It is 0 when nothing names a column, a rows word or a count.
+**Counting**
 
-A question is answered only when all of these are true:
+- A rows word with a group or a filter and no aggregation is a count. `People with nps` opens the builder: how many gave one, or their average?
+- One row after "in" or "en" is a set phrase (`en ligne`, `in response`), not the rows: the builder opens.
+- "How many" right before a category or an identifier counts its **different values**: `how many countries`, `how many orders`. Before a yes/no column it counts the rows with yes. Before a quantity (`how many units`) it is the total. Before any other number column the builder opens. Labels may stand between them: `how many Electronics orders`.
+- The average or median per order or per customer, asked by that short name, opens the builder: the average of the rows is not the average of the orders.
 
-- the confidence is at least **0.6**;
-- the draft is a complete, valid query;
-- none of these happened:
-  - an unknown word follows a filter, group or "not" word (`average nps in Narnia`);
-  - an unknown word starts with a capital letter and is not the first word, so it is probably a value that is not in the file;
-  - a number or a date was not used;
-  - a label belongs to two columns;
-  - a second numeric column was left over.
+**Groups and ranks**
 
-Otherwise the answer is `needs_builder`.
+- A group word followed by a column groups by it; followed by a time word, by the first date column with that period. Other named category or date columns are grouped too.
+- `Daily`, `monthly` and `yearly` group by that period. `Average daily quantity` opens the builder: the average of the rows, or of the days?
+- `Which country has the highest satisfaction`: a dimension without "by" and a highest or lowest word **ranks the groups** by the average or the total, the winner first.
+- `Highest unit price by product` is the maximum. `Lowest total quantity by product` is only the order.
+- `Most` and `fewest` rank by the count when a rows word or an identifier follows, and by the total for a measure that is added up. `Most common channel` ranks by rows.
+- `Top N` or `N meilleurs` sets the order and the limit. A rank together with a time line opens the builder.
+
+**Filters**
+
+- A label keeps its rows. Several labels of one column keep all of them. "Or" is understood only between labels of one column.
+- An excluding word holds for the whole list after it: `except Canada and Mexico`. With no label after it, or with labels of the same column that are kept, the builder opens. Before a yes/no column it means no; yes and no of the same column open the builder.
+- `Between Germany and France` keeps both and groups by the column.
+- A comparison or `between` filters the nearest number column before it. A whole number from 1000 to 2999 right after a year column is a year.
+- A number with letters stuck to it (`the 1990s`, `10k`) is not that number: the builder opens.
+- After a rows word or a gender, or with "years" after it, the number is an age: `women over 40`. The file needs exactly one age column, and ages end at 120.
+
+**Dates in words**
+
+- A period is a day (`2026-06-01`), a month (`2025-07`, `May 2026`, `mayo de 2026`), a quarter (`Q1 2025`, `primer trimestre de 2025`) or a year. A bare number is a year only after a time word, "in", "of" or "for".
+- `From A to B` and `between A and B` include both. A takes the year of B when it has none.
+- A month without a year is accepted when the file has that month in one year only. The answer says which.
+- The column is a date column named right before, else the first date column with such periods. Without one, the builder opens.
+
+### When a question is answered
+
+A question is answered only when:
+
+- **every word was used**, names rows or is a filler. A word Ask does not know may change the question ("growth", "percentage"), so it is never skipped;
+- no word has two readings;
+- the draft is a complete, valid query.
+
+Otherwise the answer is `needs_builder`: no number, and the builder is filled in with what was understood.
+
+`confidence = recognised words / (recognised + unknown words)`. Fillers do not count. It is 0 when nothing names a column, a rows word or a count. It only describes the question.
+
+### What the answer says
+
+`read_as` lists each thing the question left open: `{code, words, value}`.
+
+| Code | When | Example |
+|---|---|---|
+| `column` | a column named by part of its name or in another language | `gasto`, `monthly_spend` |
+| `label` | a translated label | `women`, `female` |
+| `agg` | no average or total was named; `words` is empty | `mean` or `sum` |
+| `month` | the year was not written | `march`, `2025-03` |
+| `age` | the age column was not named | `over 40`, `age` |
+
+### Checks
+
+`backend/tests/fixtures/ask_questions.tsv` holds 133 questions in the three languages with the sentence each one must give, or `builder`. `ask_questions_heldout.tsv` holds 60 more, written before the parser of v0.18.0 and first run when it was finished. No line of either may give another sentence. A second test adds an unknown word to every answered question and expects the builder.
 
 ## Safety
 
@@ -149,6 +268,15 @@ Otherwise the answer is `needs_builder`.
 | cuántas respuestas por channel en Colombia | Number of rows by channel where country is Colombia, top 10 |
 | moyenne de nps par country | Average of nps by country, top 10 |
 | les 3 meilleurs country par somme de monthly spend | Sum of monthly_spend by country, top 3 |
+| average nps without Germany | Average of nps where country is not Germany |
+| how many women in Germany | Number of rows where gender is female and country is Germany |
+| which country has the highest satisfaction | Average of satisfaction by country, top 10 |
+| how many countries | Distinct values of country |
+| average nps in May 2026 | Average of nps where submitted_at is 2026-05 |
+| satisfacción promedio por país | Average of satisfaction by country, top 10 |
+| gasto mensual de las mujeres mayores de 40 | Average of monthly_spend where gender is female and age > 40 |
+| nps moyen hors Canada et Mexique | Average of nps where country is not Canada and country is not Mexico |
+| average satisfaction growth by country | The builder opens |
 
 ## Later
 

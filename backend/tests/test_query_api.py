@@ -150,3 +150,110 @@ def test_query_answers_a_year_column_by_year(client: TestClient) -> None:
     assert body["query"]["time_grain"] == "year"
     assert body["interpretation"] == "Average of score per year"
     assert [row[0] for row in body["result"]["rows"]] == [str(y) for y in range(1990, 2000)]
+
+
+# --- M23: the answer is the answer to the question --------------------------------------
+
+RETAIL_CSV = SAMPLES / "nodux-retail-sample-synthetic.csv"
+
+
+def ask_sample(client: TestClient, sample: str, text: str) -> dict:
+    response = client.post(URL, files={"sample": (None, sample), "text": (None, text)})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def one_number(client: TestClient, sample: str, text: str) -> float:
+    body = ask_sample(client, sample, text)
+    assert body["status"] == "answered", body
+    assert len(body["result"]["rows"]) == 1
+    return body["result"]["rows"][0][0]
+
+
+def _mean_nps(rows: pd.Series) -> float:
+    frame = _frame()
+    return round(float(pd.to_numeric(frame["nps"], errors="coerce")[rows].mean()), 4)
+
+
+@pytest.mark.parametrize(
+    ("text", "excluded"),
+    [
+        ("average nps without Germany", ["Germany"]),
+        ("nps moyen hors Canada", ["Canada"]),
+        ("average nps for people outside Germany", ["Germany"]),
+        ("average nps except Canada and Mexico", ["Canada", "Mexico"]),
+    ],
+)
+def test_excluded_labels_are_left_out(client: TestClient, text: str, excluded: list[str]) -> None:
+    country = _frame()["country"].str.strip()
+    expected = _mean_nps(~country.isin(excluded))
+    assert one_number(client, "survey", text) == pytest.approx(expected, abs=1e-4)
+    assert expected != pytest.approx(_mean_nps(country.isin(excluded)), abs=0.05)
+
+
+def test_women_in_germany(client: TestClient) -> None:
+    frame = _frame()
+    expected = int(((frame["gender"] == "female") & (frame["country"] == "Germany")).sum())
+    assert expected == 35
+    assert one_number(client, "survey", "how many women in Germany") == expected
+
+
+def test_orders_are_counted_once(client: TestClient) -> None:
+    frame = pd.read_csv(RETAIL_CSV, dtype=str, keep_default_na=False)
+    expected = frame["order_id"].nunique()
+    assert (expected, len(frame)) == (400, 663)
+    assert one_number(client, "sales", "how many orders") == expected
+
+
+def test_highest_ranks_the_averages(client: TestClient) -> None:
+    body = ask_sample(client, "survey", "which country has the highest satisfaction")
+    expected = sorted(_expected_mean_by_country().items(), key=lambda item: -item[1])
+    assert body["result"]["rows"][0] == ["Germany", pytest.approx(3.7671)]
+    assert [row[0] for row in body["result"]["rows"]] == [country for country, _ in expected]
+    assert body["read_as"] == [{"code": "agg", "words": "", "value": "mean"}]
+
+
+def test_growth_is_not_answered(client: TestClient) -> None:
+    body = ask_sample(client, "survey", "average satisfaction growth by country")
+    assert (body["status"], body["result"], body["unknown"]) == ("needs_builder", None, ["growth"])
+
+
+def test_read_as_says_what_was_assumed(client: TestClient) -> None:
+    body = ask_sample(client, "survey", "gasto for women over 40")
+    assert body["status"] == "answered"
+    assert {(note["code"], note["words"], note["value"]) for note in body["read_as"]} == {
+        ("column", "gasto", "monthly_spend"),
+        ("label", "women", "female"),
+        ("age", "over 40", "age"),
+        ("agg", "", "sum" if body["query"]["measure"]["agg"] == "sum" else "mean"),
+    }
+
+
+def test_read_as_with_the_builder(client: TestClient) -> None:
+    body = ask_sample(client, "survey", "average gasto vs nps")
+    assert body["status"] == "needs_builder"
+    assert {"code": "column", "words": "gasto", "value": "monthly_spend"} in body["read_as"]
+
+
+def test_read_as_is_empty_when_nothing_was_assumed(client: TestClient) -> None:
+    assert ask_sample(client, "survey", "average satisfaction by country")["read_as"] == []
+    query = {"measure": {"agg": "mean", "column": "satisfaction"}, "group_by": ["country"]}
+    assert post(client, query=json.dumps(query)).json()["read_as"] == []
+
+
+DOCS = Path(__file__).resolve().parents[2] / "docs" / "ASK.md"
+
+
+def _documented_examples() -> list[tuple[str, str]]:
+    section = DOCS.read_text("utf-8").split("\n## Examples\n")[1].split("\n## ")[0]
+    rows = [line.strip("| ").split(" | ") for line in section.splitlines() if line.startswith("|")]
+    return [(question.strip(), answer.strip()) for question, answer in rows[2:]]
+
+
+def test_every_documented_example(client: TestClient) -> None:
+    examples = _documented_examples()
+    assert len(examples) >= 16
+    for question, answer in examples:
+        body = ask_sample(client, "survey", question)
+        got = body["interpretation"] or "The builder opens"
+        assert got == answer, question

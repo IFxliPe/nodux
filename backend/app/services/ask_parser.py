@@ -47,6 +47,8 @@ FUZZY_CUTOFF = 0.85
 FUZZY_MIN_LETTERS = 3
 MAX_SPAN = 6
 MAX_AGE = 120
+_WITH_WORDS = frozenset({("with",), ("con",), ("avec",)})
+_IN_WORDS = frozenset({("in",), ("en",)})
 # "Plus de réponses", with rows after it, ranks: it is no comparison.
 _MORE_OF = frozenset({("plus", "de"), ("moins", "de")})
 # Words that may change nothing: every other word must be used.
@@ -209,6 +211,11 @@ def _leads_to_date(items: list[_Item]) -> bool:
     return said[-1].role in _LEADS_TO_DATE or (said[-1].role == "column" and said[-1].arg.kind in DATE_KINDS)
 
 
+def _is_set_phrase(before: _Item, row: _Item) -> bool:
+    """"En ligne" (online), "in response": one row after "in" does not name the rows."""
+    return before.words in _IN_WORDS and row.words[-1] != "people" and not row.words[-1].endswith("s")
+
+
 def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
     words = tuple(tokens)
     items: list[_Item] = []
@@ -218,6 +225,8 @@ def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
         if item is None:
             word = words[i]
             item = _Item("literal" if _NUMBER.match(word) else "unknown", word, (word,))
+        if item.role == "row" and items and _is_set_phrase(items[-1], item):
+            item = _Item("unknown", " ".join(item.words), item.words)
         items.append(item)
         i += len(item.words)
     return items
@@ -314,11 +323,22 @@ class _Assembler:
             after = self.at(k + 1)
             if after is not None and _arg(after) == "distinct":
                 return  # "how many different countries"
-            if after is not None and after.role == "column" and self._count_of(after):
+            counted = self._counted(k + 1)
+            if counted is not None and self._count_of(counted):
                 return
         if self.agg is not None and self.agg != agg:
             self.blocked = True  # two different aggregations: never guess
         self.agg = self.agg or agg
+
+    def _counted(self, k: int) -> _Item | None:
+        """The column a counting word asks for, after its labels ("how many Electronics orders")."""
+        while (item := self.at(k)) is not None:
+            if item.role == "column" and item.arg.kind != "boolean":
+                return item
+            if item.role not in ("value", "column"):
+                return None
+            k += 1
+        return None
 
     def _count_of(self, target: _Item) -> bool:
         """"How many countries" counts different values, not rows."""
@@ -805,6 +825,9 @@ class _Assembler:
 
     def _leftovers(self) -> None:
         dimensions = self._free_dimensions()
+        counts = self.agg == "count" and not self.ranked and any(item.role == "agg" for item in self.items)
+        if counts and dimensions and not any(item.role == "row" for item in self.items):
+            self.blocked = True  # "how many without Electronics orders": rows, or orders?
         if self.ranked and (self.group_by or not dimensions):
             self.blocked = True  # "... by channel": one winner per channel?
         for item in self.items:
@@ -814,6 +837,8 @@ class _Assembler:
             if item.arg.kind in MEASURE_KINDS:
                 self.blocked = True  # a second measure: which one?
             elif item.arg.kind == "boolean" and (self.sort is None or dimensions):
+                if any(clause.column == item.arg.name for clause in self.filters):
+                    self.blocked = True  # "subscribed and not subscribed"
                 self.filters.append(FilterClause(column=item.arg.name, op="eq", value="true"))
             else:
                 self._group(item.arg.name)
@@ -829,11 +854,19 @@ class _Assembler:
         """No "average" or "total" in the question: the answer says which one it took."""
         if self.agg is not None or self.blocked:
             return
-        if self.column is not None:
+        if self.column is not None and self._people_with():
+            self.blocked = True  # "people with nps": how many gave one, or their average?
+        elif self.column is not None:
             self.agg = "sum" if is_additive(self.column) else "mean"
             self.read_as.append(ReadAs(code="agg", words="", value=self.agg))
         elif (self.group_by or self.filters) and any(i.role == "row" for i in self.items):
             self.agg = "count"  # "respondents by country"
+
+    def _people_with(self) -> bool:
+        for row, intro, column in zip(self.items, self.items[1:], self.items[2:], strict=False):
+            if row.role == "row" and intro.words in _WITH_WORDS and column.role == "column":
+                return column.arg.name == self.column
+        return False
 
     def _check_agg(self) -> None:
         if self.agg == "distinct" and self.column in self.group_by:

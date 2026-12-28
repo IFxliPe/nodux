@@ -573,7 +573,7 @@ def _answer(typed: TypedTable, clauses, text: str | None, query: AskQuery | None
         return QueryResponse(
             status="needs_builder", query=None, draft=parsed.draft, interpretation=None,
             confidence=parsed.confidence, language=parsed.language, recognised=parsed.recognised,
-            unknown=parsed.unknown, result=None, chart_hint=None,
+            unknown=parsed.unknown, read_as=parsed.read_as, result=None, chart_hint=None,
         )
     query = settle_grain(finest_of(typed), query)
     result, hint = execute_query(filtered, query)
@@ -586,6 +586,7 @@ def _answer(typed: TypedTable, clauses, text: str | None, query: AskQuery | None
         language=parsed.language if parsed else None,
         recognised=parsed.recognised if parsed else [],
         unknown=parsed.unknown if parsed else [],
+        read_as=parsed.read_as if parsed else [],
         result=result,
         chart_hint=hint,
     )

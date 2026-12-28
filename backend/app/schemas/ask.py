@@ -104,6 +104,7 @@ class QueryResponse(BaseModel):
     language: Literal["en", "es", "fr"] | None
     recognised: list[str]
     unknown: list[str]
+    read_as: list[ReadAs] = []  # what a question left open and Ask assumed; empty for a query
     result: QueryResult | None
     chart_hint: ChartHint | None
     # Set by the API when the parsed table is kept in memory (M15a).
