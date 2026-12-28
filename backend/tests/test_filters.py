@@ -118,3 +118,33 @@ def test_filter_on_calculated_columns():
     assert january.calculated == ("double", "month")
     large = apply_filters(table, [FilterClause(column="double", op="gte", value=80)])
     assert large.frame["month"].tolist() == ["March", "March"]
+
+
+@pytest.mark.parametrize(
+    ("op", "value", "rows"),
+    [
+        ("eq", "2026-01", 2),
+        ("ne", "2026-01", 3),
+        ("in", ["2026-01", "2026-03-20"], 3),
+        ("gt", "2026-01", 3),
+        ("gte", "2026-02", 3),
+        ("lt", "2026-02", 2),
+        ("lte", "2026-02", 3),
+        ("between", ["2026-01", "2026-02"], 3),
+        ("between", ["2026-02", "2026-01"], 3),
+        ("eq", "2026", 5),
+        ("eq", 2026, 5),
+        ("gt", "2026", 0),
+        ("lt", "2027", 5),
+    ],
+)
+@pytest.mark.parametrize("column", ["day", "moment"])
+def test_a_year_or_a_month_stands_for_all_its_days(column, op, value, rows):
+    assert _rows({"column": column, "op": op, "value": value}) == rows
+
+
+@pytest.mark.parametrize("value", ["2026-13", "20", "0000", "2026.5", 2026.5, "2026-1", "March"])
+def test_a_date_filter_refuses_what_is_not_a_date(value):
+    with pytest.raises(AppError) as error:
+        _rows({"column": "day", "op": "eq", "value": value})
+    assert error.value.code == "invalid_filter"

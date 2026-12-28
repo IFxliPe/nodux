@@ -220,3 +220,23 @@ def test_parts_of_a_month_column():
     assert _part(table, "m", "quarter").iloc[0] == "Q1"
     with pytest.raises(AppError):
         _part(table, "m", "weekday")
+
+
+@pytest.mark.parametrize(
+    ("question", "op", "value"),
+    [
+        ("average lifeExp by country where year > 1990", "gt", "1990"),
+        ("average lifeExp by country where year between 1960 and 1980", "between", ["1960", "1980"]),
+        ("promedio de lifeExp por country donde year >= 1990", "gte", "1990"),
+    ],
+)
+def test_ask_filters_on_a_year(question, op, value):
+    parsed = parse_question(question, ask_columns(typed(PANEL)))
+    assert parsed.query is not None
+    assert [(f.column, f.op, f.value) for f in parsed.query.filters] == [("year", op, value)]
+
+
+def test_a_number_after_a_measure_is_not_a_year():
+    parsed = parse_question("average lifeExp by year where lifeExp > 1990", ask_columns(typed(PANEL)))
+    assert parsed.query is not None
+    assert [(f.column, f.value) for f in parsed.query.filters] == [("lifeExp", 1990.0)]

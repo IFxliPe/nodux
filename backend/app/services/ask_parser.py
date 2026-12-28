@@ -283,6 +283,10 @@ def _literal_value(item: _Item) -> str | float:
     return text if _DATE.match(text) else float(text)
 
 
+def _is_year(value: str | float) -> bool:
+    return isinstance(value, float) and value.is_integer() and 1000 <= value <= 2999
+
+
 def _arg(item: _Item) -> str | None:
     return item.arg.arg if isinstance(item.arg, _Keyword) else None
 
@@ -378,9 +382,7 @@ class _Assembler:
             return
         literal.used = True
         value = _literal_value(literal)
-        column = self._filter_column(k, value)
-        if column is not None:
-            self.filters.append(FilterClause(column=column, op=_arg(item), value=value))
+        self._filter(k, _arg(item), [value])
 
     def _on_between(self, k: int, item: _Item) -> None:
         item.used = True
@@ -393,9 +395,7 @@ class _Assembler:
         if isinstance(values[0], str) != isinstance(values[1], str):
             self.blocked = True
             return
-        column = self._filter_column(k, values[0])
-        if column is not None:
-            self.filters.append(FilterClause(column=column, op="between", value=values))
+        self._filter(k, "between", values)
 
     def _on_ne(self, k: int, item: _Item) -> None:
         target = self.at(k + 1)
@@ -439,12 +439,22 @@ class _Assembler:
         if name not in self.group_by:
             self.group_by.append(name)
 
+    def _filter(self, k: int, op: str | None, values: list[str | float]) -> None:
+        column = self._filter_column(k, values[0])
+        if column is None:
+            return
+        if self.matcher.columns[column].finest == "year" and all(map(_is_year, values)):
+            values = [str(int(value)) for value in values]
+        self.filters.append(FilterClause(column=column, op=op, value=values if op == "between" else values[0]))
+
     def _filter_column(self, k: int, value: str | float) -> str | None:
         """Nearest preceding column that fits the literal, else the first date column."""
         kinds = DATE_KINDS if isinstance(value, str) else MEASURE_KINDS
         for j in range(k - 1, -1, -1):
             item = self.items[j]
-            if item.role == "column" and item.arg.kind in kinds:
+            if item.role == "column" and (
+                item.arg.kind in kinds or (item.arg.finest == "year" and _is_year(value))
+            ):
                 item.used = True
                 return item.arg.name
         if isinstance(value, str):

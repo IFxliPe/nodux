@@ -5,11 +5,13 @@ operator must suit the column kind. No eval, no DataFrame.query.
 
 - dimensions and text-like columns: eq, ne, in (compared as shown labels)
 - measures: every operator, compared as floats
-- dates: every operator, values are ISO dates (YYYY-MM-DD) compared by day
+- dates: every operator, compared by day; a value is an ISO date (YYYY-MM-DD),
+  a month (YYYY-MM) or a year (YYYY), which stand for all their days
 Missing cells never match.
 """
 
 import json
+import re
 from datetime import date
 
 import pandas as pd
@@ -26,6 +28,7 @@ MAX_FILTERS = 20
 MAX_IN_VALUES = 200
 _CLAUSES = TypeAdapter(list[FilterClause])
 _LABEL_OPS = frozenset({"eq", "ne", "in"})
+_YEAR_OR_MONTH = re.compile(r"\d{4}(-\d{2})?")
 
 
 def _invalid(message: str) -> AppError:
@@ -72,11 +75,39 @@ def _as_float(column: str, value: str | float) -> float:
         raise _invalid(f"The filter on {column} needs numbers, got {str(value)[:40]!r}.") from None
 
 
-def _as_day(column: str, value: str | float) -> pd.Timestamp:
+def _as_days(column: str, value: str | float) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """First and last day of the date, month or year written in the value."""
+    text = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
     try:
-        return pd.Timestamp(date.fromisoformat(str(value)))
+        if _YEAR_OR_MONTH.fullmatch(text):
+            year, month = int(text[:4]), text[5:]
+            first = pd.Timestamp(date(year, int(month or 1), 1))
+            return first, first + (pd.offsets.MonthEnd(1) if month else pd.offsets.YearEnd(1))
+        day = pd.Timestamp(date.fromisoformat(text))
+        return day, day
     except ValueError:
-        raise _invalid(f"The filter on {column} needs dates as YYYY-MM-DD, got {str(value)[:40]!r}.") from None
+        raise _invalid(
+            f"The filter on {column} needs a date (YYYY-MM-DD), a month (YYYY-MM) or a year (YYYY), got {text[:40]!r}."
+        ) from None
+
+
+def _compare_days(days: pd.Series, op: str, spans: list[tuple[pd.Timestamp, pd.Timestamp]]) -> pd.Series:
+    first, last = spans[0]
+    if op == "gt":
+        return days > last
+    if op == "gte":
+        return days >= first
+    if op == "lt":
+        return days < first
+    if op == "lte":
+        return days <= last
+    if op == "between":
+        low, high = sorted(spans)
+        return (days >= low[0]) & (days <= high[1])
+    inside = pd.Series(False, index=days.index)
+    for first, last in spans:
+        inside |= (days >= first) & (days <= last)
+    return ~inside if op == "ne" else inside
 
 
 def _compare(series: pd.Series, op: str, values: list) -> pd.Series:
@@ -110,8 +141,8 @@ def _mask(typed: TypedTable, clause: FilterClause) -> pd.Series:
         numbers = [_as_float(clause.column, v) for v in values]
         result = _compare(series.astype("float64"), clause.op, numbers)
     elif kind in ("date", "datetime"):
-        days = [_as_day(clause.column, v) for v in values]
-        result = _compare(series.dt.normalize(), clause.op, days)
+        spans = [_as_days(clause.column, v) for v in values]
+        result = _compare_days(series.dt.normalize(), clause.op, spans)
     else:
         if clause.op not in _LABEL_OPS:
             raise _invalid(f"'{clause.op}' does not apply to the {kind} column {clause.column!r}; use eq, ne or in.")
