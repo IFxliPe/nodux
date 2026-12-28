@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from app.core.errors import AppError
+from app.services.date_reader import DateReading, convert_dates, read_dates
 from app.services.derived import DerivedColumns, find_derived
 
 ColumnKind = Literal["number", "integer", "date", "datetime", "boolean", "category", "text", "id", "empty", "constant"]
@@ -90,7 +91,8 @@ class ColumnTyping:
     kind: ColumnKind
     unparsed: int  # present values that did not parse as kind
     decimal_separator: str | None = None  # "." or "," for number/integer
-    date_format: str | None = None  # strptime format for date/datetime
+    # strptime format for date/datetime, or "flex:<order>[:zone]" (date_reader.py)
+    date_format: str | None = None
     ambiguous_dates: bool = False
 
 
@@ -237,6 +239,13 @@ def _best_date_format(present: pd.Series) -> tuple[str | None, float, bool]:
     return (best if rates[best] > 0 else None), rates[best], ambiguous
 
 
+FLEX = "flex:"
+
+
+def _flex_format(reading: DateReading) -> str:
+    return f"{FLEX}{reading.order}{':zone' if reading.zone_dropped else ''}"
+
+
 def _looks_like_dates(present: pd.Series) -> bool:
     sample = present.head(200)
     return bool(sample.map(lambda v: bool(_DATE_SHAPE.match(v))).mean() >= 0.5)
@@ -276,7 +285,18 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
         if fmt is not None and rate >= PARSE_RATE:
             kind: ColumnKind = "datetime" if "%H" in fmt else "date"
             unparsed = count - round(rate * count)
+            if fmt == "%d/%m/%Y %H:%M":  # no month-first twin among the formats
+                second = read_dates(present)
+                ambiguous = second is not None and second.ambiguous
             return ColumnTyping(kind, unparsed, date_format=fmt, ambiguous_dates=ambiguous)
+    reading = read_dates(present)
+    if reading is not None and reading.rate >= PARSE_RATE:
+        return ColumnTyping(
+            "datetime" if reading.has_time else "date",
+            count - round(reading.rate * count),
+            date_format=_flex_format(reading),
+            ambiguous_dates=reading.ambiguous,
+        )
 
     separator = _vote_separator(present)
     numbers, marker = _numbers(present, separator)
@@ -318,6 +338,9 @@ def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:
         return ColumnTyping(kind, int(numbers.isna().sum()), decimal_separator=separator)
     if kind in ("date", "datetime"):
         fmt, rate, ambiguous = _best_date_format(present) if count else (None, 0.0, False)
+        reading = read_dates(present) if count and rate < 1 else None
+        if reading is not None and reading.rate > rate:
+            fmt, rate, ambiguous = _flex_format(reading), reading.rate, reading.ambiguous
         fmt = fmt or ("%Y-%m-%dT%H:%M:%S" if kind == "datetime" else "%Y-%m-%d")
         return ColumnTyping(kind, count - round(rate * count), date_format=fmt, ambiguous_dates=ambiguous)
     if kind == "boolean":
@@ -335,7 +358,10 @@ def _convert(values: pd.Series, typing: ColumnTyping) -> pd.Series:
         numbers, _ = _numbers(present, typing.decimal_separator or ".")
         return numbers.reindex(values.index)
     if typing.kind in ("date", "datetime"):
-        dates = pd.to_datetime(present, format=typing.date_format, errors="coerce")
+        if typing.date_format is not None and typing.date_format.startswith(FLEX):
+            dates = convert_dates(present, typing.date_format.split(":")[1])
+        else:
+            dates = pd.to_datetime(present, format=typing.date_format, errors="coerce")
         return dates.reindex(values.index)
     if typing.kind == "boolean":
         return _booleans(present).reindex(values.index).astype(object).where(lambda s: s.notna(), None)

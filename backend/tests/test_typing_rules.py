@@ -260,3 +260,47 @@ def test_no_answer_words_stay_in_categories():
     typed = type_table(frame)
     assert typed.typing["x"].kind == "category"
     assert set(typed.frame["x"]) == {"Oui", "Non", "NSP"}
+
+
+# ---------------------------------------------------------------- more dates (M22)
+
+
+def test_ambiguous_two_digit_years():
+    frame = pd.DataFrame({"d": ["01/02/25", "03/04/25", "05/06/25"] * 20}, dtype=object)
+    typed = type_table(frame)
+    assert typed.typing["d"].kind == "date"
+    assert typed.typing["d"].ambiguous_dates
+    assert str(typed.frame["d"].iloc[0].date()) == "2025-02-01"
+
+
+def test_ambiguous_day_and_month_with_a_time():
+    typing = _infer(["1/2/2010 8:26", "3/4/2010 9:10"] * 20)
+    assert (typing.kind, typing.ambiguous_dates) == ("datetime", True)
+    clear = _infer(["1/2/2010 8:26", "23/4/2010 9:10"] * 20)
+    assert (clear.kind, clear.ambiguous_dates) == ("datetime", False)
+
+
+def test_one_order_per_column():
+    assert _infer(["31/12/25", "12/31/25"] * 30).kind == "category"
+
+
+def test_flex_unparsed():
+    values = ["bad", "worse"] + [f"{i % 28 + 1}/12/2025 09:{i % 60:02}:22" for i in range(98)]
+    typing = _infer(values)
+    assert (typing.kind, typing.unparsed) == ("datetime", 2)
+
+
+def test_flex_date_only_and_dropped_zone():
+    assert _infer([f"Jan {i % 28 + 1}, 2024" for i in range(60)]).kind == "date"
+    typing = _infer([f"2024-01-{i % 28 + 1:02}T10:00:00Z" for i in range(60)])
+    assert (typing.kind, typing.date_format) == ("datetime", "flex:ymd:zone")
+
+
+def test_override_to_date_uses_new_reader():
+    values = ["Jan 5, 2024"] * 5 + ["?"] * 5  # half unread: never a date by itself
+    frame = pd.DataFrame({"d": values}, dtype=object)
+    typed = type_table(frame, {"d": "date"})
+    assert typed.typing["d"].unparsed == 5
+    assert str(typed.frame["d"].iloc[0].date()) == "2024-01-05"
+    plain = type_table(pd.DataFrame({"d": ["2024-01-05", "2024-01-06"]}, dtype=object), {"d": "date"})
+    assert plain.typing["d"].date_format == "%Y-%m-%d"
