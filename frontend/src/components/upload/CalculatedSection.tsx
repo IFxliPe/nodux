@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { ColumnProfile, ProfileResponse } from "@/lib/api/exploreTypes";
-import { columnSources } from "@/lib/calculated/flow";
+import { columnSources, partsFor } from "@/lib/calculated/flow";
 import {
   describeCalculated,
   divides,
@@ -13,7 +13,7 @@ import {
   proposeName,
   quoteColumn,
 } from "@/lib/calculated/text";
-import { DATE_PARTS, FORMULA_MAX_CHARS, type Calculated, type DatePart } from "@/lib/calculated/types";
+import { FORMULA_MAX_CHARS, type Calculated, type DatePart } from "@/lib/calculated/types";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 
@@ -210,8 +210,8 @@ function AddForm({
   // the columns can change under the form: another type, a removed column
   const date = dates.find((column) => column.name === dateName) ?? dates[0];
   const number = numbers.find((column) => column.name === numberName) ?? numbers[0];
-  const partOk = (p: DatePart) => p !== "hour" || date?.kind === "datetime";
-  const chosenPart = partOk(part) ? part : "month";
+  const parts = date ? partsFor(date) : [];
+  const chosenPart = parts.includes(part) ? part : parts.includes("month") ? "month" : "year";
   const shownEdges = edges ?? (number?.numeric ? proposeEdges(number.numeric).join("; ") : "");
   const proposal =
     kind === "date_part"
@@ -347,8 +347,8 @@ function AddForm({
                 onChange={(event) => setPart(event.target.value as DatePart)}
                 className={FIELD}
               >
-                {DATE_PARTS.map((p) => (
-                  <option key={p} value={p} disabled={!partOk(p)}>
+                {parts.map((p) => (
+                  <option key={p} value={p}>
                     {c.parts[p]}
                   </option>
                 ))}

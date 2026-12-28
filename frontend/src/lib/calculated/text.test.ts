@@ -113,7 +113,7 @@ describe("calculatedError", () => {
   it("has a sentence for every reason of the API in each language", () => {
     const reasons = [
       "shape", "too_many", "bad_name", "name_taken", "unknown_column", "not_a_number", "not_a_date", "no_time",
-      "syntax", "too_long", "no_column", "bad_edges",
+      "syntax", "too_long", "no_column", "bad_edges", "too_coarse",
     ];
     for (const t of [en, es, fr]) {
       expect(Object.keys(t.calculated.reasons).sort()).toEqual([...reasons].sort());

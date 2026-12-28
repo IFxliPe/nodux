@@ -10,7 +10,7 @@ import {
 } from "@/lib/api/exploreTypes";
 import { describeCalculated } from "@/lib/calculated/text";
 import type { Calculated } from "@/lib/calculated/types";
-import { columnWarningLabel, kindLabel } from "@/lib/explore/text";
+import { columnWarningLabel, kindLabel, readingNotes } from "@/lib/explore/text";
 import { formatCount, formatPct } from "@/lib/format";
 import { fill } from "@/lib/i18n/app";
 import { datasetWarningText } from "@/lib/i18n/app/backendText";
@@ -171,6 +171,7 @@ export function ProfileView({
             <tbody>
               {profile.columns.map((column) => {
                 const definition = definitions.get(column.name);
+                const notes = readingNotes(t, column);
                 return (
                   <tr key={column.name} className="border-b border-line last:border-b-0 align-top">
                     <th scope="row" className="px-3 py-2 font-medium break-all">
@@ -183,6 +184,13 @@ export function ProfileView({
                         <ul className="mt-1 text-warn">
                           {column.warnings.map((code) => (
                             <li key={code}>{columnWarningLabel(t, code)}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {notes.length > 0 && (
+                        <ul className="mt-1 min-w-44 text-fg-soft">
+                          {notes.map((note) => (
+                            <li key={note}>{note}</li>
                           ))}
                         </ul>
                       )}

@@ -14,6 +14,7 @@ import { automaticOf } from "@/lib/dashboard/keys";
 import { admitMeasure, rememberChoice } from "@/lib/dashboard/loadPack";
 import { askNewLayout, forgetColumn } from "@/lib/dashboard/storage";
 import { dropDraft } from "@/lib/dashboard/useDashboardState";
+import { ACCEPTED_FILES } from "@/lib/explore/files";
 import { SAMPLES, loadSample, sampleFromSearch, type SampleId } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
@@ -568,7 +569,7 @@ export function UploadWorkspace() {
         <input
           id={inputId}
           type="file"
-          accept=".csv,.xlsx"
+          accept={ACCEPTED_FILES}
           className="sr-only"
           disabled={busy}
           onChange={(event) => {

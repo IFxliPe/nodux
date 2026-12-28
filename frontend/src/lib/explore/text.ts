@@ -3,7 +3,7 @@
  * the wording comes from the app dictionary (`t.explorer`). Column names and
  * values from the user's file are never translated.
  */
-import type { ColumnKind, DerivedLink, GenericInsight, Overview } from "@/lib/api/exploreTypes";
+import type { ColumnKind, ColumnProfile, DerivedLink, GenericInsight, Overview } from "@/lib/api/exploreTypes";
 import { formatNumber, formatPct } from "@/lib/format";
 import { fill, type AppMessages } from "@/lib/i18n/app";
 import type { Locale } from "@/lib/i18n/locale";
@@ -21,6 +21,16 @@ export function derivedText(t: AppMessages, link: DerivedLink): string {
 /** Short label for a column warning code; an unknown code is shown as is. */
 export function columnWarningLabel(t: AppMessages, code: string): string {
   return Object.hasOwn(t.warnings, code) ? t.warnings[code as keyof AppMessages["warnings"]] : code;
+}
+
+/** How a column was read, when a rule beyond plain reading decided it; null for an unknown code. */
+export function readingLabel(t: AppMessages, code: string): string | null {
+  return Object.hasOwn(t.reading, code) ? t.reading[code as keyof AppMessages["reading"]] : null;
+}
+
+/** The notes of one column, ready to show. */
+export function readingNotes(t: AppMessages, column: ColumnProfile): string[] {
+  return (column.reading ?? []).map((code) => readingLabel(t, code)).filter((note) => note !== null);
 }
 
 /** Name of an association method; an unknown method is shown as is. */

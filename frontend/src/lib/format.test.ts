@@ -81,3 +81,12 @@ describe("locale-aware formatting", () => {
     expect(formatPct(12.34)).toBe("12.3%");
   });
 });
+
+describe("dates of a year or month column", () => {
+  it("shows no more than they have", () => {
+    for (const locale of [undefined, "en", "es", "fr"] as const) expect(formatDate("1952", locale)).toBe("1952");
+    expect(formatDate("2024-03")).toBe("Mar 2024");
+    expect(formatDate("2024-03", "es")).toBe("mar 2024");
+    expect(formatDate("2024-03", "fr")).toBe("mars 2024");
+  });
+});

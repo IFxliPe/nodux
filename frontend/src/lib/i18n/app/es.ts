@@ -22,7 +22,7 @@ export const appEs: AppMessages = {
   upload: {
     dropHere: "Suelta un archivo aquí, o",
     choose: "Elige un archivo",
-    limits: "CSV o Excel (.xlsx), hasta 5 MB, 50.000 filas y 200 columnas. El archivo nunca se guarda: el servidor lo mantiene en memoria mientras trabajas (15 min de inactividad como máximo).",
+    limits: "CSV, TSV, TXT o Excel (.xlsx, .xlsm), hasta 5 MB, 50.000 filas y 200 columnas. El archivo nunca se guarda: el servidor lo mantiene en memoria mientras trabajas (15 min de inactividad como máximo).",
     samplesTitle: "Prueba un ejemplo (datos sintéticos)",
     sampleLines: {
       sales: "Pedidos con fechas, categorías y precios: ingresos, márgenes y tendencias.",
@@ -85,6 +85,13 @@ export const appEs: AppMessages = {
     mixed_types: "Tipos de valor mezclados",
     ambiguous_dates: "Fechas ambiguas",
     duplicate_rows: "Algunas filas son copias exactas de otra fila.",
+  },
+  reading: {
+    code: "Leída como código: se cuenta y se compara, nunca se promedia.",
+    year: "Leída como años.",
+    month: "Leída como meses.",
+    zone_dropped: "Sin zona horaria: las horas quedan como están escritas en el archivo.",
+    no_answer_words: "Palabras como n.c. o NSP cuentan como vacías.",
   },
   notices: {
     column_unnamed: "La columna {position} no tenía nombre; se llama «{name}».",
@@ -802,6 +809,7 @@ export const appEs: AppMessages = {
       not_a_number: "{column}: {value} no es una columna numérica.",
       not_a_date: "{column}: {value} no es una columna de fecha.",
       no_time: "{column}: {value} no tiene hora del día.",
+      too_coarse: "{column}: {value} no tiene esa parte.",
       syntax: "La fórmula no se entiende en el carácter {value}.",
       too_long: "La fórmula es demasiado larga: como máximo 300 caracteres y 50 operaciones.",
       no_column: "La fórmula necesita al menos una columna.",
@@ -841,7 +849,7 @@ export const appEs: AppMessages = {
   },
   errors: {
     bad_request: "No se pudo leer la solicitud.",
-    binary_file: "Este archivo no es texto. Sube un CSV o un Excel (.xlsx).",
+    binary_file: "Este archivo no es texto. Sube un CSV, TSV, TXT o Excel (.xlsx, .xlsm).",
     duplicate_column_names: "Dos columnas tienen el mismo nombre. Cambia uno y vuelve a subirlo.",
     empty_column_name: "Una columna no tiene nombre. Pon un encabezado en cada columna.",
     empty_file: "El archivo está vacío.",
@@ -878,7 +886,7 @@ export const appEs: AppMessages = {
     unknown_sheet: "Esta hoja no existe en el archivo.",
     unreachable: "No se pudo contactar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     unsupported_encoding: "La codificación del archivo no es compatible. Guárdalo como UTF-8.",
-    unsupported_file_type: "Este tipo de archivo no es compatible. Sube un CSV o un Excel (.xlsx).",
+    unsupported_file_type: "Este tipo de archivo no es compatible. Sube un CSV, TSV, TXT o Excel (.xlsx, .xlsm). Guarda antes los .xls y .ods como .xlsx.",
     unsupported_media_type: "Este tipo de archivo no es compatible.",
     validation_error: "Algunos de los valores enviados no son válidos.",
     xlsx_too_large: "Este archivo de Excel es demasiado grande. Expórtalo como CSV.",

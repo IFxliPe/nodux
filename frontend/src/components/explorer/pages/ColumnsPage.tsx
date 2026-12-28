@@ -3,8 +3,9 @@
 import { useId, useState } from "react";
 
 import type { ColumnProfile } from "@/lib/api/exploreTypes";
+import { finestGrain } from "@/lib/explore/dates";
 import { isActive } from "@/lib/explore/filters";
-import { columnWarningLabel, derivedText, kindLabel } from "@/lib/explore/text";
+import { columnWarningLabel, derivedText, kindLabel, readingNotes } from "@/lib/explore/text";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import { formatCount, formatNumber, formatPct } from "@/lib/format";
@@ -51,6 +52,11 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
       {column.warnings.length > 0 && (
         <p className="mt-1 text-small text-warn">{column.warnings.map((code) => columnWarningLabel(t, code)).join(" · ")}</p>
       )}
+      {readingNotes(t, column).map((note) => (
+        <p key={note} className="mt-1 text-small text-fg-soft">
+          {note}
+        </p>
+      ))}
       {(column.derived_from ?? []).map((link) => (
         <p key={`${link.relation}:${link.column}`} className="mt-1 text-small text-fg-soft">
           {derivedText(t, link)}
@@ -76,7 +82,10 @@ function ColumnCard({ column, filters, onPick }: { column: ColumnProfile } & Omi
             items={[
               [e.first, column.temporal.min],
               [e.last, column.temporal.max],
-              [e.span, fill(e.days, { n: formatCount(column.temporal.span_days, locale) })],
+              // days between two years or two months say nothing
+              ...(finestGrain(column) === "day"
+                ? [[e.span, fill(e.days, { n: formatCount(column.temporal.span_days, locale) })] as [string, string]]
+                : []),
             ]}
           />
         )}

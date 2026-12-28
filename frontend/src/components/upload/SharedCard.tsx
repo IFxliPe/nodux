@@ -2,6 +2,7 @@
 
 import { useId, type ReactNode } from "react";
 
+import { ACCEPTED_FILES } from "@/lib/explore/files";
 import { fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
 import type { SharedView } from "@/lib/share/link";
@@ -37,7 +38,7 @@ export function SharedCard({ view, refused, busy, onPick, onIgnore, children }: 
         <input
           id={`${id}-file`}
           type="file"
-          accept=".csv,.xlsx"
+          accept={ACCEPTED_FILES}
           className="sr-only"
           disabled={busy}
           onChange={(event) => {

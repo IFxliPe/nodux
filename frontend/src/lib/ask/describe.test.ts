@@ -55,6 +55,19 @@ describe("describeQuery", () => {
   });
 });
 
+describe("describeQuery on a column that is a period", () => {
+  const byYear = query({ measure: { agg: "mean", column: "lifeExp" }, group_by: ["year"], time_grain: "year" });
+
+  it("does not repeat the word, as the backend", () => {
+    expect(describeQuery(byYear, appMessages.en)).toBe("Average of lifeExp per year");
+    expect(describeQuery(byYear, appMessages.es)).toBe("Promedio de lifeExp por año");
+    expect(describeQuery({ ...byYear, group_by: ["Año"] }, appMessages.es)).toBe("Promedio de lifeExp por año");
+    expect(describeQuery({ ...byYear, group_by: ["release_year"] }, appMessages.fr)).toBe(
+      "Moyenne de lifeExp par année de release_year",
+    );
+  });
+});
+
 describe("missingLabel", () => {
   it("translates the builder's missing items and keeps unknown ones", () => {
     expect(missingLabel(appMessages.en, "time grain")).toBe("time grain");

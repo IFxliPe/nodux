@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { GenericInsight } from "@/lib/api/exploreTypes";
+import type { ColumnProfile, GenericInsight } from "@/lib/api/exploreTypes";
 
 import { appMessages } from "@/lib/i18n/app";
 
@@ -11,6 +11,8 @@ import {
   describeExploreInsight as describeWith,
   describeLimitation as limitationWith,
   kindLabel,
+  readingLabel,
+  readingNotes,
 } from "./text";
 
 const describeExploreInsight = (i: GenericInsight) => describeWith(i, appMessages.en, "en");
@@ -160,5 +162,28 @@ describe("derivedText", () => {
         expect(text).not.toBe(derivedText(appMessages.en, { column: "Âge", relation }));
       }
     }
+  });
+});
+
+describe("readingLabel", () => {
+  it("has a sentence for every note of the API in each language", () => {
+    const codes = ["code", "year", "month", "zone_dropped", "no_answer_words"];
+    for (const t of Object.values(appMessages)) {
+      expect(Object.keys(t.reading).sort()).toEqual([...codes].sort());
+      expect(new Set(codes.map((code) => readingLabel(t, code))).size).toBe(codes.length);
+    }
+    expect(readingLabel(appMessages.en, "code")).toBe("Read as a code: counted and compared, never averaged.");
+    expect(readingLabel(appMessages.es, "year")).toBe("Leída como años.");
+  });
+
+  it("says nothing for a note it does not know", () => {
+    expect(readingLabel(appMessages.en, "quarter")).toBeNull();
+    expect(readingLabel(appMessages.en, "toString")).toBeNull();
+  });
+
+  it("gives no line for a profile of an older backend", () => {
+    expect(readingNotes(appMessages.en, { name: "a" } as ColumnProfile)).toEqual([]);
+    const column = { name: "a", reading: ["year", "new_rule", "no_answer_words"] } as unknown as ColumnProfile;
+    expect(readingNotes(appMessages.fr, column)).toHaveLength(2);
   });
 });

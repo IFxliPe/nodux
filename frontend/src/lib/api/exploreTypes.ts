@@ -84,6 +84,9 @@ export interface ColumnProfile {
   warnings: string[];
   /** Missing from a backend older than v0.10.0. */
   derived_from?: DerivedLink[];
+  /** Codes of the rules that decided this column beyond plain reading (M22).
+   * Empty for a type the visitor chose; missing from a backend older than v0.17.0. */
+  reading?: string[];
 }
 
 export interface DatasetWarning {

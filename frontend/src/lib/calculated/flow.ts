@@ -1,8 +1,9 @@
 /** How /upload asks for calculated columns. No React here, so it is unit-tested. */
 import { ApiError } from "@/lib/api/client";
 import type { ColumnProfile, ProfileResponse } from "@/lib/api/exploreTypes";
+import { finestGrain } from "@/lib/explore/dates";
 
-import { CALCULATED_MAX, type Calculated } from "./types";
+import { CALCULATED_MAX, type Calculated, type DatePart } from "./types";
 
 export type FetchProfile = (calculated: Calculated[]) => Promise<ProfileResponse>;
 
@@ -16,6 +17,16 @@ export function columnSources(
     numbers: usable.filter((c) => c.kind === "number" || c.kind === "integer"),
     dates: usable.filter((c) => c.kind === "date" || c.kind === "datetime"),
   };
+}
+
+/** The parts a date column has: a year column has years only. */
+export function partsFor(column: ColumnProfile): DatePart[] {
+  const finest = finestGrain(column);
+  if (finest === "year") return ["year"];
+  const parts: DatePart[] = ["year", "quarter", "month"];
+  if (finest === "day") parts.push("weekday");
+  if (column.kind === "datetime") parts.push("hour");
+  return parts;
 }
 
 /** The backend knows calculated columns (v0.15.0) and the file has something to make one from. */

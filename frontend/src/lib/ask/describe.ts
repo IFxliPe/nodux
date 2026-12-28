@@ -37,7 +37,12 @@ export function describeQuery(query: AskQuery, t: AppMessages): string {
   const { agg, column } = query.measure;
   let text = agg === "count" ? q.count : fill(q.aggOf[agg], { column: column ?? "" });
   if (query.time_grain !== null && query.group_by.length > 0) {
-    text = fill(q.perGrainOf, { text, grain: q.grains[query.time_grain], column: query.group_by[0] });
+    const [column] = query.group_by;
+    const grain = q.grains[query.time_grain];
+    // not "per year of year"
+    text = [query.time_grain, grain].includes(column.toLowerCase())
+      ? `${text} ${t.ask.perGrain[query.time_grain]}`
+      : fill(q.perGrainOf, { text, grain, column });
   } else if (query.group_by.length > 0) {
     text = fill(q.by, { text, groups: query.group_by.join(q.and) });
   }

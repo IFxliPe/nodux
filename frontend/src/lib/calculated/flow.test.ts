@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { ColumnKind, ColumnProfile, ProfileResponse } from "@/lib/api/exploreTypes";
 
-import { canCalculate, columnSources, mergeLists, profileWithSaved } from "./flow";
+import { canCalculate, columnSources, mergeLists, partsFor, profileWithSaved } from "./flow";
 import type { Calculated } from "./types";
 
 const formula = (name: string, text = "a*2"): Calculated => ({ type: "formula", name, formula: text });
@@ -95,6 +95,18 @@ describe("columnSources", () => {
     expect(numbers.map((c) => c.name)).toEqual(["price", "units"]);
     expect(dates.map((c) => c.name)).toEqual(["day", "at"]);
     expect(columnSources(profile, ["price"]).numbers.map((c) => c.name)).toEqual(["units"]);
+  });
+});
+
+describe("partsFor", () => {
+  const dated = (kind: ColumnKind, value: string) =>
+    ({ ...column("d", kind), top_values: [{ value, count: 1 }] }) as ColumnProfile;
+
+  it("gives only the parts the column has", () => {
+    expect(partsFor(dated("date", "1952"))).toEqual(["year"]);
+    expect(partsFor(dated("date", "2024-03"))).toEqual(["year", "quarter", "month"]);
+    expect(partsFor(dated("date", "2024-03-14"))).toEqual(["year", "quarter", "month", "weekday"]);
+    expect(partsFor(dated("datetime", "2024-03-14T09:00:00"))).toEqual(["year", "quarter", "month", "weekday", "hour"]);
   });
 });
 

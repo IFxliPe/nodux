@@ -2,8 +2,9 @@
 
 import { useId, useState, type FormEvent } from "react";
 
-import { TIME_GRAINS, type Agg, type AskQuery } from "@/lib/api/askTypes";
+import type { Agg, AskQuery } from "@/lib/api/askTypes";
 import type { ColumnProfile, FilterClause, FilterOp } from "@/lib/api/exploreTypes";
+import { dateFormatOf, grainsFor, settledGrain } from "@/lib/explore/dates";
 import { aggsFor, groupableColumns, toQuery, type BuilderState } from "@/lib/ask/builder";
 import { missingLabel } from "@/lib/ask/describe";
 import { fill, type AppMessages } from "@/lib/i18n/app";
@@ -57,7 +58,9 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
     state.agg && state.agg !== "distinct" && state.agg !== "count"
       ? usable.filter((c) => NUMERIC.has(c.kind))
       : usable;
-  const hasDateGroup = state.group_by.some((name) => DATES.has(byName.get(name)?.kind ?? ""));
+  const dateGroup = state.group_by.map((name) => byName.get(name)).find((c) => c && DATES.has(c.kind));
+  const hasDateGroup = dateGroup !== undefined;
+  const grains = dateGroup ? grainsFor(dateGroup) : [];
   const outcome = toQuery(state, columns);
 
   function update(patch: Partial<BuilderState>) {
@@ -74,7 +77,12 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
     const next = [...state.group_by];
     if (name) next[index] = name;
     else next.splice(index);
-    update({ group_by: next.filter(Boolean) });
+    const column = byName.get(name);
+    const dated = column !== undefined && DATES.has(column.kind);
+    update({
+      group_by: next.filter(Boolean),
+      ...(dated ? { time_grain: settledGrain(column, state.time_grain) } : {}),
+    });
   }
 
   function setFilter(index: number, patch: Partial<FilterClause>) {
@@ -184,7 +192,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
               className={selectClass}
             >
               <option value="">{a.choose}</option>
-              {TIME_GRAINS.map((grain) => (
+              {grains.map((grain) => (
                 <option key={grain} value={grain}>
                   {a.perGrain[grain]}
                 </option>
@@ -291,7 +299,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                         key={k}
                         aria-label={fill(k === 0 ? a.filterFrom : a.filterTo, { n })}
                         value={String(values[k] ?? "")}
-                        placeholder={column && DATES.has(column.kind) ? "YYYY-MM-DD" : ""}
+                        placeholder={column && DATES.has(column.kind) ? dateFormatOf(column) : ""}
                         onChange={(e) => {
                           const next = [String(values[0] ?? ""), String(values[1] ?? "")];
                           next[k] = e.target.value;
@@ -308,7 +316,7 @@ export function QueryBuilder({ columns, initial, onRun }: Props) {
                       list={column?.top_values.length ? listId : undefined}
                       value={Array.isArray(clause.value) ? clause.value.join(", ") : String(clause.value ?? "")}
                       placeholder={
-                        clause.op === "in" ? "a, b" : column && DATES.has(column.kind) ? "YYYY-MM-DD" : ""
+                        clause.op === "in" ? "a, b" : column && DATES.has(column.kind) ? dateFormatOf(column) : ""
                       }
                       onChange={(e) => setFilter(index, { value: e.target.value })}
                       className={inputClass}

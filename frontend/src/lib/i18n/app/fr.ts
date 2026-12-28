@@ -23,7 +23,7 @@ export const appFr: AppMessages = {
   upload: {
     dropHere: "Déposez un fichier ici, ou",
     choose: "Choisir un fichier",
-    limits: "CSV ou Excel (.xlsx), jusqu’à 5\u202fMo, 50\u202f000 lignes et 200 colonnes. Le fichier n’est jamais enregistré : le serveur le garde en mémoire pendant votre travail (15 min d’inactivité au plus).",
+    limits: "CSV, TSV, TXT ou Excel (.xlsx, .xlsm), jusqu’à 5\u202fMo, 50\u202f000 lignes et 200 colonnes. Le fichier n’est jamais enregistré : le serveur le garde en mémoire pendant votre travail (15 min d’inactivité au plus).",
     samplesTitle: "Essayez un exemple (données synthétiques)",
     sampleLines: {
       sales: "Des commandes avec dates, catégories et prix\u202f: chiffre d’affaires, marges et tendances.",
@@ -86,6 +86,13 @@ export const appFr: AppMessages = {
     mixed_types: "Types de valeurs mélangés",
     ambiguous_dates: "Dates ambiguës",
     duplicate_rows: "Certaines lignes sont des copies exactes d’une autre ligne.",
+  },
+  reading: {
+    code: "Lue comme un code\u202f: comptée et comparée, jamais mise en moyenne.",
+    year: "Lue comme des années.",
+    month: "Lue comme des mois.",
+    zone_dropped: "Sans fuseau horaire\u202f: les heures restent telles qu’écrites dans le fichier.",
+    no_answer_words: "Les mots comme n.c. ou NSP comptent comme valeurs manquantes.",
   },
   notices: {
     column_unnamed: "La colonne {position} n’avait pas de nom ; elle s’appelle « {name} ».",
@@ -806,6 +813,7 @@ export const appFr: AppMessages = {
       not_a_number: "{column}\u202f: {value} n’est pas une colonne numérique.",
       not_a_date: "{column}\u202f: {value} n’est pas une colonne de date.",
       no_time: "{column}\u202f: {value} n’a pas d’heure.",
+      too_coarse: "{column}\u202f: {value} n’a pas cette partie.",
       syntax: "La formule est illisible au caractère {value}.",
       too_long: "La formule est trop longue\u202f: au plus 300 caractères et 50 opérations.",
       no_column: "La formule a besoin d’au moins une colonne.",
@@ -845,7 +853,7 @@ export const appFr: AppMessages = {
   },
   errors: {
     bad_request: "La requête n’a pas pu être lue.",
-    binary_file: "Ce fichier n’est pas du texte. Importez un CSV ou un Excel (.xlsx).",
+    binary_file: "Ce fichier n’est pas du texte. Importez un fichier CSV, TSV, TXT ou Excel (.xlsx, .xlsm).",
     duplicate_column_names: "Deux colonnes ont le même nom. Renommez-en une et importez à nouveau.",
     empty_column_name: "Une colonne n’a pas de nom. Ajoutez un en-tête à chaque colonne.",
     empty_file: "Le fichier est vide.",
@@ -882,7 +890,7 @@ export const appFr: AppMessages = {
     unknown_sheet: "Cette feuille n’existe pas dans le fichier.",
     unreachable: "Le serveur est injoignable. Vérifiez votre connexion et réessayez.",
     unsupported_encoding: "L’encodage du fichier n’est pas pris en charge. Enregistrez-le en UTF-8.",
-    unsupported_file_type: "Ce type de fichier n’est pas pris en charge. Importez un CSV ou un Excel (.xlsx).",
+    unsupported_file_type: "Ce type de fichier n’est pas pris en charge. Importez un fichier CSV, TSV, TXT ou Excel (.xlsx, .xlsm). Enregistrez d’abord les .xls et .ods en .xlsx.",
     unsupported_media_type: "Ce type de fichier n’est pas pris en charge.",
     validation_error: "Certaines valeurs envoyées ne sont pas valides.",
     xlsx_too_large: "Ce fichier Excel est trop volumineux. Exportez-le en CSV.",

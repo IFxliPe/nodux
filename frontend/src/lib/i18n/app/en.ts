@@ -25,7 +25,7 @@ export const appEn = {
   upload: {
     dropHere: "Drop a file here, or",
     choose: "Choose a file",
-    limits: "CSV or Excel (.xlsx), up to 5 MB, 50,000 rows and 200 columns. The file is never saved: the server holds it in memory while you work (15 min idle at most).",
+    limits: "CSV, TSV, TXT or Excel (.xlsx, .xlsm), up to 5 MB, 50,000 rows and 200 columns. The file is never saved: the server holds it in memory while you work (15 min idle at most).",
     samplesTitle: "Try a sample (synthetic data)",
     sampleLines: {
       sales: "Orders with dates, categories and prices: revenue, margins and trends.",
@@ -89,6 +89,14 @@ export const appEn = {
     mixed_types: "Mixed value types",
     ambiguous_dates: "Ambiguous dates",
     duplicate_rows: "Some rows are exact copies of another row.",
+  },
+  /** How a column was read (`ColumnProfile.reading`), one short sentence each. */
+  reading: {
+    code: "Read as a code: counted and compared, never averaged.",
+    year: "Read as years.",
+    month: "Read as months.",
+    zone_dropped: "Time zone left out: hours are as written in the file.",
+    no_answer_words: "Words such as n.c. or NSP count as missing.",
   },
   /** Loader notices: en shows the backend sentence; these templates mirror it. */
   notices: {
@@ -809,6 +817,7 @@ export const appEn = {
       not_a_number: "{column}: {value} is not a number column.",
       not_a_date: "{column}: {value} is not a date column.",
       no_time: "{column}: {value} has no time of day.",
+      too_coarse: "{column}: {value} has no such part.",
       syntax: "The formula can't be read at character {value}.",
       too_long: "The formula is too long: at most 300 characters and 50 operations.",
       no_column: "The formula needs at least one column.",
@@ -848,7 +857,7 @@ export const appEn = {
   },
   errors: {
     bad_request: "The request could not be read.",
-    binary_file: "This file is not text. Upload a CSV or an Excel (.xlsx) file.",
+    binary_file: "This file is not text. Upload a CSV, TSV, TXT or Excel (.xlsx, .xlsm) file.",
     duplicate_column_names: "Two columns have the same name. Rename one and upload again.",
     empty_column_name: "A column has no name. Add a header to every column.",
     empty_file: "The file is empty.",
@@ -885,7 +894,7 @@ export const appEn = {
     unknown_sheet: "This sheet does not exist in the file.",
     unreachable: "The server could not be reached. Check your connection and try again.",
     unsupported_encoding: "The file encoding is not supported. Save it as UTF-8.",
-    unsupported_file_type: "This file type is not supported. Upload a CSV or an Excel (.xlsx) file.",
+    unsupported_file_type: "This file type is not supported. Upload a CSV, TSV, TXT or Excel (.xlsx, .xlsm) file. Save .xls and .ods files as .xlsx first.",
     unsupported_media_type: "This file type is not supported.",
     validation_error: "Some of the values sent are not valid.",
     xlsx_too_large: "This Excel file is too large. Export it as CSV.",

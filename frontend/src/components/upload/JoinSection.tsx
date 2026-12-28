@@ -6,6 +6,7 @@ import { ApiError, forgetTable, joinKeys, joinTables, profileDataset } from "@/l
 import type { ProfileResponse } from "@/lib/api/exploreTypes";
 import type { JoinRecipe, JoinResponse, JoinSuggestion } from "@/lib/api/joinTypes";
 import { rememberSample, sampleFor } from "@/lib/api/tableTokens";
+import { ACCEPTED_FILES } from "@/lib/explore/files";
 import { COUNTRIES_SAMPLE, loadSample } from "@/lib/explore/samples";
 import { errorText, fill } from "@/lib/i18n/app";
 import { useAppText } from "@/lib/i18n/app/useAppText";
@@ -210,7 +211,7 @@ export function JoinSection({ main, mainSheet, mainProfile, busy, onJoined }: Pr
         <input
           id={`${id}-file`}
           type="file"
-          accept=".csv,.xlsx"
+          accept={ACCEPTED_FILES}
           className="sr-only"
           disabled={disabled}
           onChange={(event) => {

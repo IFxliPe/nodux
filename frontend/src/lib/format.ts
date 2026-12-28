@@ -103,8 +103,13 @@ export function formatMonth(key: string, locale?: Locale): string {
   return `${MONTHS[Number(month) - 1] ?? month} ${year}`;
 }
 
-/** "2026-03-14" -> "14 Mar 2026" (es "14 mar 2026") */
+/**
+ * "2026-03-14" -> "14 Mar 2026" (es "14 mar 2026"). A year or month column
+ * has less to show: "1952" stays, "2024-03" -> "Mar 2024".
+ */
 export function formatDate(value: string, locale?: Locale): string {
+  if (/^\d{4}$/.test(value)) return value;
+  if (/^\d{4}-\d{2}$/.test(value)) return formatMonth(value, locale);
   const [year, month, day] = value.split("-");
   if (locale && locale !== "en" && validParts(year, month, day)) {
     return intlDate(Number(year), Number(month), Number(day), locale, true);
