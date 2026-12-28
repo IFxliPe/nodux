@@ -4,7 +4,7 @@
  * guarded: private mode, quota errors and stale or foreign entries all fall
  * back to the automatic layout (null).
  */
-import { AGGS, TIME_GRAINS, type AskQuery } from "@/lib/api/askTypes";
+import { AGGS, TIME_GRAINS, type AskQuery, type Share } from "@/lib/api/askTypes";
 import type { CubeDimension, DashboardPack } from "@/lib/api/dashboardTypes";
 import type { FilterClause } from "@/lib/api/exploreTypes";
 import type { TimeRange, Where } from "@/lib/pack/cube";
@@ -95,6 +95,13 @@ function isClause(value: unknown): value is FilterClause {
   return scalar(value.value) || (Array.isArray(value.value) && value.value.every(scalar));
 }
 
+/** The share of a query: undefined when there is none, null when it cannot be read. */
+function readShare(raw: unknown): Share | undefined | null {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isRecord(raw) || !Array.isArray(raw.part) || !raw.part.every(isClause)) return null;
+  return { part: raw.part };
+}
+
 function readQuery(raw: unknown): AskQuery | null {
   if (!isRecord(raw) || !isRecord(raw.measure)) return null;
   const { agg, column } = raw.measure;
@@ -105,6 +112,9 @@ function readQuery(raw: unknown): AskQuery | null {
   if (grain !== null && !(TIME_GRAINS as readonly unknown[]).includes(grain)) return null;
   if (raw.sort !== null && raw.sort !== "asc" && raw.sort !== "desc") return null;
   if (raw.limit !== null && !(typeof raw.limit === "number" && Number.isInteger(raw.limit) && raw.limit > 0)) return null;
+  // without its share the pin would show a count under a question about a percentage
+  const share = readShare(raw.share);
+  if (share === null) return null;
   return {
     measure: { agg: agg as AskQuery["measure"]["agg"], column },
     group_by: raw.group_by,
@@ -112,6 +122,7 @@ function readQuery(raw: unknown): AskQuery | null {
     filters: raw.filters as FilterClause[],
     sort: raw.sort,
     limit: raw.limit as number | null,
+    ...(share ? { share } : {}),
   };
 }
 
@@ -309,6 +320,7 @@ export function forgetColumn(fingerprint: string, column: string): void {
       names(query.measure) ||
       list(query.group_by).includes(column) ||
       list(query.filters).some(names) ||
+      (isRecord(query.share) && list(query.share.part).some(names)) ||
       list(pin.clauses).some(names)
     );
   };

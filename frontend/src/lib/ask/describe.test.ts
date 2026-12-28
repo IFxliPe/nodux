@@ -3,7 +3,19 @@ import { describe, expect, it } from "vitest";
 import { isQueryResponse, type AskQuery, type QueryResponse, type ReadAs } from "@/lib/api/askTypes";
 import { appMessages } from "@/lib/i18n/app";
 
-import { describeQuery, missingLabel, otherAgg, readAsLines } from "./describe";
+import {
+  answerHeaders,
+  describeQuery,
+  formatValue,
+  isShare,
+  missingLabel,
+  otherAgg,
+  readAsLines,
+  rowsMissingText,
+  shareOf,
+  shareShort,
+  valueName,
+} from "./describe";
 
 function query(partial: Partial<AskQuery>): AskQuery {
   return {
@@ -65,6 +77,103 @@ describe("describeQuery on a column that is a period", () => {
     expect(describeQuery({ ...byYear, group_by: ["release_year"] }, appMessages.fr)).toBe(
       "Moyenne de lifeExp par année de release_year",
     );
+  });
+});
+
+const WOMEN = { column: "gender", op: "eq", value: "female" } as const;
+const GERMANY = { column: "country", op: "eq", value: "Germany" } as const;
+const ELECTRONICS = { column: "category", op: "eq", value: "Electronics" } as const;
+const units = { agg: "sum", column: "quantity" } as const;
+const orders = { agg: "distinct", column: "order_id" } as const;
+const women = query({ share: { part: [WOMEN] } });
+
+describe("percentages", () => {
+  it("English sentences are the backend's (backend/tests/test_ask_share.py)", () => {
+    const en = appMessages.en;
+    expect(describeQuery({ ...women, filters: [GERMANY] }, en)).toBe(
+      "Percentage of rows where gender is female, among rows where country is Germany",
+    );
+    expect(describeQuery(query({ measure: units, group_by: ["category"], share: { part: [] } }), en)).toBe(
+      "Percentage of the sum of quantity, by category, top 10",
+    );
+    expect(describeQuery({ ...women, group_by: ["country"] }, en)).toBe(
+      "Percentage of rows where gender is female, by country, top 10",
+    );
+    expect(describeQuery({ ...women, group_by: ["submitted_at"], time_grain: "month" }, en)).toBe(
+      "Percentage of rows where gender is female, per month of submitted_at",
+    );
+    expect(describeQuery({ ...women, group_by: ["year"], time_grain: "year" }, en)).toBe(
+      "Percentage of rows where gender is female, per year",
+    );
+    expect(
+      describeQuery(query({ group_by: ["channel"], filters: [GERMANY], sort: "asc", limit: 3, share: { part: [] } }), en),
+    ).toBe("Percentage of rows, by channel, among rows where country is Germany, bottom 3");
+    expect(describeQuery(query({ measure: orders, share: { part: [ELECTRONICS] } }), en)).toBe(
+      "Percentage of distinct values of order_id where category is Electronics",
+    );
+  });
+
+  it("Spanish and French", () => {
+    const both = { ...women, group_by: ["channel"], filters: [GERMANY] };
+    expect(describeQuery(both, appMessages.es)).toBe(
+      "Porcentaje de filas donde gender es female, por channel, entre las filas donde country es Germany, 10 primeros",
+    );
+    expect(describeQuery(both, appMessages.fr)).toBe(
+      "Pourcentage de lignes où gender est female, par channel, parmi les lignes où country est Germany, 10 premiers",
+    );
+    const split = query({ measure: units, group_by: ["category"], share: { part: [] } });
+    expect(describeQuery(split, appMessages.es)).toBe("Porcentaje de la suma de quantity, por category, 10 primeros");
+  });
+
+  it("a query with no share, or from an older API, is no percentage", () => {
+    expect(isShare(women)).toBe(true);
+    expect(isShare({ ...women, share: null })).toBe(false);
+    expect(isShare(meanByCountry)).toBe(false);
+    expect(isShare(null)).toBe(false);
+  });
+
+  it("formats a percentage with one decimal and other values as before", () => {
+    expect(formatValue(47.9452, women, "en")).toBe("47.9%");
+    expect(formatValue(47.9452, women, "es")).toBe("47,9\u00a0%");
+    expect(formatValue(null, women, "en")).toBe("—");
+    expect(formatValue(3.7671, meanByCountry, "en")).toBe("3.77");
+  });
+
+  it("says the two numbers behind it", () => {
+    const en = appMessages.en;
+    expect(shareOf([35, 73, 47.9452], women, en, "en")).toBe("35 of the 73 rows");
+    expect(shareOf(["Electronics", 411, 1629, 25.2302], query({ measure: units, share: { part: [] } }), en, "en")).toBe(
+      "411 of 1,629 (sum of quantity)",
+    );
+    expect(shareOf([159, 400, 39.75], query({ measure: orders, share: { part: [ELECTRONICS] } }), en, "en")).toBe(
+      "159 of the 400 values of order_id",
+    );
+    expect(shareOf([35, 73, 47.9452], women, appMessages.es, "es")).toBe("35 de las 73 filas");
+    expect(shareShort(["Mexico", 34, 54, 62.963], women, "en")).toBe("34 / 54");
+    expect(shareShort(["x", 10.5, 1629.25, 0.6], query({ measure: units, share: { part: [] } }), "es")).toBe("10,5 / 1.629,25");
+  });
+
+  it("names the columns of the rows it leaves out", () => {
+    const asked = { ...women, group_by: ["country"] };
+    expect(rowsMissingText(38, asked, appMessages.en, "en")).toBe("Rows left out (no value in gender or country): 38");
+    expect(rowsMissingText(0, asked, appMessages.en, "en")).toBeNull();
+    expect(rowsMissingText(undefined, meanByCountry, appMessages.en, "en")).toBeNull();
+  });
+});
+
+describe("names of the value", () => {
+  it("speak the app language for every answer", () => {
+    expect(valueName(meanByCountry, appMessages.en)).toBe("Average of satisfaction");
+    expect(valueName(meanByCountry, appMessages.es)).toBe("Promedio de satisfaction");
+    expect(valueName(countColombia, appMessages.fr)).toBe("Nombre de lignes");
+    expect(valueName(women, appMessages.es)).toBe("Porcentaje");
+    expect(answerHeaders(meanByCountry, appMessages.es)).toEqual(["country", "Promedio de satisfaction"]);
+    expect(answerHeaders({ ...women, group_by: ["country"] }, appMessages.fr)).toEqual([
+      "country",
+      "Partie",
+      "Sur",
+      "Pourcentage",
+    ]);
   });
 });
 

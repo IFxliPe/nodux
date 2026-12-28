@@ -14,9 +14,17 @@ export type ChartHint = "number" | "bar" | "line" | "table";
 export const AGGS: readonly Agg[] = ["count", "sum", "mean", "median", "min", "max", "distinct"];
 export const TIME_GRAINS: readonly TimeGrain[] = ["day", "month", "year"];
 
+/** What can be shown as a percentage. */
+export const SHARE_AGGS: readonly Agg[] = ["count", "sum", "distinct"];
+
 export interface Measure {
   agg: Agg;
   column: string | null;
+}
+
+/** The answer as a percentage: of each group's rows, those that match `part`; with no part, each group out of all. */
+export interface Share {
+  part: FilterClause[];
 }
 
 export interface AskQuery {
@@ -26,6 +34,8 @@ export interface AskQuery {
   filters: FilterClause[];
   sort: SortOrder | null;
   limit: number | null;
+  /** Left out of a query with no percentage: a backend older than v0.19.0 refuses the field. */
+  share?: Share | null;
 }
 
 /** What was understood so far; every field may be empty. */
@@ -37,12 +47,16 @@ export interface QueryDraft {
   filters: FilterClause[];
   sort: SortOrder | null;
   limit: number | null;
+  share?: Share | null;
 }
 
 export interface QueryResult {
+  /** The last column is the value; a percentage ends in part, whole, percentage. */
   columns: string[];
   rows: (string | number | null)[][];
   rows_used: number;
+  /** Rows in neither number of a percentage; missing from a backend older than v0.19.0. */
+  rows_missing?: number;
 }
 
 /** One thing Ask assumed about a question: `words` as typed (no accents), read as `value`. */

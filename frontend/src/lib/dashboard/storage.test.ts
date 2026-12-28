@@ -226,6 +226,40 @@ describe("storage", () => {
     expect(state.notes.map((n) => n.id)).toEqual(["n1", "n2", "n4"]);
     expect(state.notes[2]).toEqual({ id: "n4", blockId: custom, column: null, code: null, text: "x".repeat(280) });
   });
+
+  it("keeps the share of a pin", () => {
+    const auto = autoState(pack);
+    const plain = { measure: { agg: "count", column: null }, group_by: ["country"], time_grain: null, filters: [], sort: null, limit: null };
+    const pin = (id: string, query: object) => ({ id: `pin:${id}`, question: "percentage of women by country", query, clauses: [] });
+    const women = { column: "gender", op: "eq", value: "female" };
+    const good = [
+      pin("part", { ...plain, share: { part: [women, { column: "age", op: "between", value: [18, 30] }] } }),
+      pin("split", { ...plain, share: { part: [] } }),
+      pin("plain", plain),
+    ];
+    const pins = [
+      ...good,
+      // a pin that would show a count under a percentage question is dropped
+      pin("text", { ...plain, share: "women" }),
+      pin("list", { ...plain, share: { part: "women" } }),
+      pin("clause", { ...plain, share: { part: [{ column: "gender" }] } }),
+      pin("empty", { ...plain, share: {} }),
+    ];
+    const blocks = [...pins.map((p) => ({ id: p.id, width: "half", view: "chart", hidden: false, agg: "mean" })), ...auto.blocks];
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...auto, blocks, pins }));
+    const state = loadState(fp, pack)!;
+    expect(state.pins).toEqual(good);
+    expect(readState(JSON.parse(JSON.stringify(toStored(state))), pack)!.pins).toEqual(good);
+  });
+
+  it("reads the share: null of an ordinary answer as no share", () => {
+    const auto = autoState(pack);
+    const query = { measure: { agg: "count", column: null }, group_by: ["country"], time_grain: null, filters: [], sort: null, limit: null };
+    const pins = [{ id: "pin:a", question: "count", query: { ...query, share: null }, clauses: [] }];
+    const blocks = [{ id: "pin:a", width: "half", view: "chart", hidden: false, agg: "mean" }, ...auto.blocks];
+    memory.setItem(STORAGE_PREFIX + fp, JSON.stringify({ ...auto, blocks, pins }));
+    expect(loadState(fp, pack)!.pins).toEqual([{ ...pins[0], query }]);
+  });
 });
 
 describe("readState", () => {
@@ -284,6 +318,7 @@ describe("forgetColumn", () => {
         pin("group", { query: { ...base, group_by: ["x"] } }),
         pin("filter", { query: { ...base, filters: [{ column: "x", op: "eq", value: "a" }] } }),
         pin("clause", { clauses: [{ column: "x", op: "eq", value: "a" }] }),
+        pin("part", { query: { ...base, share: { part: [{ column: "x", op: "eq", value: "a" }] } } }),
       ],
     });
     forgetColumn(fp, "x");

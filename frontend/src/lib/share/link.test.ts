@@ -2,7 +2,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { autoState, NOTE_MAX_CHARS, NOTES_MAX, type DashboardState, type Note } from "@/lib/dashboard/state";
+import { autoState, NOTE_MAX_CHARS, NOTES_MAX, type DashboardState, type Note, type Pin } from "@/lib/dashboard/state";
 import { readState, toStored } from "@/lib/dashboard/storage";
 import { fixtureCase } from "@/lib/pack/fixtures";
 
@@ -58,6 +58,26 @@ describe("encodeView and decodeView", () => {
     });
     // the keys of a state come from the pack it is read against, here an automatic one
     expect(readState(view.state, pack)).toEqual({ ...state, keys: null, measures: null });
+  });
+
+  it("keeps the share of a pin", async () => {
+    const pin: Pin = {
+      id: "pin:a",
+      question: "percentage of women by country",
+      query: {
+        measure: { agg: "count", column: null },
+        group_by: ["country"],
+        time_grain: null,
+        filters: [],
+        sort: null,
+        limit: null,
+        share: { part: [{ column: "gender", op: "eq", value: "female" }] },
+      },
+      clauses: [],
+    };
+    const block = { ...auto.blocks[0], id: pin.id };
+    const view = (await decodeView(await tokenOf({ ...auto, blocks: [block, ...auto.blocks], pins: [pin] })))!;
+    expect(readState(view.state, pack)!.pins).toEqual([pin]);
   });
 
   it("the token is safe in a URL", async () => {

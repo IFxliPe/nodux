@@ -54,10 +54,10 @@ export function addableBlocks(pack: DashboardPack): string[] {
   return ids;
 }
 
-/** The cube block that answers an Ask query the same way, or null. Queries
- * with their own filters, limits or other aggregations stay fixed pins. */
+/** The cube block that answers an Ask query the same way, or null. Percentages
+ * and queries with their own filters, limits or other aggregations stay fixed pins. */
 export function queryToBlock(pack: DashboardPack, query: AskQuery): { id: string; agg: Agg } | null {
-  if (query.filters.length > 0 || query.group_by.length !== 1) return null;
+  if (query.share || query.filters.length > 0 || query.group_by.length !== 1) return null;
   const by = query.group_by[0];
   const { agg, column } = query.measure;
   const time = timeColumn(pack);

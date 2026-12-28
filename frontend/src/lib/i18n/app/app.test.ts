@@ -39,6 +39,9 @@ describe("errorText", () => {
   test("a refused dimension has its own text in every language", () => {
     for (const l of LOCALES) expect(errorText(appMessages[l], "invalid_keys", "backend")).not.toBe("backend");
   });
+  test("a percentage with negative values has its own text in every language", () => {
+    for (const l of LOCALES) expect(errorText(appMessages[l], "invalid_share", "backend")).not.toBe("backend");
+  });
   test("an unknown code keeps the backend message", () => {
     expect(errorText(t, "unknown_code", "Backend says")).toBe("Backend says");
   });

@@ -8,7 +8,7 @@ describe("exampleQuestions", () => {
     const questions = exampleQuestions(SURVEY_COLUMNS, "en");
     expect(questions).toEqual([
       "average age by gender",
-      "how many rows by country",
+      "percentage of rows by country",
       "sum of monthly_spend per month",
       "top 5 gender by average satisfaction",
     ]);
@@ -25,26 +25,27 @@ describe("exampleQuestions", () => {
 
   it("works with dimensions only", () => {
     expect(exampleQuestions([column("country", "category", "dimension")], "en")).toEqual([
+      "percentage of rows by country",
       "how many rows by country",
     ]);
   });
 });
 
 /**
- * Aggregation keywords per language, copied from docs/ASK.md "Keywords".
+ * Aggregation and share keywords per language, copied from docs/ASK.md "Keywords".
  * Every example must use one, or the parser sends the user to the builder.
  */
 const AGG_KEYWORDS: Record<"en" | "es" | "fr", string[]> = {
-  en: ["how many", "count", "number of", "sum", "total", "average", "mean", "avg", "median", "minimum", "maximum"],
-  es: ["cuántos", "cuántas", "número de", "suma", "total", "promedio", "media", "mediana", "mínimo", "máximo"],
-  fr: ["combien", "nombre de", "somme", "moyenne", "moyen", "médiane", "minimum", "maximum"],
+  en: ["how many", "count", "number of", "sum", "total", "average", "mean", "avg", "median", "minimum", "maximum", "percentage"],
+  es: ["cuántos", "cuántas", "número de", "suma", "total", "promedio", "media", "mediana", "mínimo", "máximo", "porcentaje"],
+  fr: ["combien", "nombre de", "somme", "moyenne", "moyen", "médiane", "minimum", "maximum", "pourcentage"],
 };
 
 describe("exampleQuestions in Spanish and French", () => {
   it("writes Spanish questions the parser understands", () => {
     expect(exampleQuestions(SURVEY_COLUMNS, "es")).toEqual([
       "promedio de age por gender",
-      "cuántas filas por country",
+      "porcentaje de filas por country",
       "suma de monthly_spend por mes",
       "los 5 mejores gender por promedio de satisfaction",
     ]);
@@ -53,7 +54,7 @@ describe("exampleQuestions in Spanish and French", () => {
   it("writes French questions the parser understands", () => {
     expect(exampleQuestions(SURVEY_COLUMNS, "fr")).toEqual([
       "moyenne de age par gender",
-      "nombre de lignes par country",
+      "pourcentage de lignes par country",
       "somme de monthly_spend par mois",
       "les 5 meilleurs gender par moyenne de satisfaction",
     ]);

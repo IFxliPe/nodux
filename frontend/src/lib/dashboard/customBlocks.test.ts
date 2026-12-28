@@ -46,6 +46,8 @@ describe("customBlocks", () => {
     expect(queryToBlock(survey, query({ measure: { agg: "median", column: "age" }, group_by: ["gender"] }))).toBe(null);
     expect(queryToBlock(survey, query({ group_by: ["gender"], filters: [{ column: "country", op: "eq", value: "Spain" }] }))).toBe(null);
     expect(queryToBlock(survey, query({ group_by: [] }))).toBe(null);
+    expect(queryToBlock(survey, query({ group_by: ["gender"], share: { part: [] } }))).toBe(null);
+    expect(queryToBlock(survey, query({ group_by: ["gender"], share: null }))).toEqual({ id: "share:-:gender:-", agg: "mean" });
     expect(queryToBlock(survey, query({ group_by: ["gender"], limit: 1 }))).toBe(null);
   });
 });
