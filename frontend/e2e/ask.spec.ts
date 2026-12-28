@@ -230,3 +230,122 @@ test.describe("Ask answer across pages and languages", () => {
     await expect(page.getByText(/Calculado por Python sobre \d+ filas/)).toBeVisible();
   });
 });
+
+test.describe("Ask percentages", () => {
+  /** "47.9%", as the page writes it, from two numbers counted in this file. */
+  const percent = (part: number, whole: number) => `${((100 * part) / whole).toFixed(1)}%`;
+  const spanish = (text: string) => text.replace(".", ",").replace("%", "\u00a0%");
+  const builderForm = (page: Page) => page.getByRole("form", { name: "Query builder" });
+
+  test("percentage of women in Germany, with the two numbers behind it", async ({ page }) => {
+    const errors = collectErrors(page);
+    await openAsk(page);
+    await ask(page, "percentage of women in Germany");
+    const german = surveyRows().filter((row) => row.country === "Germany" && row.gender !== "");
+    const women = german.filter((row) => row.gender === "female");
+    await expect(answerHeading(page)).toHaveText(
+      "Percentage of rows where gender is female, among rows where country is Germany",
+    );
+    await expect(page.getByTestId("ask-number")).toHaveText(percent(women.length, german.length));
+    await expect(page.getByTestId("ask-share")).toHaveText(`${women.length} of the ${german.length} rows`);
+
+    // the verb turns the question round: the same women, out of all women
+    await ask(page, "what percentage of women are in Germany");
+    const allWomen = surveyRows().filter((row) => row.gender === "female" && row.country !== "");
+    await expect(page.getByTestId("ask-number")).toHaveText(percent(women.length, allWomen.length));
+    await expect(page.getByTestId("ask-share")).toHaveText(`${women.length} of the ${allWomen.length} rows`);
+    await expectNoHorizontalScroll(page);
+    expect(errors).toEqual([]);
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`Spanish subscription rate by country, ${theme} theme`, async ({ page }) => {
+      const errors = collectErrors(page);
+      await page.addInitScript((value) => {
+        localStorage.setItem("nodux-locale", "es");
+        localStorage.setItem("nodux-theme", value);
+      }, theme);
+      await page.goto("/upload?sample=survey");
+      const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
+      await nav.getByRole("button", { name: "Preguntar" }).click();
+      await page.getByLabel("Haz una pregunta sobre este archivo").fill("tasa de suscripción por país");
+      await page.getByRole("search").getByRole("button", { name: "Preguntar" }).click();
+      await expect(answerHeading(page)).toHaveText(
+        "Porcentaje de filas donde subscribed es true, por country, 10 primeros",
+      );
+
+      const rates = [...new Set(surveyRows().map((row) => row.country))].map((country) => {
+        const rows = surveyRows().filter((row) => row.country === country);
+        return { country, whole: rows.length, part: rows.filter((row) => row.subscribed === "yes").length };
+      });
+      const top = rates.sort((a, b) => b.part / b.whole - a.part / a.whole)[0];
+      const card = page.locator("section[aria-labelledby=ask-answer-title]");
+      const bar = card.locator("ul[aria-label=Porcentaje] > li").first();
+      await expect(bar).toContainText(top.country);
+      await expect(bar).toContainText(spanish(percent(top.part, top.whole)));
+      await expect(bar).toContainText(`${top.part} / ${top.whole}`);
+
+      await card.locator("summary").click();
+      await expect(card.locator("thead th")).toHaveText(["country", "Parte", "De", "Porcentaje"]);
+      await expect(card.locator("tbody tr")).toHaveCount(rates.length);
+      await expect(card.locator("tbody tr").first().locator("th, td")).toHaveText([
+        top.country, String(top.part), String(top.whole), spanish(percent(top.part, top.whole)),
+      ]);
+      await expectNoSeriousA11yViolations(page);
+      await expectNoHorizontalScroll(page);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("two readings open the builder as a percentage, without a figure", async ({ page }) => {
+    await openAsk(page);
+    await ask(page, "percentage of respondents from Germany by channel");
+    await expect(page.getByText("I understood part of this question. Complete it below.")).toBeVisible();
+    await expect(builderForm(page).getByLabel("Show as")).toHaveValue("percentage");
+    await expect(builderForm(page).getByLabel("Group by")).toHaveValue("channel");
+    await expect(answerHeading(page)).toHaveCount(0);
+    await expect(page.getByTestId("ask-number")).toHaveCount(0);
+  });
+
+  test("a percentage made in the empty builder", async ({ page }) => {
+    await openAsk(page);
+    await page.getByRole("button", { name: "Or build the question step by step" }).click();
+    const form = builderForm(page);
+    const run = form.getByRole("button", { name: "Run" });
+    await form.getByLabel("Show as").selectOption("percentage");
+    await expect(form.getByLabel("Aggregation").locator("option")).toHaveCount(4); // choose, count, sum, distinct
+    await expect(form.getByText("Missing: a group or a part")).toBeVisible();
+    await expect(run).toBeDisabled();
+    await form.getByRole("button", { name: "+ Add a condition" }).click();
+    await form.getByLabel("Part 1 column").selectOption("monthly_spend");
+    await form.getByLabel("Part 1 operator").selectOption("gt");
+    await form.getByLabel("Part 1 value").fill("40");
+    await run.click();
+    const known = surveyRows().filter((row) => row.monthly_spend !== "");
+    const over = known.filter((row) => Number(row.monthly_spend) > 40);
+    await expect(page.getByTestId("ask-number")).toHaveText(percent(over.length, known.length));
+    await expect(page.getByTestId("ask-share")).toHaveText(`${over.length} of the ${known.length} rows`);
+    // 38 people did not say what they spend: in neither number, and the answer says so
+    await expect(page.getByText(new RegExp(`monthly_spend.*: ${600 - known.length}$`))).toBeVisible();
+  });
+
+  test("a sum with negative values has no percentage", async ({ page }) => {
+    const lines = Array.from({ length: 40 }, (_, i) => `${["North", "South", "East"][i % 3]},${i % 7 === 0 ? -5 : 10 + i}`);
+    await page.addInitScript(() => localStorage.setItem("nodux-locale", "es"));
+    await page.goto("/upload");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "profit.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(["zone,profit", ...lines].join("\n")),
+    });
+    await page.getByRole("button", { name: "Explorar", exact: true }).click();
+    const nav = page.getByRole("navigation", { name: "Páginas del explorador" });
+    await nav.getByRole("button", { name: "Preguntar" }).click();
+    await page.getByLabel("Haz una pregunta sobre este archivo").fill("porcentaje de profit por zone");
+    await page.getByRole("search").getByRole("button", { name: "Preguntar" }).click();
+    await expect(
+      page.getByText("Un porcentaje necesita valores de cero o más; esta columna tiene negativos."),
+    ).toBeVisible();
+    await expect(answerHeading(page)).toHaveCount(0);
+  });
+});

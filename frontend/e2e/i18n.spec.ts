@@ -5,6 +5,7 @@ import { collectErrors, expectNoSeriousA11yViolations } from "./helpers";
 const ENGLISH_UI_WORDS = [
   "Overview", "Columns", "Relationships", "Trends", "Download", "Missing", "Try", "Ask", "Retry",
   "Source code on GitHub", "Dashboard", "Other", "rows", "Undo", "Redo", "Why?", "Mean", "Sum", "Clear",
+  "Part", "Of", "Percentage", "Value", "Show as", "The part",
 ];
 /** Pieces of the English dashboard sentences (findings templates). */
 const ENGLISH_FINDINGS = [
@@ -24,6 +25,8 @@ type Copy = {
   exportButton: string;
   exportTitle: string;
   undo: string;
+  /** A percentage: question, title, table headers, first cell of the percentage. */
+  share: { input: string; question: string; title: string; headers: string[] };
 };
 
 const COPIES: Copy[] = [
@@ -37,6 +40,12 @@ const COPIES: Copy[] = [
     exportButton: "Descargar esta vista (CSV)",
     exportTitle: "Informe del explorador Nodux Studio",
     undo: "Deshacer",
+    share: {
+      input: "Haz una pregunta sobre este archivo",
+      question: "porcentaje de mujeres por país",
+      title: "Porcentaje de filas donde gender es female, por country, 10 primeros",
+      headers: ["country", "Parte", "De", "Porcentaje"],
+    },
   },
   {
     locale: "fr",
@@ -48,6 +57,12 @@ const COPIES: Copy[] = [
     exportButton: "Télécharger cette vue (CSV)",
     exportTitle: "Rapport de l'explorateur Nodux Studio",
     undo: "Annuler",
+    share: {
+      input: "Posez une question sur ce fichier",
+      question: "pourcentage de femmes par pays",
+      title: "Pourcentage de lignes où gender est female, par country, 10 premiers",
+      headers: ["country", "Partie", "Sur", "Pourcentage"],
+    },
   },
 ];
 
@@ -94,6 +109,18 @@ for (const copy of COPIES) {
     await nav.getByRole("button", { name: copy.pages.ask }).click();
     await page.locator(".ex-chip").first().click();
     await expect(page.locator("#ask-answer-title")).toBeVisible();
+    expect(await englishLeftovers(page)).toEqual([]);
+
+    // a percentage, its table and the builder it opens in
+    await page.getByLabel(copy.share.input).fill(copy.share.question);
+    await page.keyboard.press("Enter");
+    const card = page.locator("section[aria-labelledby=ask-answer-title]");
+    await expect(card.locator("#ask-answer-title")).toHaveText(copy.share.title);
+    await card.locator("summary").click();
+    await expect(card.locator("thead th")).toHaveText(copy.share.headers);
+    await expect(card.locator("tbody td").last()).toHaveText(/^\d+,\d\s%$/);
+    await card.getByRole("button").last().click(); // Edit
+    await expect(page.locator("form select").first()).toHaveValue("percentage");
     expect(await englishLeftovers(page)).toEqual([]);
     await expectNoSeriousA11yViolations(page);
 

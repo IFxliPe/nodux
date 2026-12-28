@@ -249,6 +249,36 @@ test.describe("shared links", () => {
     expect(other.errors).toEqual([]);
   });
 
+  test("a pinned percentage stays one after a reload and through a link", async ({ page, browser }) => {
+    await openSurvey(page);
+    const dock = page.getByRole("region", { name: "Ask this dashboard" });
+    await dock.getByRole("textbox", { name: "Ask this dashboard" }).fill("percentage of women in Germany");
+    await dock.getByRole("button", { name: "Ask", exact: true }).click();
+    await dock.getByRole("button", { name: "Pin to dashboard" }).click();
+
+    const [header, ...lines] = readFileSync(SURVEY, "utf8").trim().split(/\r?\n/);
+    const names = header.split(",");
+    const german = lines.map((l) => l.split(",")).filter((c) => c[names.indexOf("country")] === "Germany");
+    const women = german.filter((c) => c[names.indexOf("gender")] === "female");
+    const seesThePin = async (p: Page) => {
+      const pin = p.locator('.dv-grid > [data-block^="pin:"]');
+      await expect(pin.getByTestId("ask-number")).toHaveText(`${((100 * women.length) / german.length).toFixed(1)}%`);
+      await expect(pin.getByTestId("ask-share")).toHaveText(`${women.length} of the ${german.length} rows`);
+    };
+    await seesThePin(page);
+    await expect.poll(() => saved(page)).toContain('\\"share\\"');
+    await page.reload();
+    await openSurvey(page);
+    await seesThePin(page);
+
+    const link = await makeLink(page);
+    const other = await recipient(browser);
+    await other.page.goto(link);
+    await expect(banner(other.page)).toBeVisible();
+    await seesThePin(other.page);
+    expect(other.errors).toEqual([]);
+  });
+
   test("a file of one's own: another file is refused, the changed type comes along", async ({ page, browser }) => {
     await page.goto("/upload");
     await page.locator('input[type="file"]').setInputFiles(SURVEY_XLSX);
