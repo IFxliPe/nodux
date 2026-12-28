@@ -25,7 +25,7 @@ from app.services.explore_insights import build_insights
 from app.services.filters import apply_filters
 from app.services.profiling import clean_float, profile_typed, value_label
 from app.services.tabular import LoadedTable
-from app.services.typing_rules import ROLE_OF, ColumnKind, TypedTable, type_table
+from app.services.typing_rules import ROLE_OF, ColumnKind, Grain, TypedTable, type_table
 
 MIN_PAIR_ROWS = 10
 MAX_MATRIX_COLUMNS = 15
@@ -40,6 +40,11 @@ MAX_GROUPS = 20
 SMALL_GROUP = 5
 
 _GRAIN_CODE = {"day": "D", "month": "M", "year": "Y"}
+_GRAINS: tuple[Grain, ...] = ("day", "month", "year")  # finest first
+
+
+def coarser(one: Grain, other: Grain) -> Grain:
+    return max(one, other, key=_GRAINS.index)
 
 
 def _columns_with_role(typed: TypedTable, role: str) -> list[str]:
@@ -94,22 +99,37 @@ def overview(typed: TypedTable, duplicates: int) -> Overview:
 
 
 def time_key(typed: TypedTable) -> tuple[str, str] | None:
-    """(first time column, grain) with the grain chosen from its span, or None."""
+    """(time column, grain) or None. The first column with full dates, else the
+    first year or month column. The grain follows the span and is never finer
+    than the column."""
     time_columns = _columns_with_role(typed, "time")
     if not time_columns:
         return None
-    column = time_columns[0]
+    column = next((name for name in time_columns if typed.typing[name].finest == "day"), time_columns[0])
     present = typed.frame[column].dropna()
     if present.empty:
         return None
     span = (present.max() - present.min()).days
     grain = "day" if span <= DAY_GRAIN_MAX_DAYS else ("month" if span <= MONTH_GRAIN_MAX_DAYS else "year")
-    return column, grain
+    return column, coarser(grain, typed.typing[column].finest)
 
 
 def periods_of(moments: pd.Series, grain: str) -> pd.Series:
     """Period of each present moment at the grain (missing moments dropped)."""
     return moments.dropna().dt.to_period(_GRAIN_CODE[grain])
+
+
+def period_axis(present: pd.PeriodIndex | pd.Series, grain: str) -> pd.PeriodIndex:
+    """Every period from the first to the last one present. Years that are
+    evenly spaced by more than one (a panel every five years) list only those
+    years: the others are not gaps in the data."""
+    full = pd.period_range(present.min(), present.max(), freq=_GRAIN_CODE[grain])
+    if grain != "year":
+        return full
+    years = sorted({period.year for period in present})
+    if len(years) < 3:
+        return full
+    return full[:: math.gcd(*(after - before for before, after in zip(years, years[1:])))]
 
 
 def time_series(typed: TypedTable) -> TimeSeries | None:
@@ -122,7 +142,7 @@ def time_series(typed: TypedTable) -> TimeSeries | None:
 
     rows = typed.frame.loc[present.index]
     periods = present.dt.to_period(code)
-    full = pd.period_range(periods.min(), periods.max(), freq=code)
+    full = period_axis(periods, grain)
     counts = periods.value_counts().reindex(full, fill_value=0)
     measures = _columns_with_role(typed, "measure")
     sums = {

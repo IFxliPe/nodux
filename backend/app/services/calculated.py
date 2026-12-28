@@ -54,6 +54,7 @@ _MESSAGES = {
     "not_a_number": "The definition needs number columns.",
     "not_a_date": "This part can only be read from a date column.",
     "no_time": "The hour can only be read from a column with a time of day.",
+    "too_coarse": "A year column only has years; a month column has years, quarters and months.",
     "syntax": "The formula cannot be read.",
     "too_long": f"A formula can have at most {MAX_FORMULA_CHARS} characters and {MAX_OPERATIONS} operations.",
     "no_column": "The formula uses no column.",
@@ -165,10 +166,20 @@ def _formula(source: _Source, column: FormulaColumn) -> tuple[list[float | None]
     return evaluate(formula, operands, len(source.index)), formula.columns
 
 
+# What each kind of date column can be split into.
+_PARTS_OF = {
+    "year": ("year",),
+    "month": ("year", "quarter", "month"),
+    "day": ("year", "quarter", "month", "weekday", "hour"),
+}
+
+
 def _date_part(source: _Source, column: DatePartColumn) -> list[str | None]:
     dates = source.of_kind(column.name, column.column, ("date", "datetime"), "not_a_date")
     if column.part == "hour" and source.typing[column.column].kind != "datetime":
         raise _refuse(column.name, "no_time", column.column)
+    if column.part not in _PARTS_OF[source.typing[column.column].finest]:
+        raise _refuse(column.name, "too_coarse", column.column)
     if column.part == "year":
         numbers, label = dates.dt.year, str
     elif column.part == "quarter":

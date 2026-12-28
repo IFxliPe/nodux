@@ -40,7 +40,7 @@ from app.schemas.errors import ErrorDetail, ErrorResponse
 from app.schemas.explore import ExploreResponse, JoinKeysResponse, JoinResponse, ProfileResponse
 from app.schemas.metrics import AnalysisFilters, DatasetAnalysisResponse
 from app.services.ask_parser import MAX_QUESTION_CHARS, ask_columns, parse_question
-from app.services.ask_query import describe_query, execute_query
+from app.services.ask_query import describe_query, execute_query, finest_of, settle_grain
 from app.services.calculated import parse_calculated
 from app.services.csv_validation import UploadLimits, validate_dataset
 from app.services.dashboard_pack import build_pack, resolved_sheet, table_fingerprint
@@ -575,6 +575,7 @@ def _answer(typed: TypedTable, clauses, text: str | None, query: AskQuery | None
             confidence=parsed.confidence, language=parsed.language, recognised=parsed.recognised,
             unknown=parsed.unknown, result=None, chart_hint=None,
         )
+    query = settle_grain(finest_of(typed), query)
     result, hint = execute_query(filtered, query)
     return QueryResponse(
         status="answered",

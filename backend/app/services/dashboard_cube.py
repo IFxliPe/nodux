@@ -10,7 +10,7 @@ import pandas as pd
 
 from app.schemas.dashboard import Cube, CubeCell, CubeDimension, CubeMeasure
 from app.services.dashboard_candidates import KeyColumns
-from app.services.explore import periods_of
+from app.services.explore import period_axis, periods_of
 from app.services.pack_numbers import scale_of, scaled
 from app.services.profiling import value_label
 from app.services.typing_rules import TypedTable
@@ -31,7 +31,7 @@ def _time_dimension(series: pd.Series, grain: str) -> tuple[CubeDimension, pd.Se
     values: list[str] = []
     codes = pd.Series(MISSING, index=series.index, dtype="int64")
     if not present.empty:
-        full = pd.period_range(present.min(), present.max())
+        full = period_axis(present, grain)
         position = {period: i for i, period in enumerate(full)}
         codes.loc[present.index] = present.map(position).astype("int64")
         values = [str(period) for period in full]

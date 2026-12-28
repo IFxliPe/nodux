@@ -19,6 +19,9 @@ from typing import Literal
 import pandas as pd
 
 Order = Literal["ymd", "dmy", "mdy"]
+# Month columns ("2024-03", "03/2024", "mars 2024") have no day to order.
+MONTH_ORDER = "my"
+MIN_MONTH_YEAR, MAX_MONTH_YEAR = 1900, 2100
 
 SAMPLE_VALUES = 200
 MIN_SHAPE_SHARE = 0.5
@@ -60,6 +63,8 @@ _DAY_NAME = re.compile(
 _NAME_DAY = re.compile(
     r"(?P<month>[a-z]{3,10})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s+(?P<year>\d{4})" + _TAIL
 )
+_MONTH_NUMBER = re.compile(r"(?:(?P<y1>\d{4})[-/](?P<m1>\d{1,2})|(?P<m2>\d{1,2})/(?P<y2>\d{4}))\Z")
+_MONTH_NAME = re.compile(r"(?P<month>[a-z]{3,10})\.?\s+(?:de\s+|del\s+)?(?P<year>\d{4})\Z")
 
 
 @dataclass(frozen=True)
@@ -151,13 +156,41 @@ def read_dates(present: pd.Series) -> DateReading | None:
     )
 
 
-def convert_dates(values: pd.Series, order: Order) -> pd.Series:
+def _month(raw: str) -> datetime | None:
+    """First day of a "month and year" text, or None."""
+    match = _MONTH_NUMBER.match(raw)
+    if match is not None:
+        year, month = int(match["y1"] or match["y2"]), int(match["m1"] or match["m2"])
+    else:
+        match = _MONTH_NAME.match(_fold(raw))
+        if match is None or match["month"] not in MONTHS:
+            return None
+        year, month = int(match["year"]), MONTHS[match["month"]]
+    if not MIN_MONTH_YEAR <= year <= MAX_MONTH_YEAR or not 1 <= month <= 12:
+        return None
+    return datetime(year, month, 1)
+
+
+def month_rate(present: pd.Series) -> float:
+    """Share of the present values that are a month and a year."""
+    sample = present.head(SAMPLE_VALUES)
+    if sample.empty or not any(_month(raw) is not None for raw in pd.unique(sample)):
+        return 0.0
+    counts = present.value_counts()
+    return sum(count for raw, count in counts.items() if _month(raw) is not None) / len(present)
+
+
+def _read(raw: str, order: str) -> datetime | None:
+    if order == MONTH_ORDER:
+        return _month(raw)
+    match = _match(raw)
+    return None if match is None else _moment(match, order)
+
+
+def convert_dates(values: pd.Series, order: str) -> pd.Series:
     """datetime64 series; a value that does not read in that order is NaT."""
     codes, distinct = pd.factorize(values)
-    moments: list[datetime | None] = []
-    for raw in distinct.tolist():
-        match = _match(raw)
-        moments.append(None if match is None else _moment(match, order))
+    moments: list[datetime | None] = [_read(raw, order) for raw in distinct.tolist()]
     moments.append(None)  # code -1 (a missing cell) reads the last slot
     read = pd.Series(moments, dtype="datetime64[us]")
     return pd.Series(read.array[codes], index=values.index, name=values.name)

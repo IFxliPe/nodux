@@ -12,9 +12,10 @@ import pandas as pd
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, ChartHint, QueryResult
 from app.schemas.explore import FilterClause
+from app.services.explore import coarser, period_axis
 from app.services.filters import apply_filters
 from app.services.profiling import clean_float, value_label
-from app.services.typing_rules import TypedTable
+from app.services.typing_rules import Grain, TypedTable
 
 DEFAULT_GROUP_LIMIT = 10
 NUMERIC_AGGS = frozenset({"sum", "mean", "median", "min", "max"})
@@ -41,6 +42,20 @@ def _invalid(message: str) -> AppError:
 
 def _short(name: str) -> str:
     return repr(name[:80])
+
+
+def settle_grain(finest: Mapping[str, Grain], query: AskQuery) -> AskQuery:
+    """A year or month column takes its own grain, asked or not: a finer one
+    would show months the file does not have. Other queries come back as they are."""
+    if len(query.group_by) != 1 or finest.get(query.group_by[0], "day") == "day":
+        return query
+    own = finest[query.group_by[0]]
+    grain = own if query.time_grain is None else coarser(own, query.time_grain)
+    return query.model_copy(update={"time_grain": grain})
+
+
+def finest_of(typed: TypedTable) -> dict[str, Grain]:
+    return {name: typed.typing[name].finest for name in typed.frame.columns}
 
 
 def validate_query(typed: TypedTable, query: AskQuery) -> None:
@@ -126,6 +141,7 @@ def _no_group(frame: pd.DataFrame, query: AskQuery) -> list[list]:
 
 
 def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, ChartHint]:
+    query = settle_grain(finest_of(typed), query)
     validate_query(typed, query)
     frame = apply_filters(typed, query.filters).frame
     agg, column = query.measure.agg, query.measure.column
@@ -142,7 +158,7 @@ def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Char
     if query.time_grain is not None:
         rows: list[list] = []
         if len(values):
-            periods = pd.period_range(values.index.min(), values.index.max(), freq=PERIOD_FREQ[query.time_grain])
+            periods = period_axis(values.index, query.time_grain)
             values = values.reindex(periods)
             if agg in ("count", "distinct"):
                 values = values.fillna(0)
@@ -187,7 +203,9 @@ def describe_query(query: AskQuery) -> str:
     agg = query.measure.agg
     text = "Number of rows" if agg == "count" else f"{AGG_WORDS[agg]} {query.measure.column}"
     if query.time_grain is not None and query.group_by:
-        text += f" per {query.time_grain} of {query.group_by[0]}"
+        text += f" per {query.time_grain}"
+        if query.group_by[0].lower() != query.time_grain:  # not "per year of year"
+            text += f" of {query.group_by[0]}"
     elif query.group_by:
         text += " by " + " and ".join(query.group_by)
     if query.filters:

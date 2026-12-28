@@ -15,10 +15,11 @@ import numpy as np
 import pandas as pd
 
 from app.core.errors import AppError
-from app.services.date_reader import DateReading, convert_dates, read_dates
+from app.services.date_reader import MONTH_ORDER, DateReading, convert_dates, month_rate, read_dates
 from app.services.derived import DerivedColumns, find_derived
 
 ColumnKind = Literal["number", "integer", "date", "datetime", "boolean", "category", "text", "id", "empty", "constant"]
+Grain = Literal["day", "month", "year"]
 Role = Literal["measure", "dimension", "time", "identifier", "free_text", "ignored"]
 KINDS: frozenset[str] = frozenset(get_args(ColumnKind))
 
@@ -92,6 +93,12 @@ CODE_WORDS = frozenset({
 CODE_LAST_WORDS = frozenset({
     "no", "nro", "ref", "reference", "key", "cle", "clave", "phone", "telephone", "telefono", "tel",
 })
+# A whole number from 1800 to 2100 under these names is a year, unless it is a
+# year of birth, which people average.
+YEAR_WORDS = frozenset({"year", "annee", "ano", "anio"})
+BIRTH_WORDS = frozenset({"birth", "born", "naissance", "nacimiento"})
+MIN_YEAR, MAX_YEAR = 1800, 2100
+YEAR_FORMAT = "%Y"
 # Two characters before the capital, so "iPhone" stays one word.
 _CAPITALS = re.compile(r"(?<=[a-z0-9]{2})(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _LEADING_ZERO = re.compile(r"0\d+\Z")
@@ -108,9 +115,17 @@ class ColumnTyping:
     kind: ColumnKind
     unparsed: int  # present values that did not parse as kind
     decimal_separator: str | None = None  # "." or "," for number/integer
-    # strptime format for date/datetime, or "flex:<order>[:zone]" (date_reader.py)
+    # strptime format for date/datetime, YEAR_FORMAT for a year column, or
+    # "flex:<order>[:zone]" (date_reader.py)
     date_format: str | None = None
     ambiguous_dates: bool = False
+
+    @property
+    def finest(self) -> Grain:
+        """The finest period a date column can show: a year column has no months."""
+        if self.date_format == YEAR_FORMAT:
+            return "year"
+        return "month" if self.date_format == MONTH_FORMAT else "day"
 
 
 @dataclass(frozen=True)
@@ -148,6 +163,19 @@ def name_words(name: str) -> list[str]:
 def is_code_name(name: str) -> bool:
     words = name_words(name)
     return not CODE_WORDS.isdisjoint(words) or (bool(words) and words[-1] in CODE_LAST_WORDS)
+
+
+def is_year_name(name: str) -> bool:
+    words = set(name_words(name))
+    return not YEAR_WORDS.isdisjoint(words) and BIRTH_WORDS.isdisjoint(words)
+
+
+def _year_starts(present: pd.Series) -> pd.Series:
+    """1 January of each value that is a year (also "2007.0"), else NaT."""
+    numbers, _ = _numbers(present, _vote_separator(_without_no_answer(present)))
+    years = numbers.where(numbers.between(MIN_YEAR, MAX_YEAR) & (numbers == np.floor(numbers)))
+    texts = years.map(lambda year: None if np.isnan(year) else f"{int(year)}-01-01")
+    return pd.to_datetime(texts, format="%Y-%m-%d").astype("datetime64[us]")
 
 
 def has_leading_zero(present: pd.Series) -> bool:
@@ -277,6 +305,7 @@ def _best_date_format(present: pd.Series) -> tuple[str | None, float, bool]:
 
 
 FLEX = "flex:"
+MONTH_FORMAT = f"{FLEX}{MONTH_ORDER}"
 
 
 def _flex_format(reading: DateReading) -> str:
@@ -334,6 +363,9 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
             date_format=_flex_format(reading),
             ambiguous_dates=reading.ambiguous,
         )
+    months = month_rate(present)
+    if months >= PARSE_RATE:
+        return ColumnTyping("date", count - round(months * count), date_format=MONTH_FORMAT)
 
     separator = _vote_separator(present)
     numbers, marker = _numbers(present, separator)
@@ -347,6 +379,9 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
             parsed = numbers.dropna()
             numeric = len(parsed) >= max(PARSE_RATE * len(answers), NO_ANSWER_MIN_NUMBERS * count)
     integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
+
+    if integral and is_year_name(name) and bool(parsed.between(MIN_YEAR, MAX_YEAR).all()):
+        return ColumnTyping("date", count - len(parsed), date_format=YEAR_FORMAT)
 
     code = integral and (is_code_name(name) or has_leading_zero(present))
     unique_ratio = distinct / count
@@ -380,6 +415,10 @@ def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:
         reading = read_dates(present) if count and rate < 1 else None
         if reading is not None and reading.rate > rate:
             fmt, rate, ambiguous = _flex_format(reading), reading.rate, reading.ambiguous
+        if fmt is None and count:
+            months, years = month_rate(present), float(_year_starts(present).notna().mean())
+            if max(months, years) > 0:
+                fmt, rate = (MONTH_FORMAT, months) if months >= years else (YEAR_FORMAT, years)
         fmt = fmt or ("%Y-%m-%dT%H:%M:%S" if kind == "datetime" else "%Y-%m-%d")
         return ColumnTyping(kind, count - round(rate * count), date_format=fmt, ambiguous_dates=ambiguous)
     if kind == "boolean":
@@ -399,6 +438,8 @@ def _convert(values: pd.Series, typing: ColumnTyping) -> pd.Series:
     if typing.kind in ("date", "datetime"):
         if typing.date_format is not None and typing.date_format.startswith(FLEX):
             dates = convert_dates(present, typing.date_format.split(":")[1])
+        elif typing.date_format == YEAR_FORMAT:
+            dates = _year_starts(present)
         else:
             dates = pd.to_datetime(present, format=typing.date_format, errors="coerce")
         return dates.reindex(values.index)

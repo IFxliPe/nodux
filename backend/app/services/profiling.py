@@ -24,7 +24,7 @@ from app.schemas.explore import (
 from app.services.csv_validation import detect_mapping
 from app.services.dataset_schema import REQUIRED_FIELDS
 from app.services.tabular import LoadedTable
-from app.services.typing_rules import ROLE_OF, ColumnKind, TypedTable, type_table
+from app.services.typing_rules import ROLE_OF, ColumnKind, Grain, TypedTable, type_table
 
 TOP_VALUES = 10
 MAX_BINS = 20
@@ -49,25 +49,26 @@ def clean_float(value: object) -> float | None:
     return round(number, 4)
 
 
-def value_label(value: object, kind: ColumnKind) -> str:
-    """Text shown for one value of a typed column (top values)."""
+def value_label(value: object, kind: ColumnKind, finest: Grain = "day") -> str:
+    """Text shown for one value of a typed column (top values). A year or month
+    column shows no more than it has: "1952", "2024-03"."""
     if kind == "boolean":
         return "true" if value else "false"
     if kind in ("number", "integer"):
         number = float(value)
         return str(int(number)) if number.is_integer() and abs(number) < 1e15 else repr(round(number, 4))
     if kind == "date":
-        return pd.Timestamp(value).date().isoformat()
+        return pd.Timestamp(value).date().isoformat()[: {"year": 4, "month": 7, "day": 10}[finest]]
     if kind == "datetime":
         return pd.Timestamp(value).isoformat()
     return str(value)
 
 
-def _top_values(present: pd.Series, kind: ColumnKind) -> list[ValueCount]:
+def _top_values(present: pd.Series, kind: ColumnKind, finest: Grain) -> list[ValueCount]:
     # Label each distinct value once; two values may share a label after rounding.
     counts: dict[str, int] = {}
     for value, count in present.value_counts().items():
-        label = value_label(value, kind)
+        label = value_label(value, kind, finest)
         counts[label] = counts.get(label, 0) + int(count)
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     return [ValueCount(value=value, count=int(count)) for value, count in ordered[:TOP_VALUES]]
@@ -102,12 +103,16 @@ def numeric_summary(values: pd.Series) -> NumericSummary:
     )
 
 
-def _temporal(values: pd.Series, kind: ColumnKind) -> TemporalSummary | None:
+def _temporal(values: pd.Series, kind: ColumnKind, finest: Grain) -> TemporalSummary | None:
     values = values.dropna()
     if values.empty:
         return None
     low, high = values.min(), values.max()
-    return TemporalSummary(min=value_label(low, kind), max=value_label(high, kind), span_days=int((high - low).days))
+    return TemporalSummary(
+        min=value_label(low, kind, finest),
+        max=value_label(high, kind, finest),
+        span_days=int((high - low).days),
+    )
 
 
 def _derived_from(typed: TypedTable, name: str) -> list[DerivedLink]:
@@ -148,9 +153,9 @@ def profile_columns(typed: TypedTable) -> list[ColumnProfile]:
                 missing=missing,
                 missing_pct=missing_pct or 0.0,
                 distinct=int(present.nunique()),
-                top_values=_top_values(present, kind) if kind != "empty" else [],
+                top_values=_top_values(present, kind, typing.finest) if kind != "empty" else [],
                 numeric=numeric_summary(series) if kind in ("number", "integer") else None,
-                temporal=_temporal(series, kind) if kind in ("date", "datetime") else None,
+                temporal=_temporal(series, kind, typing.finest) if kind in ("date", "datetime") else None,
                 avg_length=(
                     clean_float(present.astype(str).str.len().mean())
                     if kind in ("text", "category", "id") and len(present)

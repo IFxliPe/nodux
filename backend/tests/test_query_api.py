@@ -135,3 +135,18 @@ def test_bad_query_filter_is_invalid_filter(client: TestClient) -> None:
 def test_security_headers_apply(client: TestClient) -> None:
     response = post(client, text="how many respondents")
     assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_query_answers_a_year_column_by_year(client: TestClient) -> None:
+    rows = "\n".join(f"T{i % 7},{1990 + i % 10},{i % 13}.5" for i in range(200))
+    query = {"measure": {"agg": "mean", "column": "score"}, "group_by": ["year"], "time_grain": "month"}
+    response = client.post(
+        "/api/v1/datasets/query",
+        files={"file": ("p.csv", f"town,year,score\n{rows}\n".encode(), "text/csv")},
+        data={"query": json.dumps(query)},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["query"]["time_grain"] == "year"
+    assert body["interpretation"] == "Average of score per year"
+    assert [row[0] for row in body["result"]["rows"]] == [str(y) for y in range(1990, 2000)]

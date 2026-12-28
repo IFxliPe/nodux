@@ -20,9 +20,10 @@ from pydantic import ValidationError
 from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft
 from app.schemas.explore import FilterClause
-from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query
+from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
+from app.services.explore import coarser
 from app.services.profiling import value_label
-from app.services.typing_rules import ColumnKind, TypedTable
+from app.services.typing_rules import ColumnKind, Grain, TypedTable
 
 Language = Literal["en", "es", "fr"]
 
@@ -115,6 +116,7 @@ class AskColumn:
     name: str
     kind: ColumnKind
     values: tuple[str, ...] = ()  # distinct labels, category/boolean only
+    finest: Grain = "day"  # year and month columns have no finer period
 
 
 @dataclass
@@ -184,7 +186,7 @@ def ask_columns(typed: TypedTable) -> list[AskColumn]:
         if kind in ("category", "boolean"):
             counts = typed.frame[name].dropna().map(lambda v, k=kind: value_label(v, k)).value_counts()
             values = tuple(str(label) for label in counts.index[:MAX_VALUES])
-        columns.append(AskColumn(name=str(name), kind=kind, values=values))
+        columns.append(AskColumn(name=str(name), kind=kind, values=values, finest=typed.typing[name].finest))
     return columns
 
 
@@ -344,7 +346,9 @@ class _Assembler:
                 self.blocked = True
                 return
             self.time_grain = _arg(target)
-            self._group(dates[0].name)
+            # the first date column that has such a period, else the first one
+            fits = [c for c in dates if coarser(c.finest, self.time_grain) == self.time_grain]
+            self._group((fits or dates)[0].name)
         elif target.role != "agg":
             self.blocked = True  # "by" followed by something unknown
 
@@ -499,6 +503,8 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     query = None
     if not assembler.blocked and not _unknown_literal(unknown) and confidence >= CONFIDENCE_MIN:
         query = _valid_query(draft, matcher)
+    if query is not None and draft.time_grain != query.time_grain:
+        draft = draft.model_copy(update={"time_grain": query.time_grain})
     return ParsedQuestion(
         draft=draft,
         query=query,
@@ -516,7 +522,7 @@ def _unknown_literal(unknown: list[_Item]) -> bool:
 
 def _valid_query(draft: QueryDraft, matcher: _Matcher) -> AskQuery | None:
     try:
-        query = draft.to_query()
+        query = settle_grain({name: c.finest for name, c in matcher.columns.items()}, draft.to_query())
         check_query({name: column.kind for name, column in matcher.columns.items()}, query)
     except (ValidationError, AppError):
         return None
