@@ -78,6 +78,19 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### M24 release checks (percentages in Ask, v0.19.0)
+
+The web app is live before the API: until the API is deployed, a typed percentage (also the example button) opens the builder as before, and a percentage made in the builder is refused with a sentence.
+
+- [ ] Before the API deploy (API still v0.18.0; en at 1440 px, es at 390 px): the samples open, Ask answers, a typed percentage opens the builder, README link on 73 rows, 0 console errors.
+- [x] Lighthouse mobile, local production build of `/upload` (2026-12-28): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50-60 ms, CLS 0.
+- [ ] Health reports `0.19.0`.
+- [ ] Live `/query` for the six questions of the table in the M24 spec = plain Python on the CSVs.
+- [ ] Browser, en at 1440 px and es at 390 px: two of those questions, one percentage from the builder, a pin after a reload, footer v0.19.0, README link on 73 rows, 0 console errors.
+- [ ] Landing: the second Ask example of each language is a percentage, with the same figure on the live Ask page.
+- [ ] `/query` for a percentage with a token, 8 runs: record the median under "M24 timings".
+- [ ] Lighthouse mobile live `/upload`, 3 runs: median of at least 95.
+
 ### M23 release checks (Ask uses every word, v0.18.0)
 
 The web app is live before the API: until the API is deployed, Ask answers as in v0.17.0 and shows no line on how it read the question.

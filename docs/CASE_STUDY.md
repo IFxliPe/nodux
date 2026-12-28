@@ -2,7 +2,7 @@
 
 Live: <https://nodux-studio.vercel.app> · Try it: <https://nodux-studio.vercel.app/upload?sample=survey> · API: <https://nexus-bi-api.onrender.com/api/v1/health> · Code: <https://github.com/IFxliPe/nodux>
 
-State described here: v0.18.0 (December 2026).
+State described here: v0.19.0 (December 2026).
 
 ## The problem
 
@@ -12,7 +12,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 1. **Read and clean.** Any CSV, TSV or Excel table (sheet picker for workbooks). Each column gets a type (number, date, category, boolean, text, id) and a role. Title rows, totals rows and empty unnamed columns are found and removed, and every fix is listed in the visitor's language. Columns derived from another one (an age bracket built from an age, a country code next to the country name) are detected and kept out of the findings, because "age by age bracket" says nothing new.
 2. **Dashboard.** The first page is a generated dashboard: a headline, key figures, and up to six finding blocks (rankings, trends, distributions, shares, associations), ranked by how much they say. Click a bar or a word to filter everything, brush a time range, drill down, ask "Why?" for the exact drivers, rearrange blocks, undo and redo. The visitor can choose which columns it compares. The layout is remembered per file in the browser.
-3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. A word it does not know opens a guided builder instead of a guess, and the answer lists what it assumed ("women" read as female, average or total).
+3. **Ask.** Questions in English, Spanish or French ("average satisfaction by country") are turned into a structured query by a rule parser and computed by Python. A word it does not know opens a guided builder instead of a guess, and the answer lists what it assumed ("women" read as female, average or total). A percentage always shows its two numbers: "percentage of women in Germany" is 47.9 %, 35 of the 73 rows.
 4. **Explore and export.** Column profiles, relationships (Spearman, Cramér's V), trends, and a CSV export of the filtered view with headers in the visitor's language. Retail sales files also get a dedicated sales dashboard (revenue, cost, margin).
 5. **Samples.** Three synthetic sample files (retail sales, customer survey, a deliberately messy Excel workbook) open on the Dashboard in about one second.
 6. **Join.** A second table (a list of countries, products, customers) adds its columns on a shared key. The app suggests the key pairs with their match share and lists the rows that found no match.
@@ -53,9 +53,9 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 
 | Check | Result |
 |---|---|
-| Backend tests (pytest) | 1594, coverage 98 % (CI floor 90 %) |
-| Frontend unit tests (Vitest) | 707 |
-| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 254 pass, 2 skipped by design |
+| Backend tests (pytest) | 1851, coverage 98 % (CI floor 90 %) |
+| Frontend unit tests (Vitest) | 724 |
+| End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 268 pass, 2 skipped by design |
 | Lighthouse mobile, live `/upload` | 95 for performance (median of 97, 95, 95), 100 in the other three categories, on v0.18.0 (`docs/DEPLOYMENT.md` "M23 release checks") |
 
 ## Measured speed (live, free Render instance)
@@ -111,7 +111,7 @@ Details and every run: `docs/DEPLOYMENT.md`.
 - Formulas have no functions, conditions or text; a calculated column is changed by removing it and adding it again.
 - A shared link cannot be revoked, and anyone who has it can read the column names, formulas, filters and notes in it.
 - 5 MB per file, 50,000 rows, 200 columns, 1,000,000 cells (300,000 for XLSX).
-- Ask understands a fixed grammar and a fixed word list: about 45 column concepts, 35 countries and two genders in three languages. Anything else opens the builder. It has no percentages, growth or comparisons of two measures.
+- Ask understands a fixed grammar and a fixed word list: about 45 column concepts, 35 countries and two genders in three languages. Anything else opens the builder. It has no growth, no percentages of averages and no comparisons of two measures. When a percentage has two readings ("percentage of respondents from Germany by channel"), the builder opens and the visitor chooses the part.
 - Three languages: English, Spanish, French.
 - Free hosting: the API can take up to a minute to wake up if the uptime ping was late.
 - The sample data is synthetic and labelled as such.

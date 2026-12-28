@@ -87,6 +87,7 @@ backend/app/
     ├── dashboard_candidates, dashboard_cube, dashboard_pack, pack_numbers   dashboard pack
     ├── ask_parser, ask_query                                         Ask (rule parser, no LLM)
     ├── ask_words, ask_names, ask_time                                its keywords, names in three languages, dates in words (M23)
+    ├── ask_share                                                     which rows are the part and which the whole of a percentage (M24)
     ├── calculated, formula                                           columns the visitor adds, formula parser (M20)
     ├── join                                                          lookup join of two held tables, key suggestions (M17)
     ├── table_cache                                                   RAM cache of loaded and typed tables, and joined tables

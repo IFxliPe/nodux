@@ -112,6 +112,8 @@ Samples (M15c): the three public synthetic samples are sent by id (`sample=sales
 
 Ask (`POST /api/v1/datasets/query`) runs structured queries on the same typed table with the same filters; its format, parser and rules are in `docs/ASK.md`. When a question names no average or total, the parser picks one from the column name and the answer says which (`read_as`).
 
+A **percentage** in Ask (M24) is `100 × part ÷ whole`, both computed by Python from the unrounded numbers and shown next to it. A row with no value in a column of the part or of a group is in neither number, and the answer says how many were left out: a percentage "of those who answered", as surveys report it. The share block of the Dashboard keeps those rows as a group of their own. So the two agree when no cell is missing (a test compares them on the survey and retail samples) and differ when some are: with 38 of 600 `monthly_spend` cells empty, Ask divides by 562. An empty whole gives "—", never 0 %. A sum with a negative value among its rows has no percentage (`invalid_share`).
+
 `POST /api/v1/datasets/profile` and `POST /api/v1/datasets/explore` accept any `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xlsm` file (code in `app/services/{tabular,typing_rules,date_reader,profiling,explore,explore_insights,filters}.py`). Unlike the sales engine above, figures are floats (pandas), not exact decimals. Nothing is stored.
 
 ### Form fields
