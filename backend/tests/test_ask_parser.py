@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from app.schemas.ask import AskQuery
-from app.services.ask_parser import CONFIDENCE_MIN, AskColumn, ask_columns, parse_question
+from app.services.ask_parser import AskColumn, ask_columns, parse_question
 from app.services.typing_rules import type_table
 
 COLUMNS = [
@@ -70,7 +70,7 @@ def test_phrases(text, expected, language):
     parsed = parse_question(text, COLUMNS)
     assert parsed.query == AskQuery.model_validate(expected), (parsed.draft, parsed.unknown)
     assert parsed.language == language
-    assert parsed.confidence >= CONFIDENCE_MIN
+    assert parsed.confidence >= 0.6
 
 
 def test_unknown_group_column_needs_builder():
@@ -154,12 +154,12 @@ def test_empty_text():
 
 
 def test_confidence_partial():
-    parsed = parse_question("average satisfaction by country please banana", COLUMNS)
+    parsed = parse_question("average satisfaction by country kindly banana", COLUMNS)
     # 4 recognised tokens (average, satisfaction, by, country), 2 unknown.
     assert parsed.confidence == pytest.approx(0.6667)
-    assert CONFIDENCE_MIN <= parsed.confidence < 1.0
+    assert parsed.query is None  # no word is skipped
     assert "banana" in parsed.unknown
-    assert "please" in parsed.unknown
+    assert "kindly" in parsed.unknown
 
 
 def test_column_names_never_executed():
@@ -176,3 +176,143 @@ def test_ask_columns_values_cap():
     assert len(columns["big"].values) == 200
     assert columns["n"].values == ()
     assert columns["n"].kind == "integer"
+
+
+# ------------------------------------------------ no word is skipped (M23)
+
+MORE_COLUMNS = [*COLUMNS, AskColumn("subscribed", "boolean", ("true", "false")), AskColumn("order_id", "id")]
+NOT_CANADA = {"column": "country", "op": "ne", "value": "Canada"}
+NOT_GERMANY = {"column": "country", "op": "ne", "value": "Germany"}
+
+
+def _ask(text):
+    return parse_question(text, MORE_COLUMNS).query
+
+
+def _query(data):
+    return AskQuery.model_validate(data)
+
+
+def _distinct(column, **extra):
+    return {"measure": {"agg": "distinct", "column": column}, **extra}
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "without", "excluding", "except", "other than", "outside", "not in", "not from", "not",
+        "sin", "excepto", "excluyendo", "fuera de", "salvo", "menos",
+        "sans", "hors", "sauf", "excluant", "en dehors de",
+    ],
+)
+def test_excluding_words(word):
+    assert _ask(f"average nps {word} Canada") == _query(_mean("nps", filters=[NOT_CANADA]))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "average nps except Canada and Germany",
+        "average nps without Canada, Germany",
+        "promedio de nps sin Canada ni Germany",
+        "nps moyen sans Canada ni Germany",
+    ],
+)
+def test_excluding_a_list(text):
+    assert _ask(text) == _query(_mean("nps", filters=[NOT_CANADA, NOT_GERMANY]))
+
+
+def test_excluding_and_keeping_one_column_needs_builder():
+    assert _ask("average nps in Canada except Germany") is None
+
+
+def test_excluding_one_column_and_keeping_another():
+    app = {"column": "channel", "op": "eq", "value": "app"}
+    assert _ask("average nps except Canada in app") == _query(_mean("nps", filters=[NOT_CANADA, app]))
+
+
+@pytest.mark.parametrize(
+    "text", ["average nps without fees", "average nps Canada excluded", "average nps without", "average nps not"]
+)
+def test_excluding_nothing_known(text):
+    assert _ask(text) is None
+
+
+def test_count_of_a_dimension():
+    assert _ask("how many countries") == _query(_distinct("country"))
+    assert _ask("total number of countries") == _query(_distinct("country"))
+    assert _ask("how many countries by channel") == _query(_distinct("country", group_by=["channel"]))
+    assert _ask("count by channel") == _query(_count(group_by=["channel"]))
+    assert _ask("how many countries by country") is None
+
+
+def test_count_of_yes():
+    yes = {"column": "subscribed", "op": "eq", "value": "true"}
+    assert _ask("how many people are subscribed") == _query(_count(filters=[yes]))
+    assert _ask("how many people are not subscribed") == _query(_count(filters=[{**yes, "value": "false"}]))
+    assert _ask("how many people by subscribed") == _query(_count(group_by=["subscribed"]))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "average nps month",
+        "top nps",
+        "average nps over",
+        "average nps by",
+        "average nps in",
+        "which month had the highest nps",
+        "how many nps",
+    ],
+)
+def test_unused_known_word(text):
+    assert _ask(text) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["average nps for each country", "promedio de nps por cada country", "nps moyen selon country"]
+)
+def test_each(text):
+    assert _ask(text) == _query(_mean("nps", group_by=["country"]))
+
+
+def test_compare():
+    both = {"column": "country", "op": "in", "value": ["Canada", "Germany"]}
+    expected = _query(_mean("nps", group_by=["country"], filters=[both]))
+    assert _ask("compare average nps between Canada and Germany") == expected
+    assert _ask("average nps between Canada and app") is None
+
+
+def test_fillers_change_nothing():
+    assert _ask("please give me the average nps, what is it") == _query(_mean("nps"))
+
+
+def test_or_joins_only_values_of_one_column():
+    # "or" between two columns is not an "and": never guess.
+    assert _ask("how many people in Canada or app") is None
+    assert _ask("how many people in Canada or Germany") == _query(
+        _count(filters=[{"column": "country", "op": "in", "value": ["Canada", "Germany"]}])
+    )
+    assert _ask("nps moyen où country est Canada") == _query(
+        _mean("nps", filters=[{"column": "country", "op": "eq", "value": "Canada"}])
+    )
+
+
+@pytest.mark.parametrize("text", ["average nps where country is Canada", "average nps country Canada"])
+def test_a_column_that_names_its_value_is_not_a_group(text):
+    assert _ask(text) == _query(_mean("nps", filters=[{"column": "country", "op": "eq", "value": "Canada"}]))
+
+
+def test_a_column_that_names_its_excluded_value_is_not_a_group():
+    assert _ask("average nps where country is not Canada") == _query(_mean("nps", filters=[NOT_CANADA]))
+
+
+def test_a_word_that_is_also_a_label_needs_builder():
+    columns = [AskColumn("nps", "integer"), AskColumn("fees", "category", ("Without", "With")), COLUMNS[0]]
+    assert parse_question("average nps without Canada", columns).query is None
+
+
+@pytest.mark.parametrize("text", ["which country has the highest nps", "lowest nps country", "highest country nps"])
+def test_highest_group_is_not_the_maximum(text):
+    # Every country has a 10: a maximum per country does not answer "which one".
+    assert _ask(text) is None

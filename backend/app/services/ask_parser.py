@@ -1,19 +1,19 @@
 """Rule parser for Ask: question text (English, Spanish, French) -> query draft.
 
 No LLM and nothing is executed. The text is split into words; each word
-is matched against keyword tables, the file's own column names (exact,
-then difflib at 0.85 for words of 3+ letters) and the labels of category
-columns (exact only). The result is a QueryDraft plus a confidence; a
-query is returned only when everything needed was understood.
-Keyword tables and the confidence rule: docs/ASK.md.
+is matched against the keywords (services/ask_words.py), the file's own
+column names (exact, then difflib at 0.85 for words of 3+ letters) and the
+labels of category columns (exact only). The result is a QueryDraft; a query
+is returned only when every word was used, names rows or is a filler. A word
+Ask does not know may change the question ("without Germany"), so it is never
+skipped: the guided builder opens instead. Rules: docs/ASK.md.
 """
 
 import difflib
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import Literal
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
@@ -21,92 +21,30 @@ from app.core.errors import AppError
 from app.schemas.ask import AskQuery, QueryDraft
 from app.schemas.explore import FilterClause
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
+from app.services.ask_words import (
+    KEYWORDS,
+    LANGUAGES,
+    TOKEN,
+    YIELDS_TO_LABELS,
+    Keyword,
+    Language,
+    fold,
+    fold_words,
+    singular_forms,
+)
 from app.services.explore import coarser
 from app.services.profiling import value_label
-from app.services.typing_rules import ColumnKind, Grain, TypedTable
+from app.services.typing_rules import ColumnKind, Grain, TypedTable, is_code_name
 
-Language = Literal["en", "es", "fr"]
-
-CONFIDENCE_MIN = 0.6
 MAX_QUESTION_CHARS = 300
 MAX_VALUES = 200
 FUZZY_CUTOFF = 0.85
 FUZZY_MIN_LETTERS = 3
 MAX_SPAN = 6
-LANGUAGES: tuple[Language, ...] = ("en", "es", "fr")
-
-# (role, argument, language, comma-separated phrases). Phrases are folded
-# (lower case, no accents). One phrase may belong to several languages.
-_TABLE: list[tuple[str, str | None, str, str]] = [
-    ("agg", "count", "en", "how many, count, number of"),
-    ("agg", "count", "es", "cuantos, cuantas, numero de"),
-    ("agg", "count", "fr", "combien, nombre de"),
-    ("agg", "sum", "en", "sum, total"),
-    ("agg", "sum", "es", "suma, total"),
-    ("agg", "sum", "fr", "somme"),
-    ("agg", "mean", "en", "average, mean, avg"),
-    ("agg", "mean", "es", "promedio, media"),
-    ("agg", "mean", "fr", "moyenne, moyen"),
-    ("agg", "median", "en", "median"),
-    ("agg", "median", "es", "mediana"),
-    ("agg", "median", "fr", "mediane"),
-    ("agg", "min", "en", "minimum, min, lowest"),
-    ("agg", "min", "es", "minimo"),
-    ("agg", "min", "fr", "minimum, minimal"),
-    ("agg", "max", "en", "maximum, max, highest"),
-    ("agg", "max", "es", "maximo"),
-    ("agg", "max", "fr", "maximum, maximal"),
-    ("agg", "distinct", "en", "distinct, unique, different"),
-    ("agg", "distinct", "es", "distintos, unicos"),
-    ("agg", "distinct", "fr", "distincts, uniques"),
-    ("group", None, "en", "by, per"),
-    ("group", None, "es", "por"),
-    ("group", None, "fr", "par"),
-    ("grain", "day", "en", "day, days"),
-    ("grain", "day", "es", "dia, dias"),
-    ("grain", "day", "fr", "jour, jours"),
-    ("grain", "month", "en", "month, months"),
-    ("grain", "month", "es", "mes, meses"),
-    ("grain", "month", "fr", "mois"),
-    ("grain", "year", "en", "year, years"),
-    ("grain", "year", "es", "ano, anos"),
-    ("grain", "year", "fr", "annee, annees"),
-    ("top", "desc", "en", "top, best"),
-    ("top", "desc", "es", "mejores"),
-    ("top", "desc", "fr", "meilleurs"),
-    ("top", "asc", "en", "bottom, worst"),
-    ("top", "asc", "es", "peores"),
-    ("top", "asc", "fr", "pires"),
-    ("cmp", "gt", "en", "greater than, more than, over, above, >"),
-    ("cmp", "gt", "es", "mayor que, mas de"),
-    ("cmp", "gt", "fr", "superieur a, plus de"),
-    ("cmp", "lt", "en", "less than, under, below, <"),
-    ("cmp", "lt", "es", "menor que, menos de"),
-    ("cmp", "lt", "fr", "inferieur a, moins de"),
-    ("cmp", "gte", "en", "at least, >="),
-    ("cmp", "gte", "es", "al menos"),
-    ("cmp", "gte", "fr", "au moins"),
-    ("cmp", "lte", "en", "at most, <="),
-    ("cmp", "lte", "es", "como maximo"),
-    ("cmp", "lte", "fr", "au plus"),
-    ("between", None, "en", "between"),
-    ("between", None, "es", "entre"),
-    ("between", None, "fr", "entre"),
-    ("ne", None, "en", "not, except"),
-    ("ne", None, "es", "sin, excepto"),
-    ("ne", None, "fr", "sauf"),
-    ("intro", None, "en", "in, where, for, with"),
-    ("intro", None, "es", "en, donde, con, para"),
-    ("intro", None, "fr", "dans, ou, avec, pour"),
-    ("row", None, "en", "rows, row, records, record, responses, response, respondents, respondent, entries, people"),
-    ("row", None, "es", "filas, fila, registros, registro, respuestas, respuesta, personas"),
-    ("row", None, "fr", "lignes, ligne, enregistrements, reponses, reponse, personnes"),
-    ("stop", None, "en", "the, a, an, of, is, are, what, show, me, and, or, s"),
-    ("stop", None, "es", "el, la, los, las, de, del, que, cual, muestra, y, o"),
-    ("stop", None, "fr", "le, les, des, du, de, quel, quelle, montre, moi, et"),
-]
-
-_TOKEN = re.compile(r"\d{4}-\d{2}-\d{2}|\d+(?:\.\d+)?|[^\W_]+|[<>]=?")
+# "Highest" with a dimension and no "by" ranks its groups: a maximum would mislead.
+EXTREMES = frozenset({("highest",), ("lowest",)})
+# Words that may change nothing: every other word must be used.
+NOT_USED_OK = frozenset({"row", "stop", "filler"})
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 
@@ -131,51 +69,20 @@ class ParsedQuestion:
 
 @dataclass
 class _Item:
-    role: str  # agg group grain top cmp between ne intro row column value literal unknown
+    role: str  # a keyword role (ask_words.py), column, value, literal or unknown
     arg: object
     words: tuple[str, ...]
-    upper: bool = False  # unknown word written with a capital (not first word)
-    used: bool = False
+    used: bool = False  # it changed the query
 
     @property
     def text(self) -> str:
         return " ".join(self.words)
 
 
-@dataclass
-class _Keyword:
-    role: str
-    arg: str | None
-    languages: set[str] = field(default_factory=set)
-
-
-def _strip_accents(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-
-
-def _tokens(text: str) -> list[tuple[str, bool]]:
-    """Words of the text, folded, with "was written with a capital"."""
-    return [(m.group().lower(), m.group()[:1].isupper()) for m in _TOKEN.finditer(_strip_accents(text))]
-
-
-def _words(text: str) -> tuple[str, ...]:
-    return tuple(word for word, _ in _tokens(text))
-
-
-def _build_keywords() -> dict[tuple[str, ...], _Keyword]:
-    table: dict[tuple[str, ...], _Keyword] = {}
-    for role, arg, language, phrases in _TABLE:
-        for phrase in phrases.split(","):
-            words = _words(phrase)
-            entry = table.setdefault(words, _Keyword(role, arg))
-            if (entry.role, entry.arg) != (role, arg):
-                raise ValueError(f"Keyword {phrase!r} has two meanings")
-            entry.languages.add(language)
-    return table
-
-
-KEYWORDS = _build_keywords()
+def _tokens(text: str) -> list[str]:
+    """Folded words; "où" (where) is told apart from "ou" (or) before folding."""
+    text = unicodedata.normalize("NFC", text)
+    return list(TOKEN.findall(fold(re.sub(r"\b[oO][ùÙ]\b", "dans", text))))
 
 
 def ask_columns(typed: TypedTable) -> list[AskColumn]:
@@ -190,25 +97,12 @@ def ask_columns(typed: TypedTable) -> list[AskColumn]:
     return columns
 
 
-def _singular(words: tuple[str, ...]) -> list[tuple[str, ...]]:
-    """The span and its singular forms ("countries" -> "country")."""
-    last = words[-1]
-    forms = [words]
-    if len(last) > 3 and last.endswith("ies"):
-        forms.append((*words[:-1], last[:-3] + "y"))
-    if len(last) > 2 and last.endswith("es"):
-        forms.append((*words[:-1], last[:-2]))
-    if len(last) > 1 and last.endswith("s"):
-        forms.append((*words[:-1], last[:-1]))
-    return forms
-
-
 class _Matcher:
     def __init__(self, columns: Sequence[AskColumn]) -> None:
         self.columns = {c.name: c for c in columns}
         self.by_words: dict[tuple[str, ...], AskColumn] = {}
         for column in columns:
-            self.by_words.setdefault(_words(column.name), column)
+            self.by_words.setdefault(fold_words(column.name), column)
         self.by_words.pop((), None)
         self.fuzzy: dict[int, dict[str, AskColumn]] = {}
         for words, column in self.by_words.items():
@@ -216,21 +110,21 @@ class _Matcher:
         self.values: dict[tuple[str, ...], list[tuple[str, str]]] = {}
         for column in columns:
             for label in column.values:
-                words = _words(label)
+                words = fold_words(label)
                 if words:
                     self.values.setdefault(words, []).append((column.name, label))
 
     def exact(self, span: tuple[str, ...]) -> _Item | None:
-        for form in _singular(span):
+        for form in singular_forms(span):
             if form in self.by_words:
                 return _Item("column", self.by_words[form], span)
-        if span in KEYWORDS:
-            keyword = KEYWORDS[span]
+        keyword, matches = KEYWORDS.get(span), self.values.get(span)
+        if keyword is not None and (matches is None or keyword.role not in YIELDS_TO_LABELS):
             return _Item(keyword.role, keyword, span)
-        if span in self.values:
-            matches = self.values[span]
-            # A label shared by two columns is ambiguous: never guess.
-            return _Item("value", matches[0] if len(matches) == 1 else None, span)
+        if matches is not None:
+            # A label shared by two columns, or that is also a keyword, has
+            # two readings: never guess.
+            return _Item("value", matches[0] if len(matches) == 1 and keyword is None else None, span)
         return None
 
     def close(self, span: tuple[str, ...]) -> _Item | None:
@@ -242,8 +136,8 @@ class _Matcher:
         return _Item("column", candidates[found[0]], span) if found else None
 
 
-def _scan(tokens: list[tuple[str, bool]], matcher: _Matcher) -> list[_Item]:
-    words = tuple(word for word, _ in tokens)
+def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
+    words = tuple(tokens)
     items: list[_Item] = []
     i = 0
     while i < len(words):
@@ -258,11 +152,11 @@ def _scan(tokens: list[tuple[str, bool]], matcher: _Matcher) -> list[_Item]:
                 if item is not None:
                     break
         if item is None:
-            word, upper = tokens[i]
+            word = words[i]
             if _DATE.match(word) or _NUMBER.match(word):
                 item = _Item("literal", word, (word,))
             else:
-                item = _Item("unknown", None, (word,), upper=upper and i > 0)
+                item = _Item("unknown", None, (word,))
         items.append(item)
         i += len(item.words)
     return items
@@ -271,7 +165,7 @@ def _scan(tokens: list[tuple[str, bool]], matcher: _Matcher) -> list[_Item]:
 def _language(items: list[_Item]) -> Language:
     hits = dict.fromkeys(LANGUAGES, 0)
     for item in items:
-        if isinstance(item.arg, _Keyword):
+        if isinstance(item.arg, Keyword):
             for language in item.arg.languages:
                 hits[language] += 1
     best = max(hits.values())
@@ -288,11 +182,15 @@ def _is_year(value: str | float) -> bool:
 
 
 def _arg(item: _Item) -> str | None:
-    return item.arg.arg if isinstance(item.arg, _Keyword) else None
+    return item.arg.arg if isinstance(item.arg, Keyword) else None
 
 
 class _Assembler:
-    """Turn the scanned items (stopwords removed) into a draft."""
+    """Turn the scanned items (stopwords and fillers removed) into a draft.
+
+    Each handler marks what it used; `blocked` means a word can be read in two
+    ways or fits nothing.
+    """
 
     def __init__(self, items: list[_Item], matcher: _Matcher) -> None:
         self.items = items
@@ -316,6 +214,7 @@ class _Assembler:
                 handler(k, item)
         self._measure()
         self._leftovers()
+        self._check()
         return QueryDraft(
             agg=self.agg,
             column=self.column,
@@ -329,17 +228,37 @@ class _Assembler:
     # -- one handler per role -------------------------------------------
 
     def _on_agg(self, k: int, item: _Item) -> None:
+        item.used = True
         agg = _arg(item)
+        if agg == "count":
+            after = self.at(k + 1)
+            if after is not None and _arg(after) == "distinct":
+                return  # "how many different countries"
+            if after is not None and after.role == "column" and self._count_of(after):
+                return
         if self.agg is not None and self.agg != agg:
             self.blocked = True  # two different aggregations: never guess
         self.agg = self.agg or agg
-        item.used = True
+
+    def _count_of(self, target: _Item) -> bool:
+        """"How many countries" counts different values, not rows."""
+        column = target.arg
+        if column.kind == "boolean":
+            return False  # the rows with yes, see _leftovers
+        target.used = True
+        if self.agg is not None or not (
+            column.kind in ("category", "id") or (column.kind == "text" and is_code_name(column.name))
+        ):
+            self.blocked = True
+            return False
+        self.agg, self.column = "distinct", column.name
+        return True
 
     def _on_group(self, k: int, item: _Item) -> None:
-        item.used = True
         target = self.at(k + 1)
+        item.used = target is not None
         if target is None:
-            self.blocked = True
+            return
         elif target.role == "column":
             target.used = True
             self._group(target.arg.name)
@@ -354,7 +273,7 @@ class _Assembler:
             fits = [c for c in dates if coarser(c.finest, self.time_grain) == self.time_grain]
             self._group((fits or dates)[0].name)
         elif target.role != "agg":
-            self.blocked = True  # "by" followed by something unknown
+            self.blocked = True  # "by" followed by nothing to group by
 
     def _on_top(self, k: int, item: _Item) -> None:
         item.used = True
@@ -387,6 +306,9 @@ class _Assembler:
     def _on_between(self, k: int, item: _Item) -> None:
         item.used = True
         low, high = self.at(k + 1), self.at(k + 2)
+        if low is not None and low.role == "value":
+            self._compare_values(k)
+            return
         if low is None or high is None or low.role != "literal" or high.role != "literal":
             self.blocked = True
             return
@@ -397,41 +319,81 @@ class _Assembler:
             return
         self._filter(k, "between", values)
 
-    def _on_ne(self, k: int, item: _Item) -> None:
-        target = self.at(k + 1)
-        if target is None or target.role != "value":
-            self.blocked = True  # "not" with nothing we can negate
-        item.used = True
-
-    def _on_value(self, k: int, item: _Item) -> None:
-        item.used = True
-        if item.arg is None:
+    def _compare_values(self, k: int) -> None:
+        """"Between Germany and France": both labels, side by side."""
+        labels = self._run_of_values(k + 1)
+        if len(labels) < 2 or len({label.arg and label.arg[0] for label in labels}) > 1 or labels[0].arg is None:
             self.blocked = True
             return
-        column, label = item.arg
-        before = self.at(k - 1)
-        if before is not None and before.role == "ne":
-            self.filters.append(FilterClause(column=column, op="ne", value=label))
+        self._group(labels[0].arg[0])  # the filter comes from _on_value
+
+    def _run_of_values(self, k: int) -> list[_Item]:
+        """The labels that follow each other from k on ("Canada, Germany or Mexico")."""
+        found: list[_Item] = []
+        while (item := self.at(k)) is not None and item.role in ("value", "or"):
+            if item.role == "value":
+                found.append(item)
+            k += 1
+        return found
+
+    def _on_ne(self, k: int, item: _Item) -> None:
+        start = k + 1
+        while (target := self.at(start)) is not None and target.role in ("intro", "row"):
+            start += 1  # "except in Canada", "excluding people from Canada"
+        if target is not None and target.role == "column" and target.arg.kind == "boolean":
+            item.used = target.used = True
+            self.filters.append(FilterClause(column=target.arg.name, op="eq", value="false"))
             return
+        labels = self._run_of_values(start)
+        if not labels or any(label.arg is None for label in labels):
+            return  # nothing we can exclude: the word stays unused
+        item.used = True
+        self._named_by_column(k, labels[0].arg[0])
+        for label in labels:
+            label.used = True
+            column, value = label.arg
+            self._keep_or_exclude("ne", column)
+            if column != labels[0].arg[0]:
+                self.blocked = True
+            self.filters.append(FilterClause(column=column, op="ne", value=value))
+
+    def _on_value(self, k: int, item: _Item) -> None:
+        if item.used or item.arg is None:
+            return  # excluded already, or a label with two readings
+        item.used = True
+        column, label = item.arg
+        self._named_by_column(k, column)
+        self._keep_or_exclude("eq", column)
         for index, clause in enumerate(self.filters):
             if clause.column == column and clause.op in ("eq", "in"):
                 labels = clause.value if isinstance(clause.value, list) else [clause.value]
-                self.filters[index] = FilterClause(column=column, op="in", value=[*labels, label])
+                if label not in labels:
+                    self.filters[index] = FilterClause(column=column, op="in", value=[*labels, label])
                 return
         self.filters.append(FilterClause(column=column, op="eq", value=label))
 
-    def _on_intro(self, k: int, item: _Item) -> None:
-        item.used = True
-
-    def _on_row(self, k: int, item: _Item) -> None:
-        item.used = True
-
-    def _on_unknown(self, k: int, item: _Item) -> None:
+    def _named_by_column(self, k: int, column: str) -> None:
+        """"country Canada", "where country is not Canada": the column names the filter."""
         before = self.at(k - 1)
-        # A word we do not know right after "in", "by", "not"... was meant
-        # as a value or a column: answering without it would be wrong.
-        if item.upper or (before is not None and before.role in ("intro", "group", "ne")):
+        if before is not None and before.role == "column" and before.arg.name == column:
+            before.used = True
+
+    def _keep_or_exclude(self, op: str, column: str) -> None:
+        """Keeping some labels of a column and excluding others: never guess."""
+        others = ("eq", "in") if op == "ne" else ("ne",)
+        if any(clause.column == column and clause.op in others for clause in self.filters):
             self.blocked = True
+
+    def _on_or(self, k: int, item: _Item) -> None:
+        """Only between labels of one column; anywhere else "or" is not "and"."""
+        before, after = self.at(k - 1), self.at(k + 1)
+        if before is None or after is None or before.role != "value" or after.role != "value":
+            return
+        if before.arg is not None and after.arg is not None and before.arg[0] == after.arg[0]:
+            item.used = True
+
+    def _on_intro(self, k: int, item: _Item) -> None:
+        item.used = self.at(k + 1) is not None
 
     # -- helpers ----------------------------------------------------------
 
@@ -466,7 +428,7 @@ class _Assembler:
 
     def _measure(self) -> None:
         free = [(k, item) for k, item in enumerate(self.items) if item.role == "column" and not item.used]
-        if self.agg == "count":
+        if self.agg == "count" or self.column is not None:
             return
         agg_at = next((k for k, item in enumerate(self.items) if item.role == "agg"), -1)
         fits = (lambda c: True) if self.agg == "distinct" else (lambda c: c.kind in MEASURE_KINDS)
@@ -481,23 +443,36 @@ class _Assembler:
             self.column = choice.arg.name
 
     def _leftovers(self) -> None:
-        for k, item in enumerate(self.items):
+        extreme = any(item.words in EXTREMES for item in self.items)
+        for item in self.items:
             if item.role != "column" or item.used:
                 continue
             item.used = True
             if item.arg.kind in MEASURE_KINDS:
                 self.blocked = True  # a second measure: which one?
+            elif item.arg.kind == "boolean" and self.sort is None:
+                self.filters.append(FilterClause(column=item.arg.name, op="eq", value="true"))
             else:
+                if extreme:
+                    self.blocked = True  # "which country has the highest ...": a rank, not a maximum
                 self._group(item.arg.name)
         if self.agg is None and self.group_by and any(i.role == "row" for i in self.items):
             self.agg = "count"  # "respondents by country"
+
+    def _check(self) -> None:
+        if self.sort is not None and not self.group_by:
+            self.blocked = True  # "top" of nothing
+        if self.agg == "distinct" and self.column in self.group_by:
+            self.blocked = True
+        if any(not item.used and item.role not in NOT_USED_OK for item in self.items):
+            self.blocked = True
 
 
 def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     matcher = _Matcher(columns)
     scanned = _scan(_tokens(text[:MAX_QUESTION_CHARS]), matcher)
     language = _language(scanned)
-    items = [item for item in scanned if item.role != "stop"]
+    items = [item for item in scanned if item.role not in ("stop", "filler")]
 
     assembler = _Assembler(items, matcher)
     draft = assembler.run()
@@ -511,7 +486,7 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     confidence = round(known_words / total, 4) if names_something and total else 0.0
 
     query = None
-    if not assembler.blocked and not _unknown_literal(unknown) and confidence >= CONFIDENCE_MIN:
+    if not assembler.blocked and confidence > 0:
         query = _valid_query(draft, matcher)
     if query is not None and draft.time_grain != query.time_grain:
         draft = draft.model_copy(update={"time_grain": query.time_grain})
@@ -523,11 +498,6 @@ def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
         recognised=[i.text for i in recognised],
         unknown=[i.text for i in unknown],
     )
-
-
-def _unknown_literal(unknown: list[_Item]) -> bool:
-    """A number or date we did not use was meant as a filter."""
-    return any(item.role == "literal" for item in unknown)
 
 
 def _valid_query(draft: QueryDraft, matcher: _Matcher) -> AskQuery | None:
