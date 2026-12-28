@@ -220,3 +220,43 @@ def test_apply_filters_keeps_derived():
 def test_bare_n_is_a_count_not_an_id():
     values = pd.Series([str(i) for i in range(100)], dtype=object)
     assert infer_column("n", values).kind == "integer"
+
+
+# ---------------------------------------------------------------- no-answer words (M22)
+
+
+def _with_word(word: str, times: int, total: int = 60) -> list[str]:
+    return [word if i < times else f"{i},5" for i in range(total)]
+
+
+@pytest.mark.parametrize("word", ["n.c.", "NSP", "..", "?", "Sin dato", "#DIV/0!", "--", "unknown"])
+def test_no_answer_words_in_numbers(word):
+    frame = pd.DataFrame({"x": _with_word(word, 6)}, dtype=object)
+    typed = type_table(frame)
+    assert typed.typing["x"].kind == "number"
+    assert typed.typing["x"].unparsed == 6
+    assert typed.typing["x"].decimal_separator == ","
+    assert typed.frame["x"].isna().sum() == 6
+    assert typed.frame["x"].iloc[6] == 6.5
+
+
+def test_no_answer_words_do_not_vote_for_the_separator():
+    # 25 whole numbers, 15 with a comma, 20 "n.c.": the dots of the word are not decimals
+    values = [str(i) for i in range(25)] + [f"{i},5" for i in range(15)] + ["n.c."] * 20
+    typing = _infer(values)
+    assert (typing.kind, typing.decimal_separator, typing.unparsed) == ("number", ",", 20)
+
+
+def test_no_answer_words_need_half():
+    assert _infer(_with_word("n.c.", 36)).kind not in ("number", "integer")
+
+
+def test_other_words_still_break_a_number_column():
+    assert _infer(_with_word("voir note", 6)).kind not in ("number", "integer")
+
+
+def test_no_answer_words_stay_in_categories():
+    frame = pd.DataFrame({"x": ["Oui", "Non", "NSP"] * 20}, dtype=object)
+    typed = type_table(frame)
+    assert typed.typing["x"].kind == "category"
+    assert set(typed.frame["x"]) == {"Oui", "Non", "NSP"}

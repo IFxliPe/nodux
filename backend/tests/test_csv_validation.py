@@ -90,13 +90,13 @@ def test_bad_files_are_rejected_with_clear_codes(text: str, code: str) -> None:
     assert error_code(text) == code
 
 
-def test_binary_and_utf16_files_are_rejected() -> None:
+def test_binary_files_are_rejected_and_utf16_is_read() -> None:
     with pytest.raises(AppError) as binary:
         validate_dataset(b"PK\x03\x04\x00\x00binary", "x.csv", LIMITS)
     assert binary.value.code == "binary_file"
     with pytest.raises(AppError) as utf16:
         validate_dataset(HEADER.encode("utf-16"), "x.csv", LIMITS)
-    assert utf16.value.code == "unsupported_encoding"
+    assert utf16.value.code == "no_data_rows"  # decoded: the header alone is the problem
 
 
 def test_size_row_and_column_limits() -> None:

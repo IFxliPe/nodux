@@ -1,5 +1,6 @@
 import io
 import json
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
@@ -65,8 +66,8 @@ def test_profile_overrides(client: TestClient) -> None:
     assert body["columns"][0]["overridden"] is True
 
 
-def test_profile_rejects_txt(client: TestClient) -> None:
-    assert_error(post(client, CSV, "data.txt", "text/plain"), 415, "unsupported_file_type")
+def test_profile_rejects_json(client: TestClient) -> None:
+    assert_error(post(client, CSV, "data.json", "text/plain"), 415, "unsupported_file_type")
 
 
 def test_profile_rejects_xlsx_with_text_mime(client: TestClient) -> None:
@@ -91,3 +92,38 @@ def test_validate_still_rejects_xlsx(client: TestClient) -> None:
         "/api/v1/datasets/validate", files={"file": ("book.xlsx", _xlsx(), XLSX_MIME)}
     )
     assert_error(response, 415, "unsupported_file_type")
+
+
+RETAIL = Path(__file__).resolve().parents[2] / "frontend" / "public" / "samples" / "nodux-retail-sample-synthetic.csv"
+XLSM_MIME = "application/vnd.ms-excel.sheet.macroEnabled.12"
+
+
+def test_profile_tsv_has_no_sales_template(client: TestClient) -> None:
+    raw = RETAIL.read_bytes()
+    assert post(client, raw).json()["sales_template"] is not None
+    tabs = raw.replace(b",", b"\t")
+    response = post(client, tabs, "retail.tsv", "text/tab-separated-values")
+    assert response.status_code == 200, response.text
+    assert response.json()["sales_template"] is None
+    sales = client.post("/api/v1/datasets/validate", files={"file": ("retail.tsv", tabs, "text/tab-separated-values")})
+    assert_error(sales, 415, "unsupported_file_type")
+
+
+def test_profile_title_rows_have_no_sales_template(client: TestClient) -> None:
+    # the sales endpoints read the header from the first row
+    body = post(client, b"Sales report\n" + RETAIL.read_bytes()).json()
+    assert [n["code"] for n in body["notices"]] == ["title_rows_skipped"]
+    assert body["sales_template"] is None
+
+
+def test_profile_txt_and_xlsm(client: TestClient) -> None:
+    assert post(client, CSV, "data.txt", "text/plain").status_code == 200
+    response = post(client, _xlsx(), "book.xlsm", XLSM_MIME)
+    assert response.status_code == 200, response.text
+    assert response.json()["file_type"] == "xlsx"
+
+
+def test_profile_xls_says_save_as_xlsx(client: TestClient) -> None:
+    response = post(client, b"x", "old.xls", "application/vnd.ms-excel")
+    assert_error(response, 415, "unsupported_file_type")
+    assert "save it as .xlsx" in response.json()["error"]["message"]

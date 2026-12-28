@@ -81,7 +81,7 @@ def test_long_row_is_rejected_with_line():
 
 def test_unsupported_extension():
     with pytest.raises(AppError) as err:
-        _load("a,b\n1,2\n", name="data.txt")
+        _load("a,b\n1,2\n", name="data.json")
     assert err.value.status == 415
     assert err.value.code == "unsupported_file_type"
 
@@ -141,3 +141,78 @@ def test_existing_notice_messages_unchanged():
     ]
     assert table.notices[0].params == {"position": 2, "raw": "name", "name": "name_2"}
     assert table.notices[2].params == {"count": 1, "max": 1000}
+
+
+# ---------------------------------------------------------------- other files (M22)
+
+
+def _towns(delimiter: str = ";") -> str:
+    towns = ["Lyon", "Évry", "Nîmes"]
+    rows = [f"{towns[i % 3]}{delimiter}{i},5" for i in range(60)]
+    return "\n".join([f"Ville{delimiter}Montant", *rows]) + "\n"
+
+
+@pytest.mark.parametrize(
+    ("raw", "name"),
+    [
+        (_towns("\t").encode("utf-8"), "f.tsv"),
+        (_towns().encode("utf-8"), "f.txt"),
+        (_towns().encode("cp1252"), "f.TXT"),
+        (_towns("|").encode("utf-8"), "f.csv"),
+        (b"\xff\xfe" + _towns("\t").encode("utf-16-le"), "f.csv"),
+        (b"\xfe\xff" + _towns("\t").encode("utf-16-be"), "f.txt"),
+    ],
+    ids=["tsv", "txt", "txt-cp1252", "bar", "utf16-le", "utf16-be"],
+)
+def test_other_text_files_read_like_the_csv(raw: bytes, name: str):
+    expected = load_table(_towns().encode("utf-8"), "f.csv", LIMITS)
+    table = load_table(raw, name, LIMITS)
+    assert table.file_type == "csv"
+    assert table.frame.equals(expected.frame)
+    assert table.frame.shape == (60, 2)
+
+
+def test_utf16_without_mark_refused():
+    with pytest.raises(AppError) as err:
+        load_table(_towns().encode("utf-16-le"), "f.csv", LIMITS)
+    assert err.value.code == "binary_file"
+
+
+def test_cut_utf16_refused():
+    with pytest.raises(AppError) as err:
+        load_table(b"\xff\xfe" + _towns().encode("utf-16-le")[:-1], "f.csv", LIMITS)
+    assert err.value.code == "unsupported_encoding"
+
+
+@pytest.mark.parametrize("name", ["f.xls", "f.ods", "f.xlsb"])
+def test_old_spreadsheets_say_what_to_do(name: str):
+    with pytest.raises(AppError) as err:
+        load_table(b"x", name, LIMITS)
+    assert err.value.status == 415
+    assert "save it as .xlsx" in err.value.message
+
+
+@pytest.mark.parametrize(
+    ("title", "decimals"),
+    [("Report 2025", ",5"), ("Report 2025", ""), ("Report, March 2025", "")],
+)
+def test_separator_retried_when_the_title_misleads(title: str, decimals: str):
+    table = _load(f"{title}\n{_towns().replace(',5', decimals)}")
+    assert list(table.frame.columns) == ["Ville", "Montant"]
+    assert len(table.frame) == 60
+    assert [n.code for n in table.notices] == ["title_rows_skipped"]
+
+
+def test_first_error_stands_when_no_separator_works():
+    with pytest.raises(AppError) as err:
+        _load("a,b\n1,2\n1,2,3\n")
+    assert err.value.code == "ragged_row"
+    assert err.value.message.startswith("Line 3 has 3 cells")
+
+
+def test_retry_never_splits_free_text():
+    # one long row; ";" only occurs inside a few comments
+    rows = "".join(f"{i},good; fast\n" if i % 3 == 0 else f"{i},good\n" for i in range(60))
+    with pytest.raises(AppError) as err:
+        _load(f"n,comment\n{rows}1,2,3\n")
+    assert err.value.code == "ragged_row"

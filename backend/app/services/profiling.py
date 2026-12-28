@@ -185,9 +185,11 @@ def dataset_warnings(typed: TypedTable, profiles: list[ColumnProfile], duplicate
     return result
 
 
-def _sales_template(loaded: LoadedTable) -> SalesTemplate | None:
-    # The sales endpoints (/validate, /analyze, /export) read CSV only.
-    if loaded.file_type != "csv":
+def _sales_template(loaded: LoadedTable, filename: str) -> SalesTemplate | None:
+    # The sales endpoints (/validate, /analyze, /export) read .csv only, with
+    # the header on the first row.
+    titled = any(notice.code == "title_rows_skipped" for notice in loaded.notices)
+    if not filename.lower().endswith(".csv") or titled:
         return None
     mapping = detect_mapping(list(loaded.frame.columns))
     if all(mapping.get(field) for field in REQUIRED_FIELDS):
@@ -209,7 +211,7 @@ def profile_typed(loaded: LoadedTable, typed: TypedTable, filename: str) -> Prof
         columns=profiles,
         warnings=dataset_warnings(typed, profiles, duplicates),
         notices=loaded.notices,
-        sales_template=_sales_template(loaded),
+        sales_template=_sales_template(loaded, filename),
     )
 
 

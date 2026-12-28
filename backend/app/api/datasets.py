@@ -52,7 +52,7 @@ from app.services.metrics import analyze_dataset
 from app.services.profiling import build_profile
 from app.services.samples import SAMPLE_FILES, SampleStore, unknown_sample
 from app.services.table_cache import CachedLoad, TableCache, join_seed, load_table_cached, typed_cached
-from app.services.tabular import TableLimits
+from app.services.tabular import TEXT_EXTENSIONS, UNSUPPORTED_FILE, XLSX_EXTENSIONS, TableLimits
 from app.services.typing_rules import KINDS, ColumnKind, TypedTable
 from app.services.report import build_summary_csv, report_filename
 
@@ -72,7 +72,11 @@ ALLOWED_PART_TYPES = {
     "application/octet-stream",
 }
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+XLSM_MIME = "application/vnd.ms-excel.sheet.macroenabled.12"  # compared in lower case
+# Part types allowed on top of the common ones, by extension.
 ALLOWED_XLSX_PART_TYPES = {"", "application/octet-stream", XLSX_MIME}
+EXTRA_PART_TYPES = {".tsv": {"text/tab-separated-values"}, ".xlsm": {XLSM_MIME}}
+TABLE_EXTENSIONS = TEXT_EXTENSIONS + XLSX_EXTENSIONS
 MAX_OVERRIDES = 200
 # Room for the multipart boundaries and the small "mapping" field.
 FORM_OVERHEAD_BYTES = 64 * 1024
@@ -161,7 +165,7 @@ async def _read_upload(
     """Read the multipart form: one file (or a table token, or a sample id) plus the small text fields.
 
     The sales endpoints accept .csv only and ignore `table_token` and `sample`;
-    the generic explorer also accepts .xlsx and, with `allow_token`, a token or
+    the generic explorer accepts TABLE_EXTENSIONS and, with `allow_token`, a token or
     a sample id instead of the file.
     """
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
@@ -199,11 +203,11 @@ async def _read_upload(
             if extensions == (".csv",):
                 message = "Only .csv files are supported. In Excel, use 'Save as' and choose 'CSV UTF-8'."
             else:
-                message = f"Only {' and '.join(extensions)} files are supported."
+                message = UNSUPPORTED_FILE
             raise AppError(415, "unsupported_file_type", message)
         part_type = (upload.content_type or "").split(";")[0].strip().lower()
-        allowed = ALLOWED_XLSX_PART_TYPES if extension == ".xlsx" else ALLOWED_PART_TYPES
-        if part_type not in allowed:
+        allowed = ALLOWED_XLSX_PART_TYPES if extension in XLSX_EXTENSIONS else ALLOWED_PART_TYPES
+        if part_type not in allowed | EXTRA_PART_TYPES.get(extension, set()):
             raise AppError(415, "unsupported_file_type", f"The file type does not match its {extension} name.")
 
         raw = await upload.read(settings.upload_max_bytes + 1)
@@ -393,7 +397,7 @@ async def profile_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProfileResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    upload = await _read_upload(request, settings, TABLE_EXTENSIONS, allow_token=True)
     overrides, calculated = _overrides(upload), _calculated(upload)
     return await run_in_threadpool(
         _cached_run, request, _table_limits(settings), upload,
@@ -428,7 +432,7 @@ async def explore_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ExploreResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    upload = await _read_upload(request, settings, TABLE_EXTENSIONS, allow_token=True)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     calculated = _calculated(upload)
     return await run_in_threadpool(
@@ -465,7 +469,7 @@ async def dashboard_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> DashboardPack:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    upload = await _read_upload(request, settings, TABLE_EXTENSIONS, allow_token=True)
     overrides, calculated = _overrides(upload), _calculated(upload)
     keys, measures = _chosen_names(upload, "keys"), _chosen_names(upload, "measures")
     return await run_in_threadpool(
@@ -524,7 +528,7 @@ async def export_explore(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    upload = await _read_upload(request, settings, TABLE_EXTENSIONS, allow_token=True)
     locale = _locale(upload)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     calculated = _calculated(upload)
@@ -596,7 +600,7 @@ async def query_upload(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> QueryResponse:
-    upload = await _read_upload(request, settings, (".csv", ".xlsx"), allow_token=True)
+    upload = await _read_upload(request, settings, TABLE_EXTENSIONS, allow_token=True)
     text, query = _ask_input(upload)
     overrides, clauses = _overrides(upload), parse_filters(upload.fields.get("filters"))
     calculated = _calculated(upload)

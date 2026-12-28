@@ -60,8 +60,8 @@ def test_dashboard_xlsx_sheet_and_overrides(client: TestClient) -> None:
     assert dim["column"] == "país" and set(dim["values"]) == {"México", "Perú", "Bogotá"}
 
 
-def test_dashboard_rejects_txt(client: TestClient) -> None:
-    assert_error(post(client, b"a,b\n1,2\n", "data.txt", "text/plain"), 415, "unsupported_file_type")
+def test_dashboard_rejects_json(client: TestClient) -> None:
+    assert_error(post(client, b"a,b\n1,2\n", "data.json", "text/plain"), 415, "unsupported_file_type")
 
 
 def test_dashboard_bad_overrides(client: TestClient) -> None:

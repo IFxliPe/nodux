@@ -36,6 +36,17 @@ ROLE_OF: dict[str, Role] = {
 
 NULL_MARKERS: frozenset[str] = frozenset({"", "na", "n/a", "null", "none", "-", "—", "nan", "#n/a"})
 
+# Ways to write "no answer" in a column of numbers, folded. They count as
+# missing there only: in a column of words "NSP" is an answer.
+NO_ANSWER_WORDS: frozenset[str] = frozenset({
+    "n.c.", "n.c", "nc", "n.d.", "n.d", "nd", "n/d", "s/d", "n.r.", "n.r", "nr", "nsp", "ns/nc",
+    "sin dato", "sin datos", "no data", "missing", "unknown", "inconnu", "desconocido",
+    "?", ".", "..", "...", "--", "---", "*", "#ref!", "#value!", "#div/0!", "#name?", "#num!",
+})
+_NO_ANSWER_LENGTH = max(map(len, NO_ANSWER_WORDS))
+# With such words around, at least this share of the present values are numbers.
+NO_ANSWER_MIN_NUMBERS = 0.5
+
 PARSE_RATE = 0.95
 ID_UNIQUE_RATIO = 0.98
 ID_MIN_PRESENT = 20
@@ -158,6 +169,15 @@ def _vote_separator(present: pd.Series) -> str:
     return "," if votes[","] > votes["."] else "."
 
 
+def _without_no_answer(present: pd.Series) -> pd.Series:
+    """The present values that are not a "no answer" word."""
+    words = [
+        raw for raw in pd.unique(present)
+        if len(raw) <= _NO_ANSWER_LENGTH and not raw[:1].isdigit() and _fold(raw) in NO_ANSWER_WORDS
+    ]
+    return present[~present.isin(words)] if words else present
+
+
 def _parse_number(raw: str, separator: str) -> tuple[float | None, bool]:
     """Return (value or None, had_marker). Marker = currency symbol or %."""
     stripped = _CURRENCY.sub("", raw)
@@ -262,6 +282,13 @@ def infer_column(name: str, values: pd.Series) -> ColumnTyping:
     numbers, marker = _numbers(present, separator)
     parsed = numbers.dropna()
     numeric = len(parsed) / count >= PARSE_RATE
+    if not numeric:
+        answers = _without_no_answer(present)
+        if NO_ANSWER_MIN_NUMBERS * count <= len(answers) < count:
+            separator = _vote_separator(answers)  # the dots of "n.c." are not decimals
+            numbers, marker = _numbers(answers, separator)
+            parsed = numbers.dropna()
+            numeric = len(parsed) >= max(PARSE_RATE * len(answers), NO_ANSWER_MIN_NUMBERS * count)
     integral = numeric and not marker and bool((parsed == np.floor(parsed)).all())
 
     normalised_name = re.sub(r"[^a-z0-9]+", "_", _fold(name).replace("°", "o")).strip("_")
@@ -286,7 +313,7 @@ def _forced(kind: ColumnKind, values: pd.Series) -> ColumnTyping:
     present = _present(values)
     count = len(present)
     if kind in ("number", "integer"):
-        separator = _vote_separator(present) if count else "."
+        separator = _vote_separator(_without_no_answer(present)) if count else "."
         numbers, _ = _numbers(present, separator)
         return ColumnTyping(kind, int(numbers.isna().sum()), decimal_separator=separator)
     if kind in ("date", "datetime"):

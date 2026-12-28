@@ -39,7 +39,7 @@ PREVIEW_ROWS = 20
 MAX_ISSUES = 200
 MAX_CELL_PREVIEW = 200
 MAX_VALUE_ECHO = 40
-DELIMITERS = (",", ";", "\t")
+DELIMITERS = (",", ";", "\t", "|")
 # Characters that make spreadsheet programs treat a cell as a formula.
 FORMULA_PREFIXES = ("=", "+", "-", "@")
 
@@ -60,14 +60,18 @@ class UploadLimits:
 
 
 def decode_csv_bytes(raw: bytes) -> tuple[str, str]:
-    """Return (text, encoding). UTF-8 first, then Windows-1252 (Excel on Windows)."""
+    """Return (text, encoding). UTF-16 when the file starts with its mark (Excel
+    "Unicode text"), else UTF-8, then Windows-1252 (Excel on Windows)."""
     if not raw.strip():
         raise AppError(422, "empty_file", "The file is empty.")
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        raise AppError(
-            415, "unsupported_encoding",
-            "The file is UTF-16. Save it as 'CSV UTF-8' and upload it again.",
-        )
+        try:
+            return raw.decode("utf-16"), "utf-16"
+        except UnicodeDecodeError:
+            raise AppError(
+                415, "unsupported_encoding",
+                "The file starts like UTF-16 but could not be read. Save it as 'CSV UTF-8' and upload it again.",
+            ) from None
     if b"\x00" in raw:
         raise AppError(415, "binary_file", "The file is not a text CSV file.")
     try:

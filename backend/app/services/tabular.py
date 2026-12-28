@@ -19,10 +19,16 @@ import python_calamine
 
 from app.core.errors import AppError
 from app.schemas.explore import Notice
-from app.services.csv_validation import UploadLimits, decode_csv_bytes, detect_delimiter, parse_csv
+from app.services.csv_validation import DELIMITERS, UploadLimits, decode_csv_bytes, detect_delimiter, parse_csv
 from app.services.messy import HEADER_SCAN_ROWS, drop_empty_columns, drop_total_rows, find_header
 from app.services.xlsx_parts import SheetScan, scan_sheet, sheet_paths
 
+TEXT_EXTENSIONS = (".csv", ".tsv", ".txt")
+XLSX_EXTENSIONS = (".xlsx", ".xlsm")  # same format; the macros of .xlsm are never run
+UNSUPPORTED_FILE = (
+    f"Only {', '.join(TEXT_EXTENSIONS + XLSX_EXTENSIONS)} files are accepted. "
+    "For an .xls, .xlsb or .ods file, open it and save it as .xlsx."
+)
 MAX_CELL_CHARS = 1000
 MAX_XLSX_ENTRIES = 2000
 # A workbook may expand to at most this many times the upload size limit.
@@ -88,11 +94,11 @@ def unique_headers(header: list[str]) -> tuple[list[str], list[Notice]]:
 
 def load_table(raw: bytes, filename: str, limits: TableLimits, sheet: str | None = None) -> LoadedTable:
     lower = filename.lower()
-    if lower.endswith(".csv"):
+    if lower.endswith(TEXT_EXTENSIONS):
         return _load_csv(raw, limits)
-    if lower.endswith(".xlsx"):
+    if lower.endswith(XLSX_EXTENSIONS):
         return _load_xlsx(raw, limits, sheet)
-    raise AppError(415, "unsupported_file_type", "Only .csv and .xlsx files are accepted.")
+    raise AppError(415, "unsupported_file_type", UNSUPPORTED_FILE)
 
 
 # ---------------------------------------------------------------- shared
@@ -183,9 +189,43 @@ def _build_frame(
 # ---------------------------------------------------------------- csv
 
 
+# A reading is trusted when this share of its rows has a cell for every column.
+FULL_ROWS_DOUBT = 0.5
+FULL_ROWS_CLEAN = 0.9
+
+
 def _load_csv(raw: bytes, limits: TableLimits) -> LoadedTable:
+    """Read with the separator of the first line. When that fails, or leaves
+    most rows short (a title line can hide the real separator), try the others,
+    most frequent first. Another separator must split nearly every row into all
+    its columns, so punctuation inside free text never passes for one."""
     text, _encoding = decode_csv_bytes(raw)
-    delimiter = detect_delimiter(text)
+    first = detect_delimiter(text)
+    failure: AppError | None = None
+    table: LoadedTable | None = None
+    try:
+        table, full = _read_csv(text, first, limits)
+        if full >= FULL_ROWS_DOUBT:
+            return table
+    except AppError as error:
+        if error.code not in ("ragged_row", "single_column"):
+            raise
+        failure = error
+    counts = {d: text.count(d) for d in DELIMITERS if d != first}
+    for delimiter in sorted((d for d in counts if counts[d]), key=lambda d: -counts[d]):
+        try:
+            other, full = _read_csv(text, delimiter, limits)
+        except AppError:
+            continue
+        if full >= FULL_ROWS_CLEAN:
+            return other
+    if table is None:
+        raise failure
+    return table
+
+
+def _read_csv(text: str, delimiter: str, limits: TableLimits) -> tuple[LoadedTable, float]:
+    """(table, share of data rows with a cell for every column)."""
     upload_limits = UploadLimits(max_bytes=limits.max_bytes, max_rows=limits.max_rows, max_columns=limits.max_columns)
     parsed = parse_csv(text, delimiter, upload_limits, check_header=False)
     # parse_csv skips blank lines, so header + rows are the non-blank rows.
@@ -206,11 +246,12 @@ def _load_csv(raw: bytes, limits: TableLimits) -> LoadedTable:
                 422, "ragged_row",
                 f"Line {line} has {len(row)} cells but the header has {width}.",
             )
+    full = sum(len(row) == width for row in rows) / len(rows)
     rows, total_rows = drop_total_rows(rows)
     header, rows, empty_columns = drop_empty_columns(list(header), rows)
     notices = _messy_notices(head, total_rows, empty_columns)
     frame = _build_frame([name or "" for name in header], rows, limits, notices)
-    return LoadedTable(frame=frame, file_type="csv", notices=notices)
+    return LoadedTable(frame=frame, file_type="csv", notices=notices), full
 
 
 # ---------------------------------------------------------------- xlsx
