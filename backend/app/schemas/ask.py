@@ -37,6 +37,15 @@ class Share(BaseModel):
     part: list[FilterClause] = Field(default_factory=list, max_length=MAX_PART)
 
 
+class Compare(BaseModel):
+    """Two sides of the same rows: the answer is side minus base (docs/ASK.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    side: list[FilterClause] = Field(default_factory=list, max_length=MAX_PART)
+    base: list[FilterClause] = Field(default_factory=list, max_length=MAX_PART)
+
+
 class AskQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -47,6 +56,7 @@ class AskQuery(BaseModel):
     sort: SortOrder | None = None
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
     share: Share | None = None
+    compare: Compare | None = None
 
 
 class QueryDraft(BaseModel):
@@ -62,6 +72,7 @@ class QueryDraft(BaseModel):
     sort: SortOrder | None = None
     limit: int | None = None
     share: Share | None = None
+    compare: Compare | None = None
 
     def to_query(self) -> AskQuery:
         """Raise pydantic.ValidationError when the draft is incomplete."""
@@ -74,6 +85,7 @@ class QueryDraft(BaseModel):
                 "sort": self.sort,
                 "limit": self.limit,
                 "share": self.share.model_dump() if self.share else None,
+                "compare": self.compare.model_dump() if self.compare else None,
             }
         )
 
@@ -88,6 +100,7 @@ class QueryDraft(BaseModel):
             sort=query.sort,
             limit=query.limit,
             share=query.share,
+            compare=query.compare,
         )
 
 
@@ -101,11 +114,28 @@ class ReadAs(BaseModel):
     value: str
 
 
+class PartialPeriod(BaseModel):
+    """A period of a comparison that the file has only in part."""
+
+    which: Literal["side", "base"]
+    first: str  # first and last day of the column in the whole file
+    last: str
+
+
+class Compared(BaseModel):
+    """What stands behind the two figures of a comparison."""
+
+    side_rows: int
+    base_rows: int
+    partial: list[PartialPeriod] = []
+
+
 class QueryResult(BaseModel):
     columns: list[str]
     rows: list[list[str | int | float | None]]
     rows_used: int
     rows_missing: int = 0  # a percentage leaves out the rows without a value in its columns
+    compared: Compared | None = None  # comparisons only
 
 
 class QueryResponse(BaseModel):

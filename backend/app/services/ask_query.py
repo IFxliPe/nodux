@@ -96,6 +96,28 @@ def check_query(kinds: Mapping[str, str], query: AskQuery) -> None:
         raise _invalid("A time grain needs exactly one group: a date column.")
     if query.share is not None:
         _check_share(kinds, query)
+    if query.compare is not None:
+        _check_compare(kinds, query)
+
+
+def _check_compare(kinds: Mapping[str, str], query: AskQuery) -> None:
+    side, base = query.compare.side, query.compare.base
+    if query.share is not None:
+        raise _invalid("A query is a comparison or a percentage, not both.")
+    if len(query.group_by) > 1 or query.time_grain is not None:
+        raise _invalid("A comparison takes at most one group, and no time grain.")
+    if not side or not base:
+        raise _invalid("A comparison needs a condition for each of its two sides.")
+    names = {clause.column for clause in [*side, *base]}
+    if len(names) > 1:
+        raise _invalid("The two sides of a comparison are conditions on one column.")
+    column = side[0].column
+    if column not in kinds:
+        raise _invalid(f"There is no column named {_short(column)} in this file.")
+    if column in query.group_by or any(clause.column == column for clause in query.filters):
+        raise _invalid(f"{_short(column)} is what the comparison is about: it cannot also be a group or a filter.")
+    if side == base:
+        raise _invalid("The two sides of the comparison are the same.")
 
 
 def _check_share(kinds: Mapping[str, str], query: AskQuery) -> None:
@@ -118,7 +140,7 @@ def _value_name(query: AskQuery) -> str:
     return "count" if agg == "count" else f"{AGG_LABEL[agg]} of {query.measure.column}"
 
 
-def _aggregate(values, agg: str):
+def aggregate(values, agg: str):
     """values: a Series or a SeriesGroupBy."""
     if agg == "count":
         return values.size()
@@ -129,13 +151,13 @@ def _aggregate(values, agg: str):
     return getattr(values, agg)()
 
 
-def _cell(value: object, agg: str) -> int | float | None:
+def cell(value: object, agg: str) -> int | float | None:
     if agg in ("count", "distinct"):
         return int(value)
     return clean_float(value)
 
 
-def _group_keys(typed: TypedTable, frame: pd.DataFrame, query: AskQuery) -> list[pd.Series]:
+def group_keys(typed: TypedTable, frame: pd.DataFrame, query: AskQuery) -> list[pd.Series]:
     keys = []
     for name in query.group_by:
         kind = typed.typing[name].kind
@@ -148,16 +170,21 @@ def _group_keys(typed: TypedTable, frame: pd.DataFrame, query: AskQuery) -> list
     return keys
 
 
-def _no_group(frame: pd.DataFrame, query: AskQuery) -> list[list]:
+def total_of(frame: pd.DataFrame, query: AskQuery) -> int | float | None:
+    """The aggregation over all the rows, not rounded; NaN when there is nothing to add up."""
     agg, column = query.measure.agg, query.measure.column
     if agg == "count":
-        return [[len(frame)]]
+        return len(frame)
     values = frame[column]
     if agg == "distinct":
-        return [[int(values.nunique())]]
+        return values.nunique()
     if agg == "sum":
-        return [[clean_float(values.sum(min_count=1))]]
-    return [[clean_float(getattr(values, agg)())]]
+        return values.sum(min_count=1)
+    return getattr(values, agg)()
+
+
+def _no_group(frame: pd.DataFrame, query: AskQuery) -> list[list]:
+    return [[cell(total_of(frame, query), query.measure.agg)]]
 
 
 def _over_time(values, grain: str):
@@ -165,7 +192,7 @@ def _over_time(values, grain: str):
     return values.reindex(period_axis(values.index, grain))
 
 
-def _ranked(values, query: AskQuery, **by):
+def ranked(values, query: AskQuery, **by):
     """The groups in order of their value, equal ones by label, cut at the limit."""
     ordered = values.sort_index().sort_values(**by, ascending=query.sort == "asc", na_position="last", kind="stable")
     return ordered.head(effective_limit(query))
@@ -212,7 +239,7 @@ def _execute_share(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Cha
 
     def per_group(rows: pd.DataFrame) -> pd.Series:
         target = rows[column] if agg != "count" else pd.Series(0, index=rows.index)
-        return _aggregate(target.groupby(_group_keys(typed, rows, query), sort=False), agg)
+        return aggregate(target.groupby(group_keys(typed, rows, query), sort=False), agg)
 
     parts, wholes = per_group(matching), per_group(frame)
     table = pd.DataFrame({"part": parts.reindex(wholes.index), "whole": wholes if part else total(frame)})
@@ -223,17 +250,25 @@ def _execute_share(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Cha
     table = table.fillna(0)
     table["percentage"] = 100 * table["part"] / table["whole"].where(table["whole"] != 0)
     if query.time_grain is None:
-        table = _ranked(table, query, by="percentage")
+        table = ranked(table, query, by="percentage")
     rows = []
     for key, amount, whole, percentage in table.itertuples(name=None):
         labels = [str(label) for label in key] if isinstance(key, tuple) else [str(key)]
-        rows.append([*labels, _cell(amount, agg), _cell(whole, agg), clean_float(percentage)])
+        rows.append([*labels, cell(amount, agg), cell(whole, agg), clean_float(percentage)])
     return result(rows), _group_hint(query)
 
 
-def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, ChartHint]:
+def execute_query(
+    typed: TypedTable, query: AskQuery, whole: TypedTable | None = None
+) -> tuple[QueryResult, ChartHint]:
+    """`whole` is the file before the explorer filtered it: only a comparison
+    needs it, to say when a period is partly outside the file."""
     query = settle_grain(finest_of(typed), query)
     validate_query(typed, query)
+    if query.compare is not None:
+        from app.services.ask_compare import execute_compare  # it uses the helpers above
+
+        return execute_compare(typed, query, whole)
     if query.share is not None:
         return _execute_share(typed, query)
     frame = apply_filters(typed, query.filters).frame
@@ -243,10 +278,10 @@ def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Char
     if not query.group_by:
         return QueryResult(columns=header, rows=_no_group(frame, query), rows_used=len(frame)), "number"
 
-    keys = _group_keys(typed, frame, query)
+    keys = group_keys(typed, frame, query)
     target = frame[column] if column is not None and agg != "count" else pd.Series(0, index=frame.index)
     grouped = target.groupby(keys, dropna=True, sort=False)
-    values = _aggregate(grouped, agg) if len(frame) else pd.Series(dtype="float64")
+    values = aggregate(grouped, agg) if len(frame) else pd.Series(dtype="float64")
 
     if query.time_grain is not None:
         rows: list[list] = []
@@ -254,14 +289,14 @@ def execute_query(typed: TypedTable, query: AskQuery) -> tuple[QueryResult, Char
             values = _over_time(values, query.time_grain)
             if agg in ("count", "distinct"):
                 values = values.fillna(0)
-            rows = [[str(period), None if pd.isna(v) else _cell(v, agg)] for period, v in values.items()]
+            rows = [[str(period), None if pd.isna(v) else cell(v, agg)] for period, v in values.items()]
         return QueryResult(columns=header, rows=rows, rows_used=len(frame)), _group_hint(query)
 
-    values = _ranked(values, query)
+    values = ranked(values, query)
     rows = []
     for key, value in values.items():
         labels = list(key) if isinstance(key, tuple) else [key]
-        rows.append([*labels, None if pd.isna(value) else _cell(value, agg)])
+        rows.append([*labels, None if pd.isna(value) else cell(value, agg)])
     return QueryResult(columns=header, rows=rows, rows_used=len(frame)), _group_hint(query)
 
 
@@ -309,8 +344,11 @@ def describe_query(query: AskQuery) -> str:
             text += f" of {query.group_by[0]}"
     elif query.group_by:
         text += " by " + " and ".join(query.group_by)
+    if query.compare is not None:
+        side, base = (" and ".join(map(_describe_filter, part)) for part in (query.compare.side, query.compare.base))
+        text += f": {side} compared with {base}"
     if query.filters:
-        text += " where " if query.share is None else ", among rows where "
+        text += " where " if query.share is None and query.compare is None else ", among rows where "
         text += " and ".join(_describe_filter(f) for f in query.filters)
     limit = effective_limit(query)
     if limit is not None:

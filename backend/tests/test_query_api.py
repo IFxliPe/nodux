@@ -269,6 +269,7 @@ def test_percentage_from_a_question_and_from_a_query(client: TestClient) -> None
     assert asked["query"]["share"] == {"part": [WOMEN]} == asked["draft"]["share"]
     assert asked["result"] == {
         "columns": ["part", "whole", "percentage"], "rows": [[35, 73, 47.9452]], "rows_used": 73, "rows_missing": 0,
+        "compared": None,
     }  # fmt: skip
     built = post(client, query=json.dumps(asked["query"])).json()
     assert built["result"] == asked["result"] and built["draft"] == asked["draft"]

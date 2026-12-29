@@ -576,7 +576,7 @@ def _answer(typed: TypedTable, clauses, text: str | None, query: AskQuery | None
             unknown=parsed.unknown, read_as=parsed.read_as, result=None, chart_hint=None,
         )
     query = settle_grain(finest_of(typed), query)
-    result, hint = execute_query(filtered, query)
+    result, hint = execute_query(filtered, query, whole=typed)
     return QueryResponse(
         status="answered",
         query=query,

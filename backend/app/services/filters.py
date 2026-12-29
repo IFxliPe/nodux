@@ -75,7 +75,7 @@ def _as_float(column: str, value: str | float) -> float:
         raise _invalid(f"The filter on {column} needs numbers, got {str(value)[:40]!r}.") from None
 
 
-def _as_days(column: str, value: str | float) -> tuple[pd.Timestamp, pd.Timestamp]:
+def as_days(column: str, value: str | float) -> tuple[pd.Timestamp, pd.Timestamp]:
     """First and last day of the date, month or year written in the value."""
     text = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
     try:
@@ -141,7 +141,7 @@ def _mask(typed: TypedTable, clause: FilterClause) -> pd.Series:
         numbers = [_as_float(clause.column, v) for v in values]
         result = _compare(series.astype("float64"), clause.op, numbers)
     elif kind in ("date", "datetime"):
-        spans = [_as_days(clause.column, v) for v in values]
+        spans = [as_days(clause.column, v) for v in values]
         result = _compare_days(series.dt.normalize(), clause.op, spans)
     else:
         if clause.op not in _LABEL_OPS:
