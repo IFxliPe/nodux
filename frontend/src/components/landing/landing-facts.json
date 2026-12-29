@@ -4,7 +4,7 @@
       "question": "average satisfaction by country",
       "chips": [
         "how many respondents in Colombia",
-        "top 5 countries by average nps",
+        "percentage of women by country",
         "average age by gender"
       ],
       "group": "Germany",
@@ -23,7 +23,7 @@
       "question": "satisfacción promedio por país",
       "chips": [
         "cuántas respuestas por canal en Colombia",
-        "media de nps por género",
+        "porcentaje de mujeres por país",
         "edad promedio por país"
       ],
       "group": "Germany",
@@ -42,7 +42,7 @@
       "question": "satisfaction moyenne par pays",
       "chips": [
         "nps moyen par pays",
-        "les 3 meilleurs pays par dépense mensuelle totale",
+        "pourcentage de femmes par pays",
         "âge moyen par genre"
       ],
       "group": "Germany",

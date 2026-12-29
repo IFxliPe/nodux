@@ -33,15 +33,15 @@ BASE = "/api/v1/datasets"
 QUESTIONS = {
     "en": (
         "average satisfaction by country",
-        ["how many respondents in Colombia", "top 5 countries by average nps", "average age by gender"],
+        ["how many respondents in Colombia", "percentage of women by country", "average age by gender"],
     ),
     "es": (
         "satisfacción promedio por país",
-        ["cuántas respuestas por canal en Colombia", "media de nps por género", "edad promedio por país"],
+        ["cuántas respuestas por canal en Colombia", "porcentaje de mujeres por país", "edad promedio por país"],
     ),
     "fr": (
         "satisfaction moyenne par pays",
-        ["nps moyen par pays", "les 3 meilleurs pays par dépense mensuelle totale", "âge moyen par genre"],
+        ["nps moyen par pays", "pourcentage de femmes par pays", "âge moyen par genre"],
     ),
 }
 
