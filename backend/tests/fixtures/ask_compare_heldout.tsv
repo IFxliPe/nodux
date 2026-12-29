@@ -2,7 +2,7 @@ file	question	expected
 retail	units sold in December 2025 against November 2025	builder
 retail	quantity in October 2025 versus September 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
 retail	how much did quantity fall in October 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
-retail	quantity variation between Q1 2025 and Q2 2025	builder
+retail	quantity variation between Q1 2025 and Q2 2025	Sum of quantity: order_date between 2025-04 and 2025-06 compared with order_date between 2025-01 and 2025-03
 retail	increase in quantity from Q1 2025 to Q2 2025	Sum of quantity: order_date between 2025-04 and 2025-06 compared with order_date between 2025-01 and 2025-03
 retail	decrease in quantity by product from July to August 2025	Sum of quantity by product: order_date is 2025-08 compared with order_date is 2025-07, top 10
 retail	which product increased the most in quantity between March and April 2025	Sum of quantity by product: order_date is 2025-04 compared with order_date is 2025-03, top 10

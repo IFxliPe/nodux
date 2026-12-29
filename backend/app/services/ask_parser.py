@@ -426,6 +426,8 @@ class _Assembler(ShareReader, CompareReader):
         elif target.role == "grain":
             target.used = True
             self._group_by_time(_arg(target))
+        elif target.role == "change" and any(i.role == "top" for i in self.items):
+            return  # "top 3 products by growth in quantity"
         elif target.role not in ("agg", "super", "share"):
             self.blocked = True  # "by" followed by nothing to group by
 
@@ -456,6 +458,8 @@ class _Assembler(ShareReader, CompareReader):
         self._rank_by_count(_arg(item))
 
     def _on_most(self, k: int, item: _Item) -> None:
+        if self.comparing:
+            return  # "grew the most", see ask_sides.py
         item.used = self._most(k, _arg(item))
 
     def _most(self, k: int, order: str) -> bool:

@@ -249,3 +249,151 @@ def test_a_percentage_by_group_can_be_compared():
 )
 def test_two_things_to_measure(question, expected):
     assert outcome("retail", question) == expected
+
+
+BY_CATEGORY = f"Sum of quantity by category: {MONTHS}"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "quantity by category in December 2025 vs November 2025",
+        "quantity in each category in December 2025 vs November 2025",
+        "change in quantity per category from November to December 2025",
+        "variación de quantity por category entre noviembre y diciembre de 2025",
+        "quantity en cada category en diciembre de 2025 vs noviembre de 2025",
+        "évolution de quantity par category entre novembre et décembre 2025",
+        "quantity dans chaque category en décembre 2025 par rapport à novembre 2025",
+    ],
+)
+def test_comparison_by_group(question):
+    assert outcome("retail", question) == f"{BY_CATEGORY}, top 10"
+
+
+@pytest.mark.parametrize(
+    ("file", "question"),
+    [
+        ("survey", "nps of women vs men by gender"),  # the group is what is compared
+        ("retail", "change in quantity by month from November to December 2025"),
+        ("retail", "monthly change in quantity from November to December 2025"),
+        ("retail", "change in quantity by category and region from November to December 2025"),
+        ("retail", "category quantity in December 2025 vs November 2025"),  # each category, or which one?
+    ],
+)
+def test_groups_a_comparison_cannot_have(file, question):
+    assert outcome(file, question) == BUILDER
+
+
+@pytest.mark.parametrize(
+    ("question", "end"),
+    [
+        ("which category grew the most in quantity from November to December 2025", "top 10"),
+        ("which category fell the most in quantity from November to December 2025", "bottom 10"),
+        ("which category dropped the most in quantity in December 2025", "bottom 10"),
+        ("which category grew the least in quantity in December 2025", "bottom 10"),
+        ("which category has the highest quantity growth in December 2025", "top 10"),
+        ("which category has the largest drop in quantity in December 2025", "bottom 10"),
+        ("category with the biggest increase in quantity in December 2025", "top 10"),
+        ("top 3 categories by quantity growth in December 2025", "top 3"),
+        ("top 3 categories by growth in quantity from November to December 2025", "top 3"),
+        ("bottom 2 categories by quantity growth in December 2025", "bottom 2"),
+        ("top 3 categories by drop in quantity in December 2025", "bottom 3"),
+        ("qué category creció más en quantity en diciembre de 2025", "top 10"),
+        ("qué category cayó más en quantity en diciembre de 2025", "bottom 10"),
+        ("qué category tiene el mayor crecimiento de quantity en diciembre de 2025", "top 10"),
+        ("quelle category a le plus augmenté en quantity en décembre 2025", "top 10"),
+        ("quelle category a le plus baissé en quantity en décembre 2025", "bottom 10"),
+        ("quelle category a la plus forte baisse de quantity en décembre 2025", "bottom 10"),
+    ],
+)
+def test_ranks_of_changes(question, end):
+    assert outcome("retail", question) == f"{BY_CATEGORY}, {end}"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "which category grew the most from November to December 2025",  # in what?
+        "top 3 categories by growth in December 2025",
+        "which category changed the most in quantity in December 2025",  # up or down?
+        "largest change in quantity by category in December 2025",
+        "which category has the highest quantity in December 2025 vs November 2025",
+        "top 3 categories by quantity in December 2025 vs November 2025",  # of the figure, or of the change?
+        "which category with the highest quantity grew in December 2025",
+        "which category with the most orders grew in December 2025",
+        "which category fell the least in quantity in December 2025",
+        "bottom 3 categories by drop in quantity in December 2025",
+        "which category grew the most in quantity by region in December 2025",
+        "which category and region grew the most in quantity in December 2025",
+        "quantity grew the most in December 2025",
+        "most common category in December 2025 vs November 2025",
+    ],
+)
+def test_ranks_with_two_readings(question):
+    assert outcome("retail", question) == BUILDER
+
+
+def test_ranks_of_counts():
+    assert outcome("survey", "which country grew the most in respondents in June 2026") == (
+        "Number of rows by country: submitted_at is 2026-06 compared with submitted_at is 2026-05, top 10"
+    )
+    assert outcome("retail", "which region grew the most in orders in December 2025") == (
+        f"Distinct values of order_id by region: {MONTHS}, top 10"
+    )
+
+
+def test_three_labels_are_groups():
+    three = "country is one of Germany, France, Spain, top 10"
+    for question in (
+        "compare Germany, France and Spain by satisfaction",
+        "compare satisfaction in Germany, France and Spain",
+        "comparer Germany, France et Spain par satisfaction",
+    ):
+        assert outcome("survey", question) == f"Average of satisfaction by country where {three}", question
+    assert outcome("survey", "compare satisfaction in Germany, France and Spain by country").endswith(three)
+    assert outcome("survey", "difference in satisfaction between Germany, France and Spain") == BUILDER
+
+
+@pytest.mark.parametrize(
+    ("file", "question"),
+    [
+        ("retail", "maximum drop in quantity by category in December 2025"),  # not the drop of the maximum
+        ("retail", "maximum quantity growth by category in December 2025"),
+        ("retail", "minimum increase in quantity by region in December 2025"),
+        ("retail", "baisse maximale de quantity en décembre 2025"),
+        ("survey", "minimum difference in nps between women and men"),
+        ("retail", "average growth in quantity in December 2025"),  # of what: months, categories, rows?
+        ("retail", "average quantity growth by category in December 2025"),
+        ("retail", "crecimiento promedio de quantity en diciembre de 2025"),
+        ("retail", "median change in quantity in December 2025"),
+    ],
+)
+def test_the_average_of_changes_is_not_the_change_of_the_average(file, question):
+    assert outcome(file, question) == BUILDER
+
+
+@pytest.mark.parametrize(
+    ("file", "question", "expected"),
+    [
+        ("retail", "change in average quantity in December 2025", f"Average of quantity: {MONTHS}"),
+        ("retail", "change in maximum quantity in December 2025", f"Maximum of quantity: {MONTHS}"),
+        ("retail", "total quantity growth in December 2025", f"Sum of quantity: {MONTHS}"),
+        ("retail", "average quantity in December 2025 vs November 2025", f"Average of quantity: {MONTHS}"),
+        ("survey", "average difference in nps between women and men",
+         "Average of nps: gender is female compared with gender is male"),
+        ("survey", "median nps difference between women and men",
+         "Median of nps: gender is female compared with gender is male"),
+    ],
+)  # fmt: skip
+def test_the_change_of_an_aggregation(file, question, expected):
+    assert outcome(file, question) == expected
+
+
+def test_compare_over_time_keeps_the_range():
+    assert outcome("retail", "compare quantity by month from January to June 2025") == (
+        "Sum of quantity per month of order_date where order_date between 2025-01 and 2025-06"
+    )
+    assert outcome("panel", "compare lifeExp by year between 1952 and 1977") == (
+        "Average of lifeExp per year where year between 1952 and 1977"
+    )
+    assert outcome("retail", "change in quantity by month from January to June 2025") == BUILDER

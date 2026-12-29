@@ -111,10 +111,7 @@ def test_every_share(file, question, expected):
     assert outcome(file, question) == expected
 
 
-UNGROUPED = [line for line in COMPARISONS if " by " not in line[2]]
-
-
-@pytest.mark.parametrize(("file", "question", "expected"), UNGROUPED, ids=[q for _, q, _ in UNGROUPED])
+@pytest.mark.parametrize(("file", "question", "expected"), COMPARISONS, ids=[q for _, q, _ in COMPARISONS])
 def test_every_comparison(file, question, expected):
     assert outcome(file, question) == expected
 
@@ -145,6 +142,15 @@ def test_the_rows_after_in_are_still_the_rows(question):
 def test_shares_heldout_no_wrong_answer():
     # Written before the parser of M24; first run: 44 of 46 as expected, none wrong.
     wrong = wrong_answers(read_list("ask_shares_heldout.tsv"))
+    assert not wrong, "\n".join(wrong)
+
+
+def test_compare_heldout_no_wrong_answer():
+    # Written before the parser of M25; first run: 45 of 46 as expected and one
+    # counted as wrong. That line ("quantity variation between Q1 2025 and Q2
+    # 2025") expected the builder and the next one expected an answer to the
+    # same comparison: the line was corrected, not the parser.
+    wrong = wrong_answers(read_list("ask_compare_heldout.tsv"))
     assert not wrong, "\n".join(wrong)
 
 

@@ -10,6 +10,7 @@ Rules: docs/ASK.md.
 
 from app.schemas.ask import Compare, ReadAs
 from app.schemas.explore import FilterClause
+from app.services.ask_names import is_additive
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, SHARE_AGGS
 from app.services.ask_time import BareMonth, Period, period_before
 from app.services.typing_rules import is_code_name
@@ -17,6 +18,11 @@ from app.services.typing_rules import is_code_name
 COMPARE_ROLES = frozenset({"versus", "compare", "change"})
 # They name two sides, and never mean "than the period before".
 _DIFFERENCE = frozenset({("difference",), ("diferencia",)})
+# "The category with the highest quantity grew": the rank is not of the change.
+_VERBS_OF_CHANGE = frozenset(
+    (word,)
+    for word in "grow grew increased decreased fell dropped changed crecio subio bajo cayo augmente".split()
+)
 
 
 def is_yes_no(item) -> bool:
@@ -126,6 +132,9 @@ class CompareReader:
         if not words and not several:
             self.plain = True
             return
+        if not words and self.from_range and any(self._is_date(k) for k in several[0]) and self._over_time():
+            self.plain = True  # "compare quantity by month from January to June"
+            return
         for item in self.items:
             item.used = item.used or item.role == "compare"
         if not words and len(several) == 1 and len(several[0]) > 2 and not self._is_date(several[0][0]):
@@ -139,6 +148,9 @@ class CompareReader:
             self.blocked = True
             self._set_sides(several[0][:2])
         self._what_is_compared()
+
+    def _over_time(self) -> bool:
+        return any(self.matcher.columns[name].kind in DATE_KINDS for name in self.group_by)
 
     def _is_date(self, index: int) -> bool:
         return self.matcher.columns[self.filters[index].column].kind in DATE_KINDS
@@ -240,10 +252,20 @@ class CompareReader:
         for item in self.items:
             if item.role == "howmuch":
                 item.used = any(i.role == "change" for i in self.items)
+        ranked = self._rank_of_changes()
         free = [item for item in self.items if item.role == "column" and not item.used]
         numbers = [item for item in free if item.arg.kind in MEASURE_KINDS]
         codes = [item for item in free if _is_code(item.arg)]
+        groups = [item for item in free if item not in numbers and item not in codes]
         measured = numbers or codes
+        if ranked:
+            groups = groups if groups and not numbers else [item for item in free if item not in numbers]
+            measured = numbers or [item for item in codes if item not in groups]
+            if len(groups) != 1 or self.group_by:
+                self.blocked = True  # "which category grew the most by region"
+            for item in groups:
+                item.used = True
+                self._group(item.arg.name)
         names = {item.arg.name for item in measured} | ({self.column} if self.column else set())
         if len(names) > 1 or (measured and self.agg == "count") or (codes and self.agg not in (None, "distinct")):
             self.blocked = True  # "satisfaction vs nps"
@@ -258,7 +280,56 @@ class CompareReader:
         self._check()
         self._default_agg()
         self._check_agg()
-        if self.agg is None or (self.super is not None or self.ranked):
+        if self._aggregates_changes():
+            self.blocked = True
+        if self.agg is None or self.ranked:
             self.blocked = True  # "Germany vs France": nothing to measure
         if self.percent and self.agg not in SHARE_AGGS:
             self.blocked = True  # an average grows in points, not in percent
+
+    def _aggregates_changes(self) -> bool:
+        """"Maximum drop", "average growth": of many changes, not the change of one figure."""
+        changes = [k for k, item in enumerate(self.items) if item.role == "change"]
+        for k, item in enumerate(self.items):
+            agg = item.arg.arg if item.role == "agg" else None
+            if not changes or agg in (None, "count", "sum", "distinct"):
+                continue
+            next_to_it, before = abs(k - changes[0]) == 1, k < changes[0]
+            added_up = self.column is not None and is_additive(self.column)
+            if agg in ("min", "max") or added_up:
+                if next_to_it or before:
+                    return True
+            elif agg == "median" and next_to_it:
+                return True
+        return False
+
+    def _rank_of_changes(self) -> bool:
+        """"Grew the most", "the biggest drop", "top 3 products by growth"."""
+        changes = [k for k, item in enumerate(self.items) if item.role == "change"]
+        ranks = [k for k, item in enumerate(self.items) if item.role in ("most", "super", "top")]
+        within = [k for k in changes if len(self.items[k].words) > 1 and "plus" in self.items[k].words]
+        if not ranks and not within:
+            return False
+        if len(changes) != 1 or len(ranks) + len(within) != 1:
+            self.blocked = True  # "top 3 products by quantity in December vs November": of which figure?
+            return False
+        direction = self.items[changes[0]].arg.arg
+        lowest = bool(ranks) and self.items[ranks[0]].arg.arg == "asc"
+        if direction == "both" or (direction == "down" and lowest):
+            self.blocked = True  # "changed the most": up or down?
+        if ranks:
+            self.items[ranks[0]].used = True
+            if not self._ranks_the_change(ranks[0], changes[0]):
+                self.blocked = True
+        self.sort = "asc" if direction == "down" or lowest else "desc"
+        return True
+
+    def _ranks_the_change(self, rank: int, change: int) -> bool:
+        between = self.items[min(rank, change) + 1 : max(rank, change)]
+        measures = all(i.role == "agg" or (i.role == "column" and i.arg.kind in MEASURE_KINDS) for i in between)
+        role, verb = self.items[rank].role, self.items[change].words in _VERBS_OF_CHANGE
+        if role == "most":
+            return not between or (change < rank and all(i.role in ("intro", "column") for i in between))
+        if role == "super":
+            return not verb and (not between or (rank < change and measures))
+        return not verb

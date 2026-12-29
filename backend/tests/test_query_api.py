@@ -304,3 +304,71 @@ def test_percentage_of_negative_values(client: TestClient) -> None:
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_share"
     assert "profit" in response.json()["error"]["message"]
+
+
+MEN = {"column": "gender", "op": "eq", "value": "male"}
+
+
+def test_comparison_from_a_question_and_from_a_query(client: TestClient) -> None:
+    asked = post(client, text="nps of women vs men").json()
+    assert asked["status"] == "answered", asked
+    assert asked["interpretation"] == "Average of nps: gender is female compared with gender is male"
+    assert asked["query"]["compare"] == {"side": [WOMEN], "base": [MEN]} == asked["draft"]["compare"]
+    assert asked["result"] == {
+        "columns": ["value", "base", "percent", "difference"], "rows": [[6.3074, 6.2698, None, 0.0376]],
+        "rows_used": 561, "rows_missing": 0, "compared": {"side_rows": 283, "base_rows": 278, "partial": []},
+    }  # fmt: skip
+    built = post(client, query=json.dumps(asked["query"])).json()
+    assert built["result"] == asked["result"] and built["draft"] == asked["draft"]
+
+
+def test_explorer_filters_apply_to_both_sides(client: TestClient) -> None:
+    germany = json.dumps([{"column": "country", "op": "eq", "value": "Germany"}])
+    filtered = post(client, text="nps of women vs men", filters=germany).json()
+    asked = post(client, text="nps of women vs men in Germany").json()
+    assert filtered["result"] == asked["result"] and filtered["result"]["compared"]["side_rows"] == 35
+
+
+def test_an_explorer_filter_that_empties_a_side(client: TestClient) -> None:
+    only_women = json.dumps([WOMEN])
+    result = post(client, text="how many women vs men", filters=only_women).json()["result"]
+    assert result["rows"] == [[283, 0, None, None]]
+    assert (result["compared"]["side_rows"], result["compared"]["base_rows"]) == (283, 0)
+
+
+def test_a_filter_does_not_make_a_period_partial(client: TestClient) -> None:
+    # March has data until its last day in the file, but not in the filtered rows.
+    content = b"day,team,units\n2026-02-01,red,5\n2026-02-28,red,2\n2026-03-02,red,7\n2026-03-31,blue,4\n"
+    form = {"file": ("teams.csv", content, "text/csv")}
+    red = json.dumps([{"column": "team", "op": "eq", "value": "red"}])
+    body = client.post(URL, files=form, data={"text": "units in March 2026 vs February 2026", "filters": red}).json()
+    assert body["result"]["rows"] == [[7, 7, 0, 0]] and body["result"]["compared"]["partial"] == []
+
+
+def test_comparison_with_a_token(client: TestClient) -> None:
+    token = post(client, text="how many respondents").json()["table_token"]
+    form = {"table_token": (None, token), "text": (None, "how many women vs men")}
+    body = client.post(URL, files=form).json()
+    assert body["result"]["rows"] == [[283, 278, 1.7986, 5]]
+
+
+def test_the_period_before_is_said(client: TestClient) -> None:
+    body = ask_sample(client, "sales", "quantity growth in December 2025")
+    assert body["result"]["rows"] == [[157, 148, 6.0811, 9]]
+    assert {"code": "previous", "words": "2025-12", "value": "2025-11"} in body["read_as"]
+
+
+def test_builder_starts_as_a_comparison(client: TestClient) -> None:
+    body = post(client, text="Germany vs France").json()
+    assert (body["status"], body["result"]) == ("needs_builder", None)
+    assert [clause["value"] for side in ("side", "base") for clause in body["draft"]["compare"][side]] == [
+        "Germany", "France",
+    ]  # fmt: skip
+    plain = post(client, text="how many respondents").json()
+    assert plain["query"]["compare"] is None and plain["result"]["compared"] is None
+
+
+def test_an_invalid_comparison(client: TestClient) -> None:
+    query = {"measure": {"agg": "count"}, "compare": {"side": [WOMEN], "base": [WOMEN]}}
+    response = post(client, query=json.dumps(query))
+    assert (response.status_code, response.json()["error"]["code"]) == (422, "invalid_query")

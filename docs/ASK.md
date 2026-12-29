@@ -35,7 +35,7 @@ The response:
 | `language` | `en`, `es` or `fr` for a question; `null` for a `query`. |
 | `recognised`, `unknown` | Words that were understood or not. |
 | `read_as` | What the question left open and Ask assumed (see "What the answer says"). `[]` for a `query`. Missing from a backend older than v0.18.0. |
-| `result` | `{columns, rows, rows_used, rows_missing}`. `null` for `needs_builder`. |
+| `result` | `{columns, rows, rows_used, rows_missing, compared}`. `compared` is `null` except for a comparison ("Comparisons"). `null` for `needs_builder`. |
 | `chart_hint` | `number`, `bar`, `line` or `table`. |
 
 ## Query format
@@ -43,7 +43,8 @@ The response:
 ```
 {measure: {agg: count|sum|mean|median|min|max|distinct, column?},
  group_by: [col]?, time_grain?, filters: [{column, op: eq|ne|gt|gte|lt|lte|between|in, value}],
- sort?: asc|desc, limit?: 1..50, share?: {part: [filter]}}
+ sort?: asc|desc, limit?: 1..50, share?: {part: [filter]},
+ compare?: {side: [filter], base: [filter]}}
 ```
 
 Rules (checked before anything runs; a broken rule gives 422 `invalid_query`):
@@ -77,6 +78,21 @@ How it runs:
 - An empty whole gives `null`, never 0 %. A period with no rows has part 0, whole 0 and no percentage.
 - A sum needs values of zero or more: with a negative one among the rows used, the answer is 422 `invalid_share`.
 - Refused with `invalid_query`: a percentage of an average, median, minimum or maximum; no part and no group, or two groups; no part with `distinct` (an order with two categories would count twice); a part on a column that is also a group.
+
+### Comparisons
+
+`compare` runs the aggregation twice, over the rows of each side, and subtracts (v0.20.0): **difference = side − base**.
+
+- Each side has 1 to 5 filters, all on one column. The query filters and the explorer filters apply to both sides.
+- `result.columns` ends in `value`, `base`, `percent` and `difference`. The difference is the last column, as the value of every answer.
+- **Percent** is 100 × difference / base, only for `count`, `sum` and `distinct`, and only over a base above zero. An average grows in points: it has no percent.
+- **With one group**, both sides are computed for each group, largest difference first (`sort: asc` for the largest drop). A group that only one side has counts as 0 on the other for `count`, `sum` and `distinct`; for the rest it has no value there, no difference and the last place.
+- **A side with no rows** gives no difference and no percent, never −100 %.
+- `result.compared` is `{side_rows, base_rows, partial}`. `rows_used` counts the rows in either side; a row in both counts once.
+- **Partial periods.** `partial` lists each side whose period is only partly in the file: at least a tenth of its days are before the first date of the column or after the last one. `{which: side|base, first, last}` gives those two dates, from the whole file, not from the filtered rows. A label, a list of periods, a period with an open end and a column of years or months are never partial.
+- Differences, percents and the order use the figures before rounding.
+- Chart hint: `number` without a group, `table` with one.
+- Refused with `invalid_query`: `share` next to it, two groups, a `time_grain`, an empty side, two equal sides, conditions on two columns, and a compared column that is also a group or a filter.
 
 ## Parser
 
@@ -130,13 +146,19 @@ Every gender and number of a word counts (`totale`, `medias`, `cuántas`). The e
 | percentage | percentage, percent, pct, proportion, share, fraction, `%` | porcentaje, por ciento, proporción | pourcentage, pour cent, proportion, part |
 | rate of a yes/no column | rate | tasa | taux |
 | split into groups | breakdown, distribution, split | desglose, distribución, reparto | répartition, ventilation, distribution |
+| between two sides | vs, versus, against, compared with, compared to | vs, versus, frente a, contra, comparado con | vs, versus, contre, par rapport à, comparé à |
+| compare | compare | compara, comparar | comparer, compare |
+| change | change, variation, evolution, difference | cambio, variación, evolución, diferencia | changement, variation, évolution, différence |
+| change upwards | growth, grow, grew, increase, increased | crecimiento, creció, aumento, subió | croissance, augmentation, augmenté, hausse |
+| change downwards | decrease, decreased, fall, fell, drop, dropped | bajó, cayó, caída | baisse |
+| before a change | how much, by how much | cuánto | de combien |
 | verbs, before a condition | who, come, came, live, lived, use, used | vive, viene, usa, está | vit, habite, vient, utilise |
 | rows | rows, records, responses, respondents, entries, people | filas, registros, respuestas, personas, encuestados | lignes, enregistrements, réponses, personnes, répondants |
 
 Fillers change nothing and are the only words that may stay unused, with the rows words:
 
-- `the, a, an, of, is, are, what, show, me, and, which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were, all, give, tell, compare, answered, responded, please, there are, there is, are there, is there`
-- `el, la, los, las, de, del, que, cual, cuales, muestra, muestrame, dame, y, es, son, fue, hay, tiene, tienen, compara, un, una, lo, su, sus, ni, respondieron, por favor, que hay`
+- `the, a, an, of, is, are, what, show, me, and, which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were, all, give, tell, answered, responded, please, there are, there is, are there, is there`
+- `el, la, los, las, de, del, que, cual, cuales, muestra, muestrame, dame, y, es, son, fue, hay, tiene, tienen, un, una, lo, su, sus, ni, respondieron, por favor, que hay`
 - `le, les, des, du, de, quel, quelle, quels, quelles, montre, moi, et, est, sont, ont, il, y a, l, d, un, une, qui, donne, ni, ont repondu, s il vous plait`
 
 The language is the one with the most keyword hits. A tie goes to English, then Spanish.
@@ -254,11 +276,26 @@ The language is the one with the most keyword hits. A tie goes to English, then 
 - The part is always one column. `Average rate` and `average share` look for a column with that word (`interest_rate`).
 - Outside a percentage the verbs change nothing: `how many people live in Germany`. With no condition after it, a verb is an unknown word.
 
+**Comparisons**
+
+- A comparison needs a word of the four rows "between two sides", "compare" and "change" above, something to measure, and two sides.
+- **The sides** are two periods of one size (days, months, quarters, years), two labels of one column, or a yes/no column and its opposite. With periods the later one is always the side, in whatever order they are written. With labels it is the first one named: `Germany vs France` is Germany − France.
+- Both periods must be in the dates of the file. A month without a year takes the year of the other side.
+- **A range is its two ends** next to a word of change or `compare`: `growth from January to December 2025` is December against January. With `vs` alone a range is a filter: `women vs men between May and June 2026`. `Compare quantity by category between January and March` opens the builder: the range, or its two ends?
+- **One period with a word of change** is compared with the one right before it: `how much did quantity grow in December 2025`. The answer says so. `Difference`, `compare` and `vs` need both sides.
+- Growth and the other words of change are about time. With two labels only `difference`, `vs` and `compare` are read: `quantity growth Electronics vs Home` opens the builder.
+- **Other conditions** filter both sides when they come before or after both. Between them they have two readings: `women in Germany vs men` opens the builder. So do two pairs (`women vs men in Germany vs France`).
+- **Ranks**: `which category grew the most in quantity`, `the biggest drop`, `top 3 products by quantity growth`. A fall ranks the smallest difference first. `Changed the most` opens the builder: up or down?
+- `Maximum drop`, `average growth of quantity`, `median change` ask for one figure of many changes: the builder opens. `Change in average quantity` is the change of the average.
+- `Compare Germany, France and Spain` groups by the column. `Compare` with no side changes nothing: `compare satisfaction by country`. With one side and no group (`compare satisfaction in Germany`) the builder opens.
+- `Percentage change` and `growth rate` are a change. For an average they open the builder.
+- `Quantity and orders by category` asks for two figures: the builder opens.
+
 ### When a question is answered
 
 A question is answered only when:
 
-- **every word was used**, names rows or is a filler. A word Ask does not know may change the question ("growth", "versus"), so it is never skipped;
+- **every word was used**, names rows or is a filler. A word Ask does not know may change the question ("almost", "correlation"), so it is never skipped;
 - no word has two readings;
 - the draft is a complete, valid query.
 
@@ -277,10 +314,11 @@ Otherwise the answer is `needs_builder`: no number, and the builder is filled in
 | `agg` | no average or total was named; `words` is empty | `mean` or `sum` |
 | `month` | the year was not written | `march`, `2025-03` |
 | `age` | the age column was not named | `over 40`, `age` |
+| `previous` | a change in one period; `words` is that period, `value` the one it is compared with | `2025-12`, `2025-11` |
 
 ### Checks
 
-`backend/tests/fixtures/ask_questions.tsv` holds 133 questions in the three languages with the sentence each one must give, or `builder`. `ask_questions_heldout.tsv` holds 60 more, written before the parser of v0.18.0 and first run when it was finished. No line of either may give another sentence. `ask_shares.tsv` (106) and `ask_shares_heldout.tsv` (46) do the same for percentages (v0.19.0). A second test adds an unknown word to every answered question and expects the builder.
+`backend/tests/fixtures/ask_questions.tsv` holds 133 questions in the three languages with the sentence each one must give, or `builder`. `ask_questions_heldout.tsv` holds 60 more, written before the parser of v0.18.0 and first run when it was finished. No line of either may give another sentence. `ask_shares.tsv` (106) and `ask_shares_heldout.tsv` (46) do the same for percentages (v0.19.0), and `ask_compare.tsv` (92) and `ask_compare_heldout.tsv` (46) for comparisons (v0.20.0). A second test adds an unknown word to every answered question and expects the builder.
 
 ## Safety
 
@@ -314,6 +352,10 @@ Otherwise the answer is `needs_builder`: no number, and the builder is filled in
 | what percentage of women are in Germany | Percentage of rows where country is Germany, among rows where gender is female |
 | tasa de suscripción por país | Percentage of rows where subscribed is true, by country, top 10 |
 | répartition des réponses par pays | Percentage of rows, by country, top 10 |
+| nps of women vs men | Average of nps: gender is female compared with gender is male |
+| satisfacción en junio de 2026 frente a mayo de 2026 | Average of satisfaction: submitted_at is 2026-06 compared with submitted_at is 2026-05 |
+| évolution de satisfaction entre mai et juin 2026 par pays | Average of satisfaction by country: submitted_at is 2026-06 compared with submitted_at is 2026-05, top 10 |
+| which country grew the most in respondents in June 2026 | Number of rows by country: submitted_at is 2026-06 compared with submitted_at is 2026-05, top 10 |
 | average satisfaction growth by country | The builder opens |
 
 ## Later
