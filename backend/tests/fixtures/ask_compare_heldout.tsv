@@ -1,0 +1,47 @@
+file	question	expected
+retail	units sold in December 2025 against November 2025	builder
+retail	quantity in October 2025 versus September 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
+retail	how much did quantity fall in October 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
+retail	quantity variation between Q1 2025 and Q2 2025	builder
+retail	increase in quantity from Q1 2025 to Q2 2025	Sum of quantity: order_date between 2025-04 and 2025-06 compared with order_date between 2025-01 and 2025-03
+retail	decrease in quantity by product from July to August 2025	Sum of quantity by product: order_date is 2025-08 compared with order_date is 2025-07, top 10
+retail	which product increased the most in quantity between March and April 2025	Sum of quantity by product: order_date is 2025-04 compared with order_date is 2025-03, top 10
+retail	which region dropped the most in quantity in October 2025	Sum of quantity by region: order_date is 2025-10 compared with order_date is 2025-09, bottom 10
+retail	Sports vs Beauty total quantity in December 2025	Sum of quantity: category is Sports compared with category is Beauty, among rows where order_date is 2025-12
+retail	number of orders in July 2025 vs June 2025 by region	Distinct values of order_id by region: order_date is 2025-07 compared with order_date is 2025-06, top 10
+retail	average unit_cost of Home compared with Sports	Average of unit_cost: category is Home compared with category is Sports
+retail	aumento de quantity de marzo a abril de 2025	Sum of quantity: order_date is 2025-04 compared with order_date is 2025-03
+retail	quantity en julio de 2025 comparado con junio de 2025	Sum of quantity: order_date is 2025-07 compared with order_date is 2025-06
+retail	diferencia de quantity entre Home y Sports	Sum of quantity: category is Home compared with category is Sports
+retail	cuanto bajo quantity en octubre de 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
+retail	que product crecio mas en quantity entre marzo y abril de 2025	Sum of quantity by product: order_date is 2025-04 compared with order_date is 2025-03, top 10
+retail	hausse de quantity de mars a avril 2025	Sum of quantity: order_date is 2025-04 compared with order_date is 2025-03
+retail	variation de quantity par region entre juin et juillet 2025	Sum of quantity by region: order_date is 2025-07 compared with order_date is 2025-06, top 10
+retail	combien de commandes en juillet 2025 vs juin 2025	Distinct values of order_id: order_date is 2025-07 compared with order_date is 2025-06
+retail	quantity en octobre 2025 contre septembre 2025	Sum of quantity: order_date is 2025-10 compared with order_date is 2025-09
+retail	quantity since July 2025 vs June 2025	builder
+retail	quantity growth in 2024	builder
+retail	annual growth of quantity	builder
+retail	quantity compared with last year	builder
+retail	median quantity Electronics vs Home	Median of quantity: category is Electronics compared with category is Home
+survey	nps in August 2026 vs July 2026	Average of nps: submitted_at is 2026-08 compared with submitted_at is 2026-07
+survey	change in nps by channel between July and August 2026	Average of nps by channel: submitted_at is 2026-08 compared with submitted_at is 2026-07, top 10
+survey	monthly spend of Mexico vs Colombia	Average of monthly_spend: country is Mexico compared with country is Colombia
+survey	difference in average age between Spain and Canada	Average of age: country is Spain compared with country is Canada
+survey	how many people in Germany vs France	Number of rows: country is Germany compared with country is France
+survey	how many women vs men in Spain	Number of rows: gender is female compared with gender is male, among rows where country is Spain
+survey	maximum monthly spend women vs men	Maximum of monthly_spend: gender is female compared with gender is male
+survey	compare age of men and women by country	Average of age by country: gender is male compared with gender is female, top 10
+survey	satisfaction of women vs men in June 2026	Average of satisfaction: gender is female compared with gender is male, among rows where submitted_at is 2026-06
+survey	encuestados en agosto de 2026 vs julio de 2026	Number of rows: submitted_at is 2026-08 compared with submitted_at is 2026-07
+survey	compara la satisfaccion de Mexico y Colombia	Average of satisfaction: country is Mexico compared with country is Colombia
+survey	edad promedio de mujeres frente a hombres	Average of age: gender is female compared with gender is male
+survey	nps des femmes par rapport aux hommes	Average of nps: gender is female compared with gender is male
+survey	difference de nps entre l'Allemagne et l'Espagne	Average of nps: country is Germany compared with country is Spain
+survey	nombre de reponses en aout 2026 vs juillet 2026	Number of rows: submitted_at is 2026-08 compared with submitted_at is 2026-07
+survey	women vs Germany	builder
+survey	satisfaction of young vs old people	builder
+survey	nps before vs after July 2026	builder
+survey	does nps differ between women and men	builder
+panel	lifeExp in 1987 vs 1957 in Asia	Average of lifeExp: year is 1987 compared with year is 1957, among rows where continent is Asia
+panel	lifeExp gain from 1962 to 2002	builder

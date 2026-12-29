@@ -78,6 +78,12 @@ Run them on the deployed URLs before sharing the link.
 - [x] Browser, Spanish: "Probar Excel desordenado" shows translated notices; 0 console errors.
 - [x] Timings (messy `/profile` misses, see below): messy sample and ADEME `/profile` ≤ 8 s, `/dashboard` ≤ 8 s, `/explore` with a token ≤ 3 s (median of 3). Record them below.
 
+### Measuring Lighthouse
+
+`node .superpowers/tools/lighthouse-clean.cjs <url> [runs]` (local tool, not in the repository) runs Lighthouse mobile in Playwright's headless shell, one run after the other, and counts the scripts that something on the PC added to the page: "injected" must be 0. With the installed Chrome, NordVPN Threat Protection added a blocking script of 158 kB, about 1 s of LCP, to the live site but not to the local build. Any live figure in this file taken with that Chrome may include it; the ones with an LCP near 2 s on `/upload` probably do. By hand: set `CHROME_PATH` to `chrome-headless-shell.exe` and look for an unknown script in the network requests of the report.
+
+Live on 2026-12-29 (v0.19.0), 3 runs each: `/upload` 100, 100, 100, LCP 1.1-1.2 s; `/` 98, 99, 100, LCP 1.8-2.0 s.
+
 ### M24 release checks (percentages in Ask, v0.19.0)
 
 The web app is live before the API: until the API is deployed, a typed percentage (also the example button) opens the builder as before, and a percentage made in the builder is refused with a sentence.
@@ -89,7 +95,7 @@ The web app is live before the API: until the API is deployed, a typed percentag
 - [x] Browser, en at 1440 px and es at 390 px (2026-12-29): two of those questions, one percentage from the empty builder (monthly spend over 40: 16.5 %, 93 of 562 rows = Python), a pin after a reload, footer v0.19.0, README link on 73 rows, no sideways scroll, 0 console errors.
 - [x] Landing (2026-12-29): the second Ask example of each language is a percentage (women by country); typed into the live Ask page, the three give the same six bars, Spain 50.8 % first.
 - [x] `/query` for a percentage with a token, 8 runs: median 0.19 s, see "M24 timings".
-- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-29): 84, 95, 97, so the median is 95, the target with nothing to spare; accessibility, best practices and SEO 100; LCP 3.4, 2.1 and 2.1 s, TBT 80-160 ms, CLS 0. The 84 was the first run, minutes after a deploy; its cause was not looked into. LCP is the first candidate for M25.
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-29): 84, 95, 97, so the median is 95, the target with nothing to spare; accessibility, best practices and SEO 100; LCP 3.4, 2.1 and 2.1 s, TBT 80-160 ms, CLS 0. The 84 was the first run, minutes after a deploy; its cause was not looked into. **Corrected later the same day:** these figures are not the site's. NordVPN Threat Protection on the measuring PC adds a 158 kB blocking script to every page that `chrome.exe` opens. Without it the live page gives 100, 100, 100, LCP 1.1-1.2 s (see "Measuring Lighthouse").
 
 ### M24 timings
 

@@ -1,0 +1,93 @@
+file	question	expected
+retail	quantity in December 2025 vs November 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	units in december 2025 compared with november 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	units in november 2025 versus december 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	compare quantity in November and December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	how much did quantity grow in December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	change in quantity between November and December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	change in quantity from November to December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	difference in quantity between June and December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-06
+retail	quantity growth from 2025-01 to 2025-12	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-01
+retail	percentage change in quantity from November to December 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	total quantity in Q4 2025 vs Q3 2025	Sum of quantity: order_date between 2025-10 and 2025-12 compared with order_date between 2025-07 and 2025-09
+retail	quantity growth in Q4 2025	Sum of quantity: order_date between 2025-10 and 2025-12 compared with order_date between 2025-07 and 2025-09
+retail	quantity by category in December 2025 vs November 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, top 10
+retail	change in quantity by category between November and December 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, top 10
+retail	which category grew the most between November and December 2025	builder
+retail	which category grew the most in quantity between November and December 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, top 10
+retail	which category fell the most in quantity in December 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, bottom 10
+retail	top 3 products by quantity growth from November to December 2025	Sum of quantity by product: order_date is 2025-12 compared with order_date is 2025-11, top 3
+retail	how many orders in December 2025 vs November 2025	Distinct values of order_id: order_date is 2025-12 compared with order_date is 2025-11
+retail	number of orders in Electronics in December 2025 vs November 2025	Distinct values of order_id: order_date is 2025-12 compared with order_date is 2025-11, among rows where category is Electronics
+retail	Electronics quantity in December 2025 vs November 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11, among rows where category is Electronics
+retail	quantity Electronics vs Home	Sum of quantity: category is Electronics compared with category is Home
+retail	difference in average unit_price between Sports and Beauty	Average of unit_price: category is Sports compared with category is Beauty
+retail	compare quantity of Electronics and Home by region	Sum of quantity by region: category is Electronics compared with category is Home, top 10
+retail	quantity en diciembre de 2025 vs noviembre de 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	cuanto subio quantity en diciembre de 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	variacion de quantity por category entre noviembre y diciembre de 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, top 10
+retail	crecimiento de quantity de noviembre a diciembre de 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	que category crecio mas en quantity en diciembre de 2025	Sum of quantity by category: order_date is 2025-12 compared with order_date is 2025-11, top 10
+retail	quantity en decembre 2025 par rapport a novembre 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	evolution de quantity entre novembre et decembre 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	croissance de quantity en decembre 2025	Sum of quantity: order_date is 2025-12 compared with order_date is 2025-11
+retail	difference de quantity entre Electronics et Home	Sum of quantity: category is Electronics compared with category is Home
+survey	satisfaction in June 2026 vs May 2026	Average of satisfaction: submitted_at is 2026-06 compared with submitted_at is 2026-05
+survey	change in satisfaction between May and June 2026	Average of satisfaction: submitted_at is 2026-06 compared with submitted_at is 2026-05
+survey	did satisfaction improve in June 2026	builder
+survey	satisfaction Germany vs France	Average of satisfaction: country is Germany compared with country is France
+survey	difference in satisfaction between Germany and France	Average of satisfaction: country is Germany compared with country is France
+survey	compare satisfaction between Germany and France	Average of satisfaction: country is Germany compared with country is France
+survey	compare nps of women and men	Average of nps: gender is female compared with gender is male
+survey	nps of women vs men	Average of nps: gender is female compared with gender is male
+survey	average nps for women compared to men	Average of nps: gender is female compared with gender is male
+survey	median nps of women vs men	Median of nps: gender is female compared with gender is male
+survey	women vs men in satisfaction by country	Average of satisfaction by country: gender is female compared with gender is male, top 10
+survey	nps of women vs men in Germany	Average of nps: gender is female compared with gender is male, among rows where country is Germany
+survey	number of respondents Germany vs France	Number of rows: country is Germany compared with country is France
+survey	respondents in June 2026 vs May 2026	Number of rows: submitted_at is 2026-06 compared with submitted_at is 2026-05
+survey	respondents growth by country from May to June 2026	Number of rows by country: submitted_at is 2026-06 compared with submitted_at is 2026-05, top 10
+survey	average monthly spend subscribed vs not subscribed	Average of monthly_spend: subscribed is true compared with subscribed is false
+survey	compare Germany, France and Spain by satisfaction	Average of satisfaction by country where country is one of Germany, France, Spain, top 10
+survey	compare satisfaction by country	Average of satisfaction by country, top 10
+survey	satisfaccion en junio de 2026 frente a mayo de 2026	Average of satisfaction: submitted_at is 2026-06 compared with submitted_at is 2026-05
+survey	comparar satisfaccion de mujeres y hombres	Average of satisfaction: gender is female compared with gender is male
+survey	compara nps de mujeres y hombres	Average of nps: gender is female compared with gender is male
+survey	diferencia de nps entre mujeres y hombres	Average of nps: gender is female compared with gender is male
+survey	diferencia de nps entre Alemania y Francia	Average of nps: country is Germany compared with country is France
+survey	difference de satisfaction entre femmes et hommes	Average of satisfaction: gender is female compared with gender is male
+survey	comparer nps des femmes et des hommes	Average of nps: gender is female compared with gender is male
+survey	satisfaction en juin 2026 par rapport a mai 2026	Average of satisfaction: submitted_at is 2026-06 compared with submitted_at is 2026-05
+panel	average lifeExp in 2007 vs 1952	Average of lifeExp: year is 2007 compared with year is 1952
+panel	change in lifeExp from 1952 to 2007 by continent	Average of lifeExp by continent: year is 2007 compared with year is 1952, top 10
+panel	which country grew the most in lifeExp between 1952 and 2007	Average of lifeExp by country: year is 2007 compared with year is 1952, top 10
+panel	lifeExp growth in 2007	builder
+panel	lifeExp Asia vs Europe in 2007	Average of lifeExp: continent is Asia compared with continent is Europe, among rows where year is 2007
+retail	quantity growth	builder
+retail	quantity growth by month	builder
+retail	month over month growth of quantity	builder
+retail	did quantity go up	builder
+retail	quantity this month vs last month	builder
+retail	quantity in 2025 vs 2024	builder
+retail	how much did quantity grow in 2025	builder
+retail	quantity in December 2025 vs Electronics	builder
+retail	quantity Electronics vs West	builder
+retail	quantity in 2025 vs November 2025	builder
+retail	quantity vs unit_price	builder
+retail	quantity vs	builder
+retail	change in quantity	builder
+retail	quantity change per month between November and December 2025	builder
+retail	unit_price percentage change from November to December 2025	builder
+retail	which category grew the most	builder
+retail	quantity and orders by category	builder
+survey	percentage of women vs men	builder
+survey	percentage of women in Germany vs France	builder
+survey	satisfaction vs nps	builder
+survey	Germany vs France	builder
+survey	satisfaction Germany vs France vs Spain	builder
+survey	are women more satisfied than men	builder
+survey	difference between satisfaction and nps	builder
+survey	correlation between age and satisfaction	builder
+survey	satisfaction of women vs France	builder
+survey	satisfaction Germany vs Germany	builder
+survey	compare satisfaction	Average of satisfaction
