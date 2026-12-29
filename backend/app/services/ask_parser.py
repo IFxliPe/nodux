@@ -26,6 +26,7 @@ from app.schemas.ask import AskQuery, QueryDraft, ReadAs
 from app.schemas.explore import FilterClause
 from app.services.ask_names import AskColumn, Names, is_additive, is_gender_name, is_label_word, is_quantity
 from app.services.ask_query import DATE_KINDS, MEASURE_KINDS, check_query, settle_grain
+from app.services.ask_sides import CompareReader, is_yes_no
 from app.services.ask_share import ShareReader, mark_predicate, settle_words
 from app.services.ask_time import BareMonth, Moment, Period, TimeRange, is_year, read_time
 from app.services.ask_words import (
@@ -57,7 +58,8 @@ _MORE_OF = frozenset({("plus", "de"), ("moins", "de")})
 NOT_USED_OK = frozenset({"row", "stop", "filler", "verb"})
 # Stopwords that lead to a date: "sales of 2025", "ventas de marzo".
 _OF_WORDS = frozenset({("of",), ("de",), ("del",), ("du",)})
-_LEADS_TO_DATE = frozenset({"intro", "when", "between"})
+_LEADS_TO_DATE = frozenset({"intro", "when", "between", "versus", "compare", "change"})
+_AND_WORDS = frozenset({("and",), ("y",), ("et",)})
 _NUMBER = re.compile(r"^\d+(?:\.\d+)?$")
 _THOUSANDS = re.compile(r"^[1-9]\d{0,2}\.\d{3}$")  # "1.000": one, or one thousand in Spanish and French
 _SIGNS = (
@@ -88,6 +90,7 @@ class _Item:
     used: bool = False  # it changed the query
     read_as: ReadAs | None = None  # not written as in the file
     predicate: bool = False  # after the verb of a percentage: "... are in Germany"
+    after_and: bool = False  # "quantity and orders"
     short_id: bool = False  # an identifier named without its code word ("order" for order_id)
 
     @property
@@ -122,9 +125,11 @@ def ask_columns(typed: TypedTable) -> list[AskColumn]:
         if kind in ("category", "boolean"):
             counts = typed.frame[name].dropna().map(lambda v, k=kind: value_label(v, k)).value_counts()
             values = tuple(str(label) for label in counts.index[:MAX_VALUES])
-        columns.append(
-            AskColumn(str(name), kind, values, typed.typing[name].finest, _span(typed.frame[name], kind))
-        )
+        finest = typed.typing[name].finest
+        periods: frozenset[str] = frozenset()
+        if kind in DATE_KINDS and finest != "day":
+            periods = frozenset(typed.frame[name].dropna().dt.strftime("%Y" if finest == "year" else "%Y-%m"))
+        columns.append(AskColumn(str(name), kind, values, finest, _span(typed.frame[name], kind), periods))
     return columns
 
 
@@ -233,9 +238,16 @@ def _leads_to_date(items: list[_Item]) -> bool:
     said = [item for item in items if item.role not in ("stop", "filler", "verb")][-2:]
     if not said:
         return False
-    if said[-1].role == "period":  # "between March and May"
-        return len(said) == 2 and said[0].role == "between"
+    if said[-1].role == "period":  # "between March and May", "compare 2024 and 2025"
+        listed = items[-1].words in _AND_WORDS and any(item.role in ("compare", "change") for item in items)
+        return listed or (len(said) == 2 and said[0].role == "between")
     return said[-1].role in _LEADS_TO_DATE or (said[-1].role == "column" and said[-1].arg.kind in DATE_KINDS)
+
+
+def _is_before_versus(words: tuple[str, ...], at: int) -> bool:
+    """"2025 vs 2024", "May vs June 2026": the first side is a date too."""
+    spans = (words[at + 1 : at + 1 + length] for length in range(1, 4))
+    return any((keyword := KEYWORDS.get(span)) is not None and keyword.role == "versus" for span in spans)
 
 
 def _is_set_phrase(before: _Item, row: _Item) -> bool:
@@ -248,7 +260,7 @@ def _scan(tokens: list[str], matcher: _Matcher) -> list[_Item]:
     items: list[_Item] = []
     i = 0
     while i < len(words):
-        item = matcher.read(words, i, _leads_to_date(items))
+        item = matcher.read(words, i, _leads_to_date(items) or _is_before_versus(words, i))
         if item is None:
             word = words[i]
             is_number = _NUMBER.match(word) and not _THOUSANDS.match(word)
@@ -296,7 +308,7 @@ def _arg(item: _Item) -> str | None:
     return item.arg.arg if isinstance(item.arg, Keyword) else None
 
 
-class _Assembler(ShareReader):
+class _Assembler(ShareReader, CompareReader):
     """Turn the scanned items (stopwords and fillers removed) into a draft.
 
     Each handler marks what it used; `blocked` means a word can be read in two
@@ -323,13 +335,16 @@ class _Assembler(ShareReader):
         return self.items[k] if 0 <= k < len(self.items) else None
 
     def run(self) -> QueryDraft:
+        self._start_compare()
         for k, item in enumerate(self.items):
             handler = getattr(self, f"_on_{item.role}", None)
             if handler is not None:
                 handler(k, item)
                 self.places += [[k] for _ in self.filters[len(self.places) :]]
         share = next((k for k, item in enumerate(self.items) if item.role == "share"), None)
-        if share is not None:
+        if self.comparing:
+            self._read_compare()
+        elif share is not None:
             self._read_share(share)
             self._check()
         else:
@@ -348,6 +363,7 @@ class _Assembler(ShareReader):
             sort=self.sort,
             limit=self.limit,
             share=self.share,
+            compare=self.compare,
         )
 
     # -- one handler per role -------------------------------------------
@@ -382,6 +398,8 @@ class _Assembler(ShareReader):
         if column.kind == "boolean":
             return False  # the rows with yes, see _leftovers
         target.used = True
+        if self.comparing and self.column == column.name:
+            return True  # "how many orders in June vs how many orders in May"
         if self.agg is None and column.kind in MEASURE_KINDS and is_quantity(column.name):
             self.agg, self.column = "sum", column.name  # "how many units"
             return True
@@ -401,6 +419,8 @@ class _Assembler(ShareReader):
         elif target.role == "column":
             if target.arg.kind in MEASURE_KINDS and any(i.role == "top" for i in self.items):
                 return  # "top 5 products by quantity": the measure
+            if target.arg.kind in MEASURE_KINDS and self.comparing:
+                return  # "compare women and men by nps": the measure too
             target.used = True
             self._group(target.arg.name)
         elif target.role == "grain":
@@ -531,6 +551,8 @@ class _Assembler(ShareReader):
     def _on_between(self, k: int, item: _Item) -> None:
         item.used = True
         low, high = self.at(k + 1), self.at(k + 2)
+        if self.comparing and low is not None and (low.role in ("value", "ne") or is_yes_no(low)):
+            return  # "difference between women and men": the two sides
         if low is not None and low.role == "value":
             self._compare_values(k)
             return
@@ -548,6 +570,9 @@ class _Assembler(ShareReader):
         years = self._years_column(k, values)
         if years is not None:
             texts = sorted(str(int(value)) for value in values)
+            if self.comparing and self.two_ends:
+                self._add_ends(years, *(Period(text, text) for text in texts))
+                return
             self.filters.append(FilterClause(column=years, op="between", value=texts))
             return
         self._filter(k, "between", values)
@@ -684,6 +709,9 @@ class _Assembler(ShareReader):
         column, label = item.arg
         self._named_by_column(k, column)
         self._keep_or_exclude("eq", column)
+        if self.comparing:  # each label may be a side
+            self.filters.append(FilterClause(column=column, op="eq", value=label))
+            return
         for index, clause in enumerate(self.filters):
             if clause.column == column and clause.op in ("eq", "in"):
                 labels = clause.value if isinstance(clause.value, list) else [clause.value]
@@ -758,7 +786,9 @@ class _Assembler(ShareReader):
         if column is None or period is None or not self._year_makes_sense(k, column, period):
             self.blocked = True
             return
-        if op == "eq":
+        if op == "eq" and self.comparing:
+            self._add_moment(column.name, period)
+        elif op == "eq":
             same = period.first == period.last
             self._add_period(column, "eq" if same else "between", period.first if same else [period.first, period.last])
         else:
@@ -779,7 +809,13 @@ class _Assembler(ShareReader):
             first = self._month_before(first, last)
         grains = ["month" if isinstance(m, BareMonth) else _grain(m.first) for m in (first, last)]
         column = self._date_column(k, min(grains, key=("day", "month", "year").index))
+        written = isinstance(first, Period) and isinstance(moments[0], Period) and isinstance(last, Period)
         first, last = (self._settle(column, m) if column is not None else None for m in (first, last))
+        if self.comparing and self.two_ends and first is not None and last is not None:
+            if first.first > last.first and not written:
+                self.blocked = True  # "from November to February": of which years?
+            self._add_ends(column.name, first, last)
+            return
         if first is None or last is None or first.first[: len(last.last)] > last.last:
             self.blocked = True
             return
@@ -814,6 +850,8 @@ class _Assembler(ShareReader):
     def _add_period(self, column: AskColumn, op: str | None, value: str | list[str]) -> None:
         """Two periods that are not one range ("in May and June") would leave no rows."""
         mine = [clause for clause in self.filters if clause.column == column.name]
+        if self.comparing:
+            mine = []  # two periods may be the two sides, see ask_sides.py
         if mine and (op in ("eq", "between") or any(clause.op in ("eq", "between") for clause in mine)):
             self.blocked = True
         self.filters.append(FilterClause(column=column.name, op=op, value=value))
@@ -871,6 +909,8 @@ class _Assembler(ShareReader):
             self.blocked = True  # "how many without Electronics orders": rows, or orders?
         if self.ranked and (self.group_by or not dimensions):
             self.blocked = True  # "... by channel": one winner per channel?
+        if self._two_measures():
+            self.blocked = True
         for item in self.items:
             if item.role != "column" or item.used:
                 continue
@@ -883,6 +923,15 @@ class _Assembler(ShareReader):
                 self.filters.append(FilterClause(column=item.arg.name, op="eq", value="true"))
             else:
                 self._group(item.arg.name)
+
+    def _two_measures(self) -> bool:
+        """"Quantity and orders by category": two figures were asked."""
+        for item, after in zip(self.items, self.items[1:], strict=False):
+            if after.after_and and item.role == after.role == "column":
+                pair = (item, after) if after.short_id else (after, item)
+                if pair[0].arg.name == self.column and pair[1].short_id and not pair[1].used:
+                    return True
+        return False
 
     def _check(self) -> None:
         by_date = any(self.matcher.columns[name].kind in DATE_KINDS for name in self.group_by)
@@ -921,16 +970,37 @@ class _Assembler(ShareReader):
             self.blocked = True  # "average daily quantity": of the rows, or of the days?
 
 
+def _without_compare(items: list[_Item], matcher: _Matcher) -> tuple[_Assembler, QueryDraft]:
+    """"Compare satisfaction by country": the word changes nothing, unless it
+    asks for a side that is not there."""
+    for item in items:
+        item.used = item.role == "compare"
+    assembler = _Assembler([item for item in items if item.role != "compare"], matcher)
+    draft = assembler.run()
+    if draft.share is not None:
+        clauses = [*draft.filters, *draft.share.part]
+        two = any(isinstance(clause.value, list) for clause in clauses)  # "women and men": all of them
+    else:
+        two = not draft.group_by and any(clause.op == "eq" for clause in draft.filters)
+    if two:
+        assembler.blocked = True
+    return assembler, draft
+
+
 def parse_question(text: str, columns: Sequence[AskColumn]) -> ParsedQuestion:
     matcher = _Matcher(columns)
     scanned = _scan(_tokens(text[:MAX_QUESTION_CHARS], any("%" in c.name for c in columns)), matcher)
     language = _language(scanned)
     settle_words(scanned, matcher)
     mark_predicate(scanned)
+    for before, item in zip(scanned, scanned[1:], strict=False):
+        item.after_and = before.words in _AND_WORDS
     items = [item for item in scanned if item.role not in ("stop", "filler", "verb")]
 
     assembler = _Assembler(items, matcher)
     draft = assembler.run()
+    if assembler.plain:
+        assembler, draft = _without_compare(items, matcher)
 
     recognised = [i for i in items if i.role not in ("unknown", "literal") or (i.role == "literal" and i.used)]
     unknown = [i for i in items if i not in recognised]

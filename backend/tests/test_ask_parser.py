@@ -307,9 +307,12 @@ def test_each(text):
 
 
 def test_compare():
-    both = {"column": "country", "op": "in", "value": ["Canada", "Germany"]}
-    expected = _query(_mean("nps", group_by=["country"], filters=[both]))
+    canada, germany = ({"column": "country", "op": "eq", "value": name} for name in ("Canada", "Germany"))
+    expected = _query(_mean("nps", compare={"side": [canada], "base": [germany]}))
     assert _ask("compare average nps between Canada and Germany") == expected
+    both = {"column": "country", "op": "in", "value": ["Canada", "Germany"]}
+    grouped = _query(_mean("nps", group_by=["country"], filters=[both]))
+    assert _ask("average nps between Canada and Germany") == grouped
     assert _ask("average nps between Canada and app") is None
 
 

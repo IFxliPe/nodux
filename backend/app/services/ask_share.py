@@ -41,7 +41,7 @@ def settle_words(items: list, matcher) -> None:
     for k, item in enumerate(items):
         if item.role == "verb" and not _asks(items[k + 1 :]):
             item.role = "unknown"
-        elif item.role == "share" and averaged and (named := matcher.named(item.words)) is not None:
+        elif item.role in ("share", "change") and averaged and (named := matcher.named(item.words)) is not None:
             item.role, item.arg, item.read_as = named.role, named.arg, named.read_as
 
 

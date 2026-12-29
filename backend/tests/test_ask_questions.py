@@ -34,6 +34,7 @@ def read_list(name: str) -> list[tuple[str, str, str]]:
 
 QUESTIONS = read_list("ask_questions.tsv")
 SHARES = read_list("ask_shares.tsv")  # percentages (M24)
+COMPARISONS = read_list("ask_compare.tsv")  # two sides (M25)
 
 
 @lru_cache
@@ -56,13 +57,13 @@ def wrong_answers(lines) -> list[str]:
 
 
 def test_no_wrong_answer():
-    wrong = wrong_answers([*QUESTIONS, *SHARES])
+    wrong = wrong_answers([*QUESTIONS, *SHARES, *COMPARISONS])
     assert not wrong, f"{len(wrong)} wrong:\n" + "\n".join(wrong)
 
 
 @pytest.mark.parametrize("file", sorted({file for file, _, _ in QUESTIONS}))
 def test_an_unknown_word_opens_the_builder(file):
-    for name, question, _ in [*QUESTIONS, *SHARES]:
+    for name, question, _ in [*QUESTIONS, *SHARES, *COMPARISONS]:
         if name != file or outcome(file, question) == BUILDER:
             continue
         words = question.split()
@@ -107,6 +108,14 @@ def test_every_question(file, question, expected):
 
 @pytest.mark.parametrize(("file", "question", "expected"), SHARES, ids=[q for _, q, _ in SHARES])
 def test_every_share(file, question, expected):
+    assert outcome(file, question) == expected
+
+
+UNGROUPED = [line for line in COMPARISONS if " by " not in line[2]]
+
+
+@pytest.mark.parametrize(("file", "question", "expected"), UNGROUPED, ids=[q for _, q, _ in UNGROUPED])
+def test_every_comparison(file, question, expected):
     assert outcome(file, question) == expected
 
 

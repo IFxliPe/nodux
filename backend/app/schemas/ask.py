@@ -109,8 +109,8 @@ class ReadAs(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    code: Literal["column", "label", "agg", "month", "age"]
-    words: str  # as folded in the question
+    code: Literal["column", "label", "agg", "month", "age", "previous"]
+    words: str  # as folded in the question; for "previous" the period asked, and value the one before
     value: str
 
 

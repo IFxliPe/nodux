@@ -20,7 +20,7 @@ survey	how many people under 30	Number of rows where age < 30
 survey	average monthly spend for people over 40	Average of monthly_spend where age > 40
 survey	average satisfaction of people older than 60	Average of satisfaction where age > 60
 survey	average nps where age between 20 and 30	Average of nps where age between 20 and 30
-survey	compare satisfaction between Germany and France	Average of satisfaction by country where country is one of Germany, France, top 10
+survey	compare satisfaction between Germany and France	Average of satisfaction: country is Germany compared with country is France
 survey	average nps except Canada and Mexico	Average of nps where country is not Canada and country is not Mexico
 survey	average nps without Germany	Average of nps where country is not Germany
 survey	average nps for people outside Germany	Average of nps where country is not Germany

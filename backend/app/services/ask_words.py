@@ -138,6 +138,27 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
     ("share", "split", "en", "breakdown, distribution, split"),
     ("share", "split", "es", "desglose, distribucion, reparto"),
     ("share", "split", "fr", "repartition, ventilation, distribution"),
+    # Two sides (M25), see services/ask_sides.py.
+    ("versus", None, "en", "vs, versus, against, compared with, compared to"),
+    ("versus", None, "es", "vs, versus, frente a, frente al, contra, comparado con, comparada con, comparados con"),
+    ("versus", None, "es", "comparadas con"),
+    ("versus", None, "fr", "vs, versus, contre, par rapport a, par rapport au, par rapport aux, compare a, compare au"),
+    ("versus", None, "fr", "compare aux, comparee a, compares a, comparees a"),
+    ("compare", None, "en", "compare"),
+    ("compare", None, "es", "compara, comparar"),
+    ("compare", None, "fr", "compare, comparer, comparez"),
+    ("change", "both", "en", "change, changed, variation, evolution, difference"),
+    ("change", "both", "es", "cambio, variacion, evolucion, diferencia, variacion porcentual, cambio porcentual"),
+    ("change", "both", "fr", "change, changement, variation, evolution, difference"),
+    ("change", "up", "en", "growth, grow, grew, increase, increased"),
+    ("change", "up", "es", "crecimiento, crecio, aumento, subio, crecimiento porcentual, aumento porcentual"),
+    ("change", "up", "fr", "croissance, augmentation, augmente, hausse"),
+    ("change", "down", "en", "decrease, decreased, fall, fell, drop, dropped"),
+    ("change", "down", "es", "bajo, cayo, caida, caida porcentual"),
+    ("change", "down", "fr", "baisse"),
+    ("howmuch", None, "en", "how much, by how much"),
+    ("howmuch", None, "es", "cuanto, cuanta"),
+    ("howmuch", None, "fr", "de combien"),
     # More verbs of a percentage are in services/ask_share.py; these ones
     # count only with a condition after them ("live in Germany").
     ("verb", None, "en", "who, come, comes, came, live, lives, lived, use, uses, used"),
@@ -147,8 +168,8 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
     ("stop", None, "es", "el, la, los, las, de, del, que, cual, muestra, y"),
     ("stop", None, "fr", "le, les, des, du, de, quel, quelle, montre, moi, et"),
     ("filler", None, "en", "which, has, have, had, do, does, did, there, that, this, it, its, their, be, was, were"),
-    ("filler", None, "en", "all, give, tell, compare, answered, responded, please, there are, there is, are there, is there"),
-    ("filler", None, "es", "es, son, fue, hay, tiene, tienen, cuales, dame, muestrame, compara, un, una, lo, su, sus"),
+    ("filler", None, "en", "all, give, tell, answered, responded, please, there are, there is, are there, is there"),
+    ("filler", None, "es", "es, son, fue, hay, tiene, tienen, cuales, dame, muestrame, un, una, lo, su, sus"),
     ("filler", None, "es", "ni, respondieron, por favor, que hay"),
     ("filler", None, "fr", "est, sont, ont, il, y a, l, d, un, une, quels, quelles, qui, donne, ni"),
     ("filler", None, "fr", "ont repondu, s il vous plait"),
@@ -156,7 +177,9 @@ KEYWORD_TABLE: list[tuple[str, str | None, str, str]] = [
 
 # A word of these roles that is also a label of the file has two readings.
 # The other roles are plain words of a sentence and win, as they always did.
-YIELDS_TO_LABELS = frozenset({"ne", "or", "when", "filler", "super", "share", "verb", "common", "most", "every", "age", "aged", "to"})
+YIELDS_TO_LABELS = frozenset(
+    "ne or when filler super share verb common most every age aged to versus compare change howmuch".split()
+)
 
 # A number with letters stuck to it ("1990s", "10k") is one word, not that number.
 TOKEN = re.compile(r"\d{4}-\d{2}(?:-\d{2})?(?!\d)|\d+(?:\.\d+)?(?!['’]?[^\W_])|\d+['’][^\W_]+|[^\W_]+|[<>]=?")

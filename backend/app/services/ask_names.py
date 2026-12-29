@@ -146,6 +146,9 @@ def _concepts_by_word() -> dict[str, frozenset[str]]:
     return {word: frozenset(names) for word, names in found.items()}
 
 
+# Keywords that can also be the words of a column name ("price change").
+_ROLES_OF_NAMES = frozenset({"share", "verb", "versus", "compare", "change", "howmuch"})
+
 _CONCEPT_OF = _concepts_by_word()
 _GROUP_OF = {fold_words(name): index for index, group in enumerate(LABEL_GROUPS) for name in group}
 
@@ -157,6 +160,7 @@ class AskColumn:
     values: tuple[str, ...] = ()  # distinct labels, category/boolean only
     finest: Grain = "day"  # year and month columns have no finer period
     span: tuple[date, date] | None = None  # first and last day, date columns only
+    periods: frozenset[str] = frozenset()  # the years or months a column with no finer period has
 
 
 @dataclass(frozen=True)
@@ -219,7 +223,7 @@ def _name(column: str) -> _Name:
         is_code = word in CODE_WORDS or (at == len(words) - 1 and word in CODE_LAST_WORDS)
         keyword = KEYWORDS.get((word,))
         is_keyword = (
-            keyword is not None and word not in SHARED_WITH_KEYWORDS and keyword.role not in ("share", "verb")
+            keyword is not None and word not in SHARED_WITH_KEYWORDS and keyword.role not in _ROLES_OF_NAMES
         )
         if is_code or not word.isalpha() or is_keyword:
             complete = False

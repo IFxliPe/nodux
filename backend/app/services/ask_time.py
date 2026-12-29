@@ -8,7 +8,7 @@ leads to a date: the parser says so with `led`.
 
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
 from app.services.date_reader import MONTHS
 
@@ -54,6 +54,24 @@ class TimeRange:
 
 
 Moment = Period | BareMonth
+
+
+def _months_back(month: str, count: int) -> str:
+    index = 12 * int(month[:4]) + int(month[5:7]) - 1 - count
+    return f"{index // 12}-{index % 12 + 1:02d}"
+
+
+def period_before(period: Period) -> Period:
+    """The period of the same size that ends right before this one."""
+    first, last = period.first, period.last
+    if len(first) == 4:
+        years = int(last) - int(first) + 1
+        return Period(str(int(first) - years), str(int(last) - years))
+    if len(first) == 7:
+        months = 12 * (int(last[:4]) - int(first[:4])) + int(last[5:7]) - int(first[5:7]) + 1
+        return Period(_months_back(first, months), _months_back(last, months))
+    size = date.fromisoformat(last) - date.fromisoformat(first) + timedelta(days=1)
+    return Period(*((date.fromisoformat(day) - size).isoformat() for day in (first, last)))
 
 
 def is_year(text: str) -> bool:

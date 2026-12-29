@@ -215,7 +215,8 @@ def test_highest_ranks_the_averages(client: TestClient) -> None:
 
 def test_growth_is_not_answered(client: TestClient) -> None:
     body = ask_sample(client, "survey", "average satisfaction growth by country")
-    assert (body["status"], body["result"], body["unknown"]) == ("needs_builder", None, ["growth"])
+    assert (body["status"], body["result"], body["unknown"]) == ("needs_builder", None, [])
+    assert body["draft"]["compare"] == {"side": [], "base": []}  # growth from when to when?
 
 
 def test_read_as_says_what_was_assumed(client: TestClient) -> None:
