@@ -56,7 +56,7 @@ People keep their data in spreadsheets: sales, survey answers, exports from othe
 | Backend tests (pytest) | 1851, coverage 98 % (CI floor 90 %) |
 | Frontend unit tests (Vitest) | 724 |
 | End-to-end + accessibility (Playwright + axe, 1440 and 390 px, both themes, en/es/fr) | 268 pass, 2 skipped by design |
-| Lighthouse mobile, live `/upload` | 95 for performance (median of 97, 95, 95), 100 in the other three categories, on v0.18.0 (`docs/DEPLOYMENT.md` "M23 release checks") |
+| Lighthouse mobile, live `/upload` | 95 for performance (median of 84, 95, 97), 100 in accessibility, best practices and SEO, on v0.19.0 (`docs/DEPLOYMENT.md` "M24 release checks") |
 
 ## Measured speed (live, free Render instance)
 

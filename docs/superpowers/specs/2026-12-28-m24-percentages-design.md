@@ -134,3 +134,34 @@ Success, over two lists in `backend/tests/fixtures/` (question, expected sentenc
 
 - The wording in Spanish and French, and how "75 / 122" fits at 390 px.
 - How the parser keeps the parts of a share apart, as long as the lists, the property test and the interfaces of the plan hold.
+
+## Calls made while building (2026-12-28 and 2026-12-29)
+
+Query and figures:
+
+- A row with no value in a grouping column is left out of a grouped percentage too, and counted in the line about rows left out.
+- Figures are rounded to 4 decimals like every figure of Ask; the order and the division use the unrounded numbers.
+- A query with no percentage is sent without the field `share`, because an API older than v0.19.0 refuses even an empty one.
+
+Reading a question:
+
+- After "women", the whole needs "in", "where", "among" or "for" (and their Spanish and French forms), a period, or an excluding word. "Women from Germany", "women over 40" and "women with nps over 8" open the builder, since they have two readings. Cost: one click.
+- A label that is also a share word or a new verb opens the builder. The design says the file's name wins; that holds for columns only. "USA" is the country when the file has it.
+- "Average share" and "average rate" name a column (`market_share`); without an averaging word they are share words.
+- "Breakdown of women by country" is where the women are: conditions belong to the whole.
+- 135 odd wordings read by hand gave 6 wrong or doubtful readings, fixed as rules with tests (women between two ages; "percentage of spend over 50"; "de la part des femmes"; a rank with "in"; "is there"; "women who responded in Germany").
+- "how many men use the app", in the held-out list of M23 as a question for the builder, now gets the count it asks for.
+- A name with a typing error must share the first letter of each word with the column. Found in the final review: "unsubscribed rate by country" was answered with the subscribed, an error that had been live since M11, also outside percentages. Cost: an error in the first letter opens the builder.
+
+Web:
+
+- The percentage example takes the place of "how many rows by ...", since the Dashboard shows counts everywhere.
+- The builder names what is missing in each case, also a condition of the part with a column and no value (found in the final review: it was dropped, and another percentage came out).
+- The two lists of conditions have different accessible names. Bars keep one width for the value and one for the two numbers, so their tracks are equally long.
+- The table under a drill on the Dashboard had English headers in every language; it got the same fix.
+
+Score: the 106 questions used as tests are all right. The held-out list gave 44 of 46 on its first run with none wrong (target 26 and 0 wrong). The two that opened the builder were left alone. The same author wrote the list and the parser, so expect less from real visitors.
+
+Left for later: a filter with a column and no value is still dropped without a word (the title shows what was computed); "nps is 10" or "nps 9 or 10" as a part opens the builder; the text of a "between" filter is English in Spanish and French.
+
+Live v0.19.0: every figure checked equals plain Python; see `docs/DEPLOYMENT.md`, "M24 release checks".

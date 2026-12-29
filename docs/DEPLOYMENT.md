@@ -84,12 +84,22 @@ The web app is live before the API: until the API is deployed, a typed percentag
 
 - [x] Before the API deploy (2026-12-28, API still v0.18.0; en at 1440 px, es at 390 px): the three samples open, Ask answers, a typed percentage opens the builder with no figure, README link on 73 rows, 0 console errors.
 - [x] Lighthouse mobile, local production build of `/upload` (2026-12-28): 100, 100, 100; accessibility, best practices and SEO 100; LCP 0.9 s, TBT 50-60 ms, CLS 0.
-- [ ] Health reports `0.19.0`.
-- [ ] Live `/query` for the six questions of the table in the M24 spec = plain Python on the CSVs.
-- [ ] Browser, en at 1440 px and es at 390 px: two of those questions, one percentage from the builder, a pin after a reload, footer v0.19.0, README link on 73 rows, 0 console errors.
-- [ ] Landing: the second Ask example of each language is a percentage, with the same figure on the live Ask page.
-- [ ] `/query` for a percentage with a token, 8 runs: record the median under "M24 timings".
-- [ ] Lighthouse mobile live `/upload`, 3 runs: median of at least 95.
+- [x] Health reports `0.19.0` (2026-12-29).
+- [x] Live `/query` for the six questions of the table in the M24 spec = plain Python on the CSVs (2026-12-29): 218 of 600, 35 of 73, 35 of 283, the six countries, the four categories, 159 of 400 orders. Also women by country in Spanish and French, and "unsubscribed rate by country", which opens the builder and names "unsubscribed" (before v0.19.0 it answered for the subscribed).
+- [x] Browser, en at 1440 px and es at 390 px (2026-12-29): two of those questions, one percentage from the empty builder (monthly spend over 40: 16.5 %, 93 of 562 rows = Python), a pin after a reload, footer v0.19.0, README link on 73 rows, no sideways scroll, 0 console errors.
+- [x] Landing (2026-12-29): the second Ask example of each language is a percentage (women by country); typed into the live Ask page, the three give the same six bars, Spain 50.8 % first.
+- [x] `/query` for a percentage with a token, 8 runs: median 0.19 s, see "M24 timings".
+- [x] Lighthouse mobile live `/upload`, 3 runs (2026-12-29): 84, 95, 97, so the median is 95, the target with nothing to spare; accessibility, best practices and SEO 100; LCP 3.4, 2.1 and 2.1 s, TBT 80-160 ms, CLS 0. The 84 was the first run, minutes after a deploy; its cause was not looked into. LCP is the first candidate for M25.
+
+### M24 timings
+
+Live (Render free, v0.19.0, 2026-12-29), Python client, survey CSV (600 rows) with a table token, "subscription rate by country":
+
+| Step | Runs | Median |
+|---|---|---|
+| `/query` with a token | 0.18, 0.19, 0.15, 0.22, 0.18, 0.18, 0.40, 0.28 s | 0.19 s |
+
+M23 had 0.18 s for an average by country, so a percentage costs nothing a visitor can feel.
 
 ### M23 release checks (Ask uses every word, v0.18.0)
 
